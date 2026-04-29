@@ -1,0 +1,1 @@
+If dry run mode is active, booking and cancellation operations will show previews without making changes. The responses will include "DRY RUN — no changes were made". Read-only operations work normally.

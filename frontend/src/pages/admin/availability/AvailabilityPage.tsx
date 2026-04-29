@@ -1,0 +1,407 @@
+import { useState, useEffect, type FormEvent } from "react";
+import api from "../../../api/axios-instance";
+import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+
+interface Rule {
+  id: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  employee_id: string | null;
+  service_ids: string[];
+}
+
+interface Employee {
+  id: string;
+  name: string;
+  is_active: boolean;
+  service_ids: string[];
+}
+
+interface Service {
+  id: string;
+  name: string;
+}
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+export default function AvailabilityPage() {
+  const [rules, setRules] = useState<Rule[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [allServices, setAllServices] = useState<Service[]>([]);
+
+  // Add-rule form state
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
+  const [day, setDay] = useState(0);
+  const [start, setStart] = useState("09:00");
+  const [end, setEnd] = useState("18:00");
+  const [assignedServiceIds, setAssignedServiceIds] = useState<Set<string>>(new Set());
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Edit sheet state
+  const [editRule, setEditRule] = useState<Rule | null>(null);
+  const [editDay, setEditDay] = useState(0);
+  const [editStart, setEditStart] = useState("09:00");
+  const [editEnd, setEditEnd] = useState("18:00");
+  const [editServiceIds, setEditServiceIds] = useState<Set<string>>(new Set());
+  const [editError, setEditError] = useState<string | null>(null);
+
+  async function fetchRules() {
+    const res = await api.get("/availability/rules");
+    setRules(Array.isArray(res.data) ? res.data : []);
+  }
+
+  useEffect(() => {
+    fetchRules();
+    api.get("/employees", { params: { include_inactive: false } }).then((r) => setEmployees(r.data));
+    api.get("/services").then((r) => setAllServices(r.data));
+  }, []);
+
+  // ── Add form helpers ──────────────────────────────────────────────────────
+
+  const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId) ?? null;
+  const employeeServices = selectedEmployee
+    ? allServices.filter((s) => selectedEmployee.service_ids.includes(s.id))
+    : [];
+
+  const allChecked = employeeServices.length > 0 && employeeServices.every((s) => assignedServiceIds.has(s.id));
+  const someChecked = employeeServices.some((s) => assignedServiceIds.has(s.id));
+
+  function onEmployeeChange(id: string) {
+    setSelectedEmployeeId(id);
+    setAssignedServiceIds(new Set());
+  }
+
+  function toggleService(id: string) {
+    setAssignedServiceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    if (allChecked) {
+      setAssignedServiceIds(new Set());
+    } else {
+      setAssignedServiceIds(new Set(employeeServices.map((s) => s.id)));
+    }
+  }
+
+  async function handleAdd(e: FormEvent) {
+    e.preventDefault();
+    setAddError(null);
+    try {
+      await api.post("/availability/rules", {
+        day_of_week: day,
+        start_time: start,
+        end_time: end,
+        employee_id: selectedEmployeeId || null,
+        service_ids: selectedEmployeeId ? Array.from(assignedServiceIds) : [],
+      });
+      setAssignedServiceIds(new Set());
+      fetchRules();
+    } catch (err: any) {
+      const msg = err?.response?.data?.detail?.message;
+      setAddError(msg ?? "Failed to add rule. Please try again.");
+    }
+  }
+
+  // ── Edit sheet helpers ────────────────────────────────────────────────────
+
+  const editEmployee = editRule ? employees.find((e) => e.id === editRule.employee_id) ?? null : null;
+  const editEmployeeServices = editEmployee
+    ? allServices.filter((s) => editEmployee.service_ids.includes(s.id))
+    : [];
+
+  const editAllChecked = editEmployeeServices.length > 0 && editEmployeeServices.every((s) => editServiceIds.has(s.id));
+  const editSomeChecked = editEmployeeServices.some((s) => editServiceIds.has(s.id));
+
+  function openEdit(r: Rule) {
+    setEditRule(r);
+    setEditDay(r.day_of_week);
+    setEditStart(r.start_time);
+    setEditEnd(r.end_time);
+    setEditServiceIds(new Set(r.service_ids));
+    setEditError(null);
+  }
+
+  function closeEdit() {
+    setEditRule(null);
+    setEditError(null);
+  }
+
+  function toggleEditService(id: string) {
+    setEditServiceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleEditAll() {
+    if (editAllChecked) {
+      setEditServiceIds(new Set());
+    } else {
+      setEditServiceIds(new Set(editEmployeeServices.map((s) => s.id)));
+    }
+  }
+
+  async function handleDelete() {
+    if (!editRule) return;
+    await api.delete(`/availability/rules/${editRule.id}`);
+    closeEdit();
+    fetchRules();
+  }
+
+  // ── Derived display data ──────────────────────────────────────────────────
+
+  const employeeMap = Object.fromEntries(employees.map((e) => [e.id, e.name]));
+  const serviceMap = Object.fromEntries(allServices.map((s) => [s.id, s.name]));
+
+  const grouped = rules.reduce((acc, r) => {
+    const key = r.employee_id ?? "__global__";
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(r);
+    return acc;
+  }, {} as Record<string, Rule[]>);
+
+  const sortedKeys = Object.keys(grouped).sort((a, b) => {
+    if (a === "__global__") return 1;
+    if (b === "__global__") return -1;
+    return (employeeMap[a] ?? a).localeCompare(employeeMap[b] ?? b);
+  });
+
+  const selectClass = "h-10 rounded-md border border-gray-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500";
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold mb-6">Availability Rules</h1>
+
+      {/* Add rule form */}
+      <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-3">Add Rule</h2>
+        <form onSubmit={handleAdd} className="space-y-3">
+          <div className="flex flex-wrap gap-3 items-end">
+            <div>
+              <label className="block text-sm font-medium mb-1">Employee</label>
+              <select
+                className={selectClass}
+                value={selectedEmployeeId}
+                onChange={(e) => onEmployeeChange(e.target.value)}
+              >
+                <option value="">Global (all employees)</option>
+                {employees.map((e) => (
+                  <option key={e.id} value={e.id}>{e.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Day</label>
+              <select className={selectClass} value={day} onChange={(e) => setDay(Number(e.target.value))}>
+                {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Start</label>
+              <Input type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">End</label>
+              <Input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </div>
+          </div>
+
+          {selectedEmployeeId && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Services offered during this window</label>
+              {employeeServices.length === 0 ? (
+                <p className="text-sm text-gray-400">No services assigned to this employee.</p>
+              ) : (
+                <div className="rounded-md border border-gray-200 p-2 max-h-44 overflow-y-auto space-y-1">
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5 border-b border-gray-100 pb-2 mb-1">
+                    <input
+                      type="checkbox"
+                      checked={allChecked}
+                      ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      onChange={toggleAll}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <span className="text-sm font-medium">{allChecked ? "Deselect all" : "Select all"}</span>
+                  </label>
+                  {employeeServices.map((svc) => (
+                    <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                      <input
+                        type="checkbox"
+                        checked={assignedServiceIds.has(svc.id)}
+                        onChange={() => toggleService(svc.id)}
+                        className="h-4 w-4 rounded border-gray-300"
+                      />
+                      <span className="text-sm">{svc.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <Button type="submit">Add Rule</Button>
+          {addError && <p className="text-sm text-red-600">{addError}</p>}
+        </form>
+      </div>
+
+      {/* Rules table grouped by employee */}
+      {sortedKeys.length === 0 && (
+        <p className="text-sm text-gray-500">No availability rules yet.</p>
+      )}
+      {sortedKeys.map((key) => (
+        <div key={key} className="mb-6">
+          <h2 className="text-base font-semibold mb-2">
+            {key === "__global__" ? "Global Rules" : employeeMap[key] ?? key}
+          </h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Day</TableHead>
+                <TableHead>Start</TableHead>
+                <TableHead>End</TableHead>
+                <TableHead>Services</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {grouped[key].map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>{DAYS[r.day_of_week]}</TableCell>
+                  <TableCell>{r.start_time}</TableCell>
+                  <TableCell>{r.end_time}</TableCell>
+                  <TableCell>
+                    {r.service_ids.length === 0
+                      ? <span className="text-gray-400 text-sm">All services</span>
+                      : r.service_ids.map((sid) => (
+                          <Badge key={sid} variant="secondary" className="mr-1">
+                            {serviceMap[sid] ?? sid}
+                          </Badge>
+                        ))
+                    }
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" onClick={() => openEdit(r)}>Edit</Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ))}
+
+      {/* Edit sheet */}
+      <Sheet
+        open={!!editRule}
+        onClose={closeEdit}
+        title={editRule
+          ? `Edit Rule — ${editRule.employee_id ? (employeeMap[editRule.employee_id] ?? "Employee") : "Global"}, ${DAYS[editRule.day_of_week]}`
+          : "Edit Rule"
+        }
+      >
+        {editRule && (
+          <div className="space-y-4">
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <label className="block text-sm font-medium mb-1">Start</label>
+                <Input type="time" value={editStart} onChange={(e) => setEditStart(e.target.value)} />
+              </div>
+              <div className="flex-1">
+                <label className="block text-sm font-medium mb-1">End</label>
+                <Input type="time" value={editEnd} onChange={(e) => setEditEnd(e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium mb-1">Day</label>
+              <select
+                className={selectClass + " w-full"}
+                value={editDay}
+                onChange={(e) => setEditDay(Number(e.target.value))}
+              >
+                {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+              </select>
+            </div>
+
+            {editRule.employee_id && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Services offered during this window</label>
+                {editEmployeeServices.length === 0 ? (
+                  <p className="text-sm text-gray-400">No services assigned to this employee.</p>
+                ) : (
+                  <div className="rounded-md border border-gray-200 p-2 max-h-48 overflow-y-auto space-y-1">
+                    <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5 border-b border-gray-100 pb-2 mb-1">
+                      <input
+                        type="checkbox"
+                        checked={editAllChecked}
+                        ref={(el) => { if (el) el.indeterminate = editSomeChecked && !editAllChecked; }}
+                        onChange={toggleEditAll}
+                        className="h-4 w-4 rounded border-gray-300"
+                      />
+                      <span className="text-sm font-medium">{editAllChecked ? "Deselect all" : "Select all"}</span>
+                    </label>
+                    {editEmployeeServices.map((svc) => (
+                      <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                        <input
+                          type="checkbox"
+                          checked={editServiceIds.has(svc.id)}
+                          onChange={() => toggleEditService(svc.id)}
+                          className="h-4 w-4 rounded border-gray-300"
+                        />
+                        <span className="text-sm">{svc.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+              <Button
+                className="w-full"
+                onClick={async () => {
+                  setEditError(null);
+                  try {
+                    await api.delete(`/availability/rules/${editRule.id}`);
+                    await api.post("/availability/rules", {
+                      day_of_week: editDay,
+                      start_time: editStart,
+                      end_time: editEnd,
+                      employee_id: editRule.employee_id,
+                      service_ids: editRule.employee_id ? Array.from(editServiceIds) : [],
+                    });
+                    closeEdit();
+                    fetchRules();
+                  } catch (err: any) {
+                    // Restore the deleted rule on conflict so we don't lose it
+                    await api.post("/availability/rules", {
+                      day_of_week: editRule.day_of_week,
+                      start_time: editRule.start_time,
+                      end_time: editRule.end_time,
+                      employee_id: editRule.employee_id,
+                      service_ids: editRule.service_ids,
+                    }).catch(() => {});
+                    fetchRules();
+                    const msg = err?.response?.data?.detail?.message;
+                    setEditError(msg ?? "Failed to save. Please try again.");
+                  }
+                }}
+              >
+                Save
+              </Button>
+              {editError && <p className="text-sm text-red-600">{editError}</p>}
+              <Button variant="destructive" className="w-full" onClick={handleDelete}>
+                Delete Rule
+              </Button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </div>
+  );
+}

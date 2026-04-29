@@ -1,0 +1,269 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from datetime import datetime, UTC
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.responses import Response
+
+from booking_agent.api._escalation import handle_escalation
+from booking_agent.deps import BookingDeps
+from booking_agent.domain.appointments.service import AppointmentService
+from booking_agent.domain.availability.service import AvailabilityService
+from booking_agent.domain.chat.models import ConversationStatus, MessageRole
+from booking_agent.domain.chat.service import ChatService, messages_to_pydantic_ai
+from booking_agent.domain.smart_booking.service import SmartBookingService
+from booking_agent.settings import settings
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# How often (seconds) to wake up and check idle time when no message arrives.
+_IDLE_CHECK_INTERVAL = 60
+
+
+def _get_chat_service_for_ws() -> ChatService:
+    from booking_agent.api.deps import _get_db_instance
+
+    db = _get_db_instance()
+    session = db.session()
+    return ChatService(session=session)
+
+
+@router.websocket("/ws/chat/{conversation_id}")
+async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
+    chat_svc = _get_chat_service_for_ws()
+
+    try:
+        conversation = await chat_svc.get_conversation(conversation_id)
+    except ValueError:
+        await chat_svc.session.close()
+        await websocket.send_denial_response(Response(status_code=404))
+        return
+
+    if conversation.status == ConversationStatus.RESOLVED:
+        await websocket.accept()
+        await websocket.close(code=4000, reason="Conversation is resolved")
+        await chat_svc.session.close()
+        return
+
+    await websocket.accept()
+
+    active_connections = websocket.app.state.active_connections
+    active_connections[conversation_id] = websocket
+
+    booking_svc = AppointmentService(session=chat_svc.session)
+    avail_svc = AvailabilityService(session=chat_svc.session)
+    smart_svc = SmartBookingService(session=chat_svc.session)
+    deps = BookingDeps(
+        booking=booking_svc,
+        availability=avail_svc,
+        smart_booking=smart_svc,
+        session=chat_svc.session,
+        timezone=ZoneInfo(settings.timezone),
+    )
+
+    calls_this_minute = 0
+    window_start = time.monotonic()
+    warning_sent = False
+
+    idle_timeout_s = settings.chat.idle_timeout_minutes * 60
+    warning_threshold_s = (
+        settings.chat.idle_timeout_minutes - settings.chat.idle_warning_minutes
+    ) * 60
+
+    try:
+        while True:
+            # Wait for the next customer message, timing out after the check interval
+            # so we can periodically evaluate idle time even with no activity.
+            try:
+                data = await asyncio.wait_for(
+                    websocket.receive_text(),
+                    timeout=_IDLE_CHECK_INTERVAL,
+                )
+            except TimeoutError:
+                # No message received — check how long this conversation has been idle.
+                # Re-fetch from DB so the timer reflects staff messages too
+                # (add_message commits → updated_at refreshes server-side).
+                try:
+                    conv = await chat_svc.get_conversation(conversation_id)
+                except ValueError:
+                    break
+
+                # Only apply auto-resolve to ACTIVE conversations.
+                if conv.status != ConversationStatus.ACTIVE:
+                    warning_sent = False
+                    continue
+
+                idle_s = (datetime.now(UTC) - conv.updated_at).total_seconds()
+
+                if idle_s >= idle_timeout_s:
+                    # Time's up — send final message, resolve, and close.
+                    close_msg = "This session has been closed due to inactivity. Feel free to start a new conversation anytime."  # noqa: E501
+                    await chat_svc.add_message(
+                        conversation_id=conversation_id,
+                        role=MessageRole.ASSISTANT,
+                        content=close_msg,
+                    )
+                    await chat_svc.update_status(
+                        conversation_id, ConversationStatus.RESOLVED
+                    )
+                    await websocket.send_json({"type": "delta", "content": close_msg})
+                    await websocket.send_json({"type": "done"})
+                    await websocket.close(
+                        code=4000, reason="Session closed due to inactivity"
+                    )
+                    break
+
+                elif idle_s >= warning_threshold_s and not warning_sent:
+                    # Approaching timeout — warn the customer once.
+                    mins_left = settings.chat.idle_warning_minutes
+                    warn_msg = (
+                        f"This session will close in {mins_left} minute{'s' if mins_left != 1 else ''} "  # noqa: E501
+                        "due to inactivity. Send a message to keep it open."
+                    )
+                    await chat_svc.add_message(
+                        conversation_id=conversation_id,
+                        role=MessageRole.ASSISTANT,
+                        content=warn_msg,
+                    )
+                    await websocket.send_json({"type": "delta", "content": warn_msg})
+                    await websocket.send_json({"type": "done"})
+                    warning_sent = True
+
+                continue
+
+            # A real message arrived — reset warning state (activity resets via add_message → updated_at).  # noqa: E501
+            warning_sent = False
+
+            # Rate-limit window reset.
+            if time.monotonic() - window_start > 60:
+                calls_this_minute = 0
+                window_start = time.monotonic()
+
+            if len(data) > settings.ws_max_message_bytes:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "content": "Message too long.",
+                    }
+                )
+                continue
+
+            calls_this_minute += 1
+            if calls_this_minute > settings.ws_max_calls_per_minute:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "content": "Too many messages. Please wait a moment.",
+                    }
+                )
+                await websocket.send_json({"type": "done"})
+                continue
+
+            conversation = await chat_svc.get_conversation(conversation_id)
+
+            if conversation.status == ConversationStatus.PENDING_HUMAN:
+                await chat_svc.add_message(
+                    conversation_id=conversation_id,
+                    role=MessageRole.CUSTOMER,
+                    content=data,
+                )
+                await websocket.send_json(
+                    {
+                        "type": "delta",
+                        "content": "Your request is being reviewed by our team. Please hold.",  # noqa: E501
+                    }
+                )
+                await websocket.send_json({"type": "done"})
+                continue
+
+            if conversation.status == ConversationStatus.HUMAN_ACTIVE:
+                await chat_svc.add_message(
+                    conversation_id=conversation_id,
+                    role=MessageRole.CUSTOMER,
+                    content=data,
+                )
+                await websocket.send_json(
+                    {
+                        "type": "delta",
+                        "content": "A team member is handling your request.",
+                    }
+                )
+                await websocket.send_json({"type": "done"})
+                continue
+
+            if conversation.status == ConversationStatus.RESOLVED:
+                await websocket.close(code=4000, reason="Conversation resolved")
+                break
+
+            await chat_svc.add_message(
+                conversation_id=conversation_id,
+                role=MessageRole.CUSTOMER,
+                content=data,
+            )
+
+            history = await chat_svc.get_history(conversation_id)
+            agent_history = messages_to_pydantic_ai(history)
+
+            agent = getattr(websocket.app.state, "agent", None)
+            if agent is None:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "content": "Service unavailable. Please try again later.",
+                    }
+                )
+                await websocket.send_json({"type": "done"})
+                continue
+
+            reply_text = ""
+            try:
+                async with agent.run_stream(
+                    data, deps=deps, message_history=agent_history
+                ) as streamed:
+                    async for chunk in streamed.stream_text(delta=True):
+                        reply_text += chunk
+                        await websocket.send_json(
+                            {
+                                "type": "delta",
+                                "content": chunk,
+                            }
+                        )
+
+                if reply_text.startswith("ESCALATE_TO_HUMAN:"):
+                    reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
+                    await handle_escalation(
+                        conversation_id, reason, chat_svc, websocket.app.state
+                    )
+                    reply_text = "I've connected you with our team. A staff member will be with you shortly."  # noqa: E501
+
+            except Exception:
+                logger.exception("Agent error in conversation %s", conversation_id)
+                reply_text = "Sorry, something went wrong. Please try again."
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "content": reply_text,
+                    }
+                )
+
+            await chat_svc.add_message(
+                conversation_id=conversation_id,
+                role=MessageRole.ASSISTANT,
+                content=reply_text,
+            )
+            await websocket.send_json({"type": "done"})
+
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception(
+            "Unhandled error in WS handler for conversation %s", conversation_id
+        )
+    finally:
+        active_connections.pop(conversation_id, None)
+        await chat_svc.session.close()

@@ -1,0 +1,82 @@
+import { useState, useEffect, type FormEvent } from "react";
+import api from "../../../api/axios-instance";
+import { Button, Input } from "../../../components/ui";
+
+interface Message { id: string; role: string; content: string; created_at: string; }
+
+export default function TakeoverPanel({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [reply, setReply] = useState("");
+
+  async function fetchMessages() {
+    const res = await api.get(`/chat/conversations/${conversationId}/messages`);
+    setMessages(res.data);
+  }
+
+  useEffect(() => { fetchMessages(); const t = setInterval(fetchMessages, 3000); return () => clearInterval(t); }, [conversationId]);
+
+  async function handleSend(e: FormEvent) {
+    e.preventDefault();
+    if (!reply.trim()) return;
+    await api.post("/chat/staff-message", { conversation_id: conversationId, content: reply });
+    setReply("");
+    fetchMessages();
+  }
+
+  async function handleReturnToAgent() {
+    await api.post(`/chat/conversations/${conversationId}/return-to-agent`);
+    onClose();
+  }
+
+  async function handleResolve() {
+    if (!confirm("Mark this conversation as resolved? The customer's session will be closed.")) return;
+    await api.post(`/chat/conversations/${conversationId}/resolve`);
+    onClose();
+  }
+
+  const roleStyle = (role: string) => {
+    switch (role) {
+      case "customer": return "bg-blue-50 ml-8";
+      case "staff": return "bg-purple-50 mr-8";
+      case "assistant": return "bg-gray-50 mr-8";
+      default: return "bg-gray-50";
+    }
+  };
+
+  return (
+    <div className="flex gap-4 h-[calc(100vh-12rem)]">
+      <div className="flex-1 flex flex-col">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg font-semibold">Conversation</h2>
+          <Button variant="outline" onClick={onClose}>Back to Queue</Button>
+        </div>
+        <div className="flex-1 overflow-y-auto space-y-3 bg-gray-50 rounded-lg p-4">
+          {messages.map((m) => (
+            <div key={m.id} className={`p-3 rounded-lg text-sm ${roleStyle(m.role)}`}>
+              <p className="text-xs font-medium text-gray-500 mb-1">{m.role}</p>
+              <p>{m.content}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="w-80 flex flex-col">
+        <h2 className="text-lg font-semibold mb-3">Reply</h2>
+        <form onSubmit={handleSend} className="flex-1 flex flex-col gap-3">
+          <textarea
+            className="flex-1 rounded-md border border-gray-300 p-3 text-sm resize-none"
+            placeholder="Type your reply..."
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+          />
+          <Button type="submit">Send Reply</Button>
+        </form>
+        <Button variant="outline" className="mt-3" onClick={handleReturnToAgent}>
+          Return to Agent
+        </Button>
+        <Button variant="destructive" className="mt-2" onClick={handleResolve}>
+          Mark Resolved
+        </Button>
+      </div>
+    </div>
+  );
+}

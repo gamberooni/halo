@@ -1,0 +1,71 @@
+[project]
+name = "booking-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "gamberooni", email = "zhaoyoong@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.15.0",
+    "asyncpg>=0.30.0",
+    "bcrypt>=4.0.0",
+    "click>=8.3.3",
+    "fastapi>=0.115.0",
+    "psycopg2-binary>=2.9.12",
+    "pydantic>=2.13.3",
+    "pydantic-ai>=1.87.0",
+    "pydantic-settings>=2.11.0",
+    "PyJWT>=2.8.0",
+    "slowapi>=0.1.9",
+    "sqlalchemy[asyncio]>=2.0.0",
+    "uvicorn[standard]>=0.34.0",
+    "websockets>=12.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.15.12",
+]
+
+[project.scripts]
+booking-agent = "booking_agent.cli.main:cli"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = []
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+]
+ignore = [
+    "I001"  # isort: skip
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/booking_agent/api/**/*.py" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"

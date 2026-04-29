@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+import httpx
+import pytest_asyncio
+from sqlalchemy import text
+from httpx import ASGITransport
+
+from booking_agent.api.app import create_app
+from booking_agent.domain.auth.models import User, UserRole
+from booking_agent.domain.auth.service import hash_password
+from booking_agent.domain.chat.models import (
+    Conversation,
+    ConversationStatus,
+    MessageRole,
+)
+from booking_agent.domain.chat.dao import ConversationDAO
+from booking_agent.domain.chat.service import ChatService
+from booking_agent.domain.customers.models import Customer
+from booking_agent.domain.customers.dao import CustomerDAO
+from booking_agent.infrastructure.database import Database
+
+TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+
+
+@pytest_asyncio.fixture
+async def client():
+    db = Database(TEST_DSN)
+    db.connect()
+    async with db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "TRUNCATE conversations, messages, users, customers "
+                "RESTART IDENTITY CASCADE"
+            )
+        )
+
+    import booking_agent.api.deps as deps
+
+    deps._db = db
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+    deps._db = None
+    await db.close()
+
+
+async def _create_customer(db: Database) -> Customer:
+    async with db.session() as session:
+        dao = CustomerDAO(session=session)
+        customer = Customer.new(name="Test Customer", email="test@example.com")
+        return await dao.create(customer)
+
+
+async def _create_user(db: Database) -> tuple[User, str]:
+    async with db.session() as session:
+        from booking_agent.domain.auth.dao import UserDAO
+
+        dao = UserDAO(session=session)
+        hashed = hash_password("secret123")
+        user = User.new(
+            email="staff@example.com", password_hash=hashed, role=UserRole.STAFF
+        )
+        created = await dao.create(user)
+        return created, hashed
+
+
+class TestCreateConversation:
+    async def test_create_conversation(self, client: httpx.AsyncClient):
+        db = Database(TEST_DSN)
+        db.connect()
+        customer = await _create_customer(db)
+        await db.close()
+
+        resp = await client.post(
+            "/chat/conversations",
+            json={
+                "customer_id": customer.id,
+                "name": "Test Customer",
+                "email": "test@example.com",
+            },
+        )
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["customer_id"] == customer.id
+        assert body["status"] == "active"
+
+
+class TestGetMessages:
+    async def test_get_messages_empty(self, client: httpx.AsyncClient):
+        db = Database(TEST_DSN)
+        db.connect()
+        customer = await _create_customer(db)
+
+        async with db.session() as session:
+            dao = ConversationDAO(session=session)
+            conv = Conversation.new(customer_id=customer.id)
+            await dao.create(conv)
+        await db.close()
+
+        resp = await client.get(f"/chat/conversations/{conv.id}/messages")
+        assert resp.status_code == 200
+        assert resp.json() == []
+
+
+class TestStaffMessage:
+    async def test_staff_message_404(self, client: httpx.AsyncClient):
+        db = Database(TEST_DSN)
+        db.connect()
+        user, _ = await _create_user(db)
+
+        from booking_agent.domain.auth.service import AuthService
+
+        async with db.session() as session:
+            auth_svc = AuthService(session=session)
+            token = auth_svc.create_access_token(user)
+
+        await db.close()
+
+        resp = await client.post(
+            "/chat/staff-message",
+            json={"conversation_id": "nonexistent", "content": "Hello"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code == 404
+
+
+class TestPendingHumanPersistence:
+    async def test_pending_human_message_persisted(self):
+        db = Database(TEST_DSN)
+        db.connect()
+        async with db.engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "TRUNCATE conversations, messages, customers "
+                    "RESTART IDENTITY CASCADE"
+                )
+            )
+
+        customer = await _create_customer(db)
+
+        async with db.session() as session:
+            chat_svc = ChatService(session=session)
+            conv = await chat_svc.get_or_create_conversation(customer_id=customer.id)
+            await chat_svc.update_status(conv.id, ConversationStatus.PENDING_HUMAN)
+            await chat_svc.add_message(
+                conversation_id=conv.id,
+                role=MessageRole.CUSTOMER,
+                content="Help me!",
+            )
+            history = await chat_svc.get_history(conv.id)
+            assert len(history) == 1
+            assert history[0].content == "Help me!"
+            assert history[0].role == MessageRole.CUSTOMER
+
+        await db.close()
+
+
+class TestHttpEscalation:
+    async def test_escalation_not_returned_raw(self):
+        db = Database(TEST_DSN)
+        db.connect()
+        async with db.engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "TRUNCATE conversations, messages, customers "
+                    "RESTART IDENTITY CASCADE"
+                )
+            )
+
+        customer = await _create_customer(db)
+
+        import booking_agent.api.deps as deps
+
+        deps._db = db
+
+        app = create_app()
+        app.state.active_connections = {}
+        app.state.sse_queues = []
+
+        async with db.session() as session:
+            chat_svc = ChatService(session=session)
+            conv = await chat_svc.get_or_create_conversation(customer_id=customer.id)
+
+        transport = ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as client:
+            resp = await client.post(
+                "/chat/message",
+                json={
+                    "conversation_id": conv.id,
+                    "content": "I want to speak to a human",
+                },
+            )
+            body = resp.json()
+            assert "ESCALATE_TO_HUMAN:" not in str(body)
+
+        deps._db = None
+        await db.close()

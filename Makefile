@@ -1,0 +1,126 @@
+.DEFAULT_GOAL := help
+
+# ── Variables ────────────────────────────────────────────────────────────────
+
+HOST         ?= 0.0.0.0
+PORT         ?= 8000
+COMPOSE_FILE ?= docker-compose.yml
+MSG          ?= migration
+
+# ── Help ─────────────────────────────────────────────────────────────────────
+
+.PHONY: help
+help:  ## Show available make commands
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+# ── Dependencies ─────────────────────────────────────────────────────────────
+
+.PHONY: install lock-check
+install:  ## Install all dependencies including dev group
+	uv sync --group dev
+
+lock-check:  ## Verify uv.lock is up to date
+	uv lock --check
+
+# ── Service ───────────────────────────────────────────────────────────────────
+
+.PHONY: serve serve-reload cli seed db-init
+serve:  ## Start FastAPI server
+	uv run booking-agent serve --host $(HOST) --port $(PORT)
+
+serve-reload:  ## Start FastAPI server with hot reload (development only)
+	uv run uvicorn booking_agent.api.app:create_app --factory --host $(HOST) --port $(PORT) --reload
+
+cli:  ## Start interactive booking agent REPL
+	uv run booking-agent
+
+seed:  ## Seed Glow Spa demo data (idempotent — skips existing records)
+	uv run booking-agent seed
+
+db-init:  ## Reset DB: drop all tables and re-apply all migrations
+	uv run booking-agent db-init --yes
+
+# ── Docker Compose ────────────────────────────────────────────────────────────
+
+.PHONY: up down restart logs ps build
+up:  ## Start all Docker Compose services in the background
+	docker compose -f $(COMPOSE_FILE) up -d
+
+down:  ## Stop and remove all Docker Compose services
+	docker compose -f $(COMPOSE_FILE) down
+
+restart:  ## Restart all Docker Compose services
+	docker compose -f $(COMPOSE_FILE) restart
+
+logs:  ## Tail logs from all services (Ctrl+C to stop)
+	docker compose -f $(COMPOSE_FILE) logs -f
+
+ps:  ## Show status of running Docker Compose services
+	docker compose -f $(COMPOSE_FILE) ps
+
+build:  ## Build or rebuild Docker images
+	docker compose -f $(COMPOSE_FILE) build
+
+# ── Database ──────────────────────────────────────────────────────────────────
+
+.PHONY: db-upgrade db-migrate db-downgrade db-reset
+db-upgrade:  ## Apply all pending Alembic migrations
+	uv run alembic upgrade head
+
+db-migrate:  ## Generate a new Alembic migration (set MSG="description")
+	uv run alembic revision --autogenerate -m "$(MSG)"
+
+db-downgrade:  ## Roll back the most recent migration
+	uv run alembic downgrade -1
+
+db-reset:  ## Drop all tables and re-apply all migrations (destructive)
+	uv run alembic downgrade base
+	uv run alembic upgrade head
+
+# ── Tests ─────────────────────────────────────────────────────────────────────
+
+.PHONY: test test-unit test-integration test-cov
+test:  ## Run the full test suite
+	uv run pytest
+
+test-unit:  ## Run unit tests only
+	uv run pytest tests/unit/
+
+test-integration:  ## Run integration tests only
+	uv run pytest tests/integration/
+
+test-cov:  ## Run tests with coverage report
+	uv run pytest --cov=src/ --cov-report=term-missing
+
+# ── Code Quality ──────────────────────────────────────────────────────────────
+
+.PHONY: lint lint-fix format type-check check
+lint:  ## Run ruff linter
+	uv run ruff check src/ tests/
+
+lint-fix:  ## Run ruff linter and auto-fix safe violations
+	uv run ruff check --fix src/ tests/
+
+format:  ## Format code with ruff
+	uv run ruff format src/ tests/
+
+type-check:  ## Run ty type checker
+	uv run ty check
+
+check: lint format type-check test  ## Run all quality checks and tests
+
+# ── Frontend ──────────────────────────────────────────────────────────────────
+
+.PHONY: frontend-install frontend-dev frontend-build orval
+frontend-install:  ## Install frontend dependencies
+	cd frontend && npm install
+
+frontend-dev:  ## Start frontend dev server
+	cd frontend && npm run dev
+
+frontend-build:  ## Build frontend for production
+	cd frontend && npm run build
+
+orval:  ## Generate TypeScript API client from OpenAPI schema
+	cd frontend && npm run orval

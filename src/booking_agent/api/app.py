@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
+from booking_agent.agent import create_agent, create_summarisation_agent
+from booking_agent.api.limiter import limiter
+from booking_agent.api.routes import appointments, availability
+from booking_agent.api.routes import admin_users, auth, chat
+from booking_agent.api.routes import customers, employees, services, smart_booking
+from booking_agent.api.routes import notifications
+from booking_agent.api.ws import chat as ws_chat
+from booking_agent.settings import settings
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    from booking_agent.api.deps import _get_db_instance
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    db = _get_db_instance()
+
+    tz = ZoneInfo(settings.timezone)
+    today_str = datetime.now(tz).strftime("%A, %B %d, %Y")
+
+    agent = create_agent(
+        config=settings.chat_model_config,
+        shop_name=settings.shop_name,
+        today_date=today_str,
+        timezone=settings.timezone,
+    )
+    summarisation_agent = create_summarisation_agent(
+        config=settings.chat_model_config,
+    )
+    app.state.agent = agent
+    app.state.summarisation_agent = summarisation_agent
+    app.state.active_connections = {}
+    app.state.sse_queues = []
+
+    yield
+
+    await db.close()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(
+        title="Booking Agent",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+    app.add_middleware(SlowAPIMiddleware)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.auth.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(appointments.router)
+    app.include_router(availability.router)
+    app.include_router(employees.router)
+    app.include_router(customers.router)
+    app.include_router(services.router)
+    app.include_router(smart_booking.router)
+    app.include_router(auth.router)
+    app.include_router(chat.router)
+    app.include_router(notifications.router)
+    app.include_router(admin_users.router)
+    app.include_router(ws_chat.router)
+
+    frontend_dist = (
+        Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
+    )
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def static_or_spa(full_path: str) -> Response:
+        candidate = frontend_dist / full_path
+        if candidate.is_file():
+            return FileResponse(candidate)
+        if full_path in ("chat", "chat.html"):
+            chat_html = frontend_dist / "chat.html"
+            if chat_html.is_file():
+                return FileResponse(chat_html)
+        index = frontend_dist / "index.html"
+        if index.is_file():
+            return FileResponse(index)
+        return Response(status_code=404)
+
+    return app

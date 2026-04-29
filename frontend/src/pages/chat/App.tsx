@@ -1,0 +1,48 @@
+import { useState } from "react";
+import EmailGate from "./EmailGate";
+import ConversationThread from "./ConversationThread";
+import ChatInput from "./ChatInput";
+import { useWebSocket } from "../../lib/useWebSocket";
+
+export default function ChatApp() {
+  const [conversationId, setConversationId] = useState<string | null>(
+    sessionStorage.getItem("conversation_id"),
+  );
+
+  const { messages, sendMessage, connected, terminated } = useWebSocket(conversationId);
+
+  if (!conversationId) {
+    return <EmailGate onConversationCreated={(id: string) => {
+      sessionStorage.setItem("conversation_id", id);
+      setConversationId(id);
+    }} />;
+  }
+
+  return (
+    <div className="flex flex-col h-screen max-w-lg mx-auto bg-white">
+      <header className="px-4 py-3 border-b border-gray-200">
+        <h1 className="text-lg font-semibold">Booking Assistant</h1>
+        <p className={`text-xs ${connected ? "text-green-500" : terminated ? "text-gray-400" : "text-red-500"}`}>
+          {connected ? "Connected" : terminated ? "Session ended" : "Reconnecting..."}
+        </p>
+      </header>
+      <ConversationThread messages={messages} />
+      {terminated ? (
+        <div className="border-t border-gray-200 px-4 py-4 text-center text-sm text-gray-500 bg-gray-50">
+          This conversation has ended.{" "}
+          <button
+            className="text-blue-600 hover:underline"
+            onClick={() => {
+              sessionStorage.removeItem("conversation_id");
+              setConversationId(null);
+            }}
+          >
+            Start a new one
+          </button>
+        </div>
+      ) : (
+        <ChatInput onSend={sendMessage} />
+      )}
+    </div>
+  );
+}

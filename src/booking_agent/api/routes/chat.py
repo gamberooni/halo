@@ -1,0 +1,272 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+import asyncio
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from booking_agent.api.deps import get_chat_service, get_db, require_staff
+from booking_agent.api._escalation import handle_escalation
+from booking_agent.api.models.chat import (
+    ChatMessageRequest,
+    ChatMessageResponse,
+    ConversationCreateRequest,
+    ConversationOut,
+    MessageOut,
+)
+from booking_agent.domain.auth.models import User
+from booking_agent.domain.chat.models import ConversationStatus, MessageRole
+from booking_agent.domain.chat.service import ChatService
+from booking_agent.domain.customers.dao import CustomerDAO
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+@router.get("/conversations")
+async def list_conversations(
+    status: str | None = Query(
+        None, description="Comma-separated conversation statuses"
+    ),
+    chat_svc: ChatService = Depends(get_chat_service),
+    session: AsyncSession = Depends(get_db),
+) -> list[ConversationOut]:
+    if status is not None:
+        statuses = [ConversationStatus(s.strip()) for s in status.split(",")]
+        conversations = await chat_svc.list_by_statuses(statuses)
+    else:
+        conversations = await chat_svc.list_all()
+    customer_dao = CustomerDAO(session=session)
+    results = []
+    for conv in conversations:
+        customer = await customer_dao.get_by_id(conv.customer_id)
+        results.append(
+            ConversationOut.from_domain(
+                conv,
+                customer_name=customer.name if customer else None,
+                customer_email=customer.email if customer else None,
+                customer_phone=customer.phone if customer else None,
+            )
+        )
+    return results
+
+
+@router.post("/conversations", status_code=201)
+async def create_conversation(
+    body: ConversationCreateRequest,
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> ConversationOut:
+    conversation = await chat_svc.get_or_create_conversation(
+        customer_id=body.customer_id,
+        platform=body.platform,
+        platform_conversation_id=body.platform_conversation_id,
+    )
+    return ConversationOut.from_domain(conversation)
+
+
+@router.post("/message")
+async def send_message(
+    body: ChatMessageRequest,
+    request: Request,
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> ChatMessageResponse:
+    conversation = await chat_svc.get_conversation(body.conversation_id)
+
+    if conversation.status == ConversationStatus.PENDING_HUMAN:
+        raise HTTPException(
+            status_code=400, detail="Conversation is pending human assistance"
+        )
+    if conversation.status == ConversationStatus.HUMAN_ACTIVE:
+        raise HTTPException(
+            status_code=400, detail="Conversation is being handled by staff"
+        )
+    if conversation.status == ConversationStatus.RESOLVED:
+        raise HTTPException(status_code=400, detail="Conversation is resolved")
+
+    customer_msg = await chat_svc.add_message(
+        conversation_id=body.conversation_id,
+        role=MessageRole.CUSTOMER,
+        content=body.content,
+    )
+
+    from booking_agent.domain.chat.service import messages_to_pydantic_ai
+
+    history = await chat_svc.get_history(body.conversation_id)
+    agent_history = messages_to_pydantic_ai(history)
+
+    agent = getattr(request.app.state, "agent", None)
+    if agent is None:
+        raise HTTPException(status_code=503, detail="Agent not available")
+
+    from booking_agent.deps import BookingDeps
+    from booking_agent.domain.appointments.service import AppointmentService
+    from booking_agent.domain.availability.service import AvailabilityService
+    from booking_agent.domain.smart_booking.service import SmartBookingService
+    from booking_agent.settings import settings as app_settings
+    from zoneinfo import ZoneInfo
+
+    booking_svc = AppointmentService(session=chat_svc.session)
+    avail_svc = AvailabilityService(session=chat_svc.session)
+    smart_svc = SmartBookingService(session=chat_svc.session)
+    deps = BookingDeps(
+        booking=booking_svc,
+        availability=avail_svc,
+        smart_booking=smart_svc,
+        session=chat_svc.session,
+        timezone=ZoneInfo(app_settings.timezone),
+    )
+
+    try:
+        result = await agent.run(body.content, deps=deps, message_history=agent_history)
+        reply_text = result.output
+    except Exception:
+        reply_text = "I'm sorry, I encountered an error. Please try again."
+
+    if reply_text.startswith("ESCALATE_TO_HUMAN:"):
+        reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
+        await handle_escalation(
+            body.conversation_id, reason, chat_svc, request.app.state
+        )
+        reply_text = (
+            "I've connected you with our team. A staff member will be with you shortly."
+        )
+
+    assistant_msg = await chat_svc.add_message(
+        conversation_id=body.conversation_id,
+        role=MessageRole.ASSISTANT,
+        content=reply_text,
+    )
+
+    return ChatMessageResponse(
+        message=MessageOut.from_domain(customer_msg),
+        reply=MessageOut.from_domain(assistant_msg),
+    )
+
+
+@router.get("/conversations/{conversation_id}/messages")
+async def get_messages(
+    conversation_id: str,
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> list[MessageOut]:
+    messages = await chat_svc.get_history(conversation_id)
+    return [MessageOut.from_domain(m) for m in messages]
+
+
+@router.post("/staff-message")
+async def staff_message(
+    body: ChatMessageRequest,
+    request: Request,
+    user: User = Depends(require_staff),
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> MessageOut:
+    try:
+        conversation = await chat_svc.get_conversation(body.conversation_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+
+    if conversation.status == ConversationStatus.RESOLVED:
+        raise HTTPException(status_code=400, detail="Conversation is resolved")
+
+    if conversation.status in (
+        ConversationStatus.PENDING_HUMAN,
+        ConversationStatus.ACTIVE,
+    ):
+        await chat_svc.update_status(
+            body.conversation_id, ConversationStatus.HUMAN_ACTIVE
+        )
+
+    msg = await chat_svc.add_message(
+        conversation_id=body.conversation_id,
+        role=MessageRole.STAFF,
+        content=body.content,
+    )
+
+    active_connections: dict = request.app.state.active_connections
+    ws = active_connections.get(body.conversation_id)
+    if ws is not None:
+        try:
+            await ws.send_json(
+                {
+                    "role": "staff",
+                    "content": body.content,
+                }
+            )
+        except Exception:
+            pass
+
+    return MessageOut.from_domain(msg)
+
+
+@router.post("/conversations/{conversation_id}/return-to-agent")
+async def return_to_agent(
+    conversation_id: str,
+    user: User = Depends(require_staff),
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> ConversationOut:
+    try:
+        conversation = await chat_svc.get_conversation(conversation_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+
+    conversation = await chat_svc.update_status(
+        conversation_id, ConversationStatus.ACTIVE
+    )
+    await chat_svc.add_message(
+        conversation_id=conversation_id,
+        role=MessageRole.ASSISTANT,
+        content="You're now back with our booking assistant.",
+    )
+    return ConversationOut.from_domain(conversation)
+
+
+@router.post("/conversations/{conversation_id}/resolve")
+async def resolve_conversation(
+    conversation_id: str,
+    request: Request,
+    user: User = Depends(require_staff),
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> ConversationOut:
+    try:
+        conversation = await chat_svc.get_conversation(conversation_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+
+    if conversation.status == ConversationStatus.RESOLVED:
+        raise HTTPException(status_code=400, detail="Conversation is already resolved")
+
+    # Notify the customer over their live WebSocket before closing.
+    active_connections: dict = request.app.state.active_connections
+    ws = active_connections.get(conversation_id)
+    if ws is not None:
+        try:
+            await ws.send_json(
+                {
+                    "type": "delta",
+                    "content": (
+                        "This conversation has been resolved by"
+                        " a staff member. Thank you."
+                    ),
+                }
+            )
+            await ws.send_json({"type": "done"})
+            await ws.close(code=4000, reason="Conversation resolved by staff")
+        except Exception:
+            pass
+
+    conversation = await chat_svc.update_status(
+        conversation_id, ConversationStatus.RESOLVED
+    )
+
+    # Fire-and-forget: regenerate AI insights for this customer
+    from booking_agent.domain.customers.insights import CustomerInsightsService
+    from booking_agent.api.deps import get_db
+
+    async def _regen_insights() -> None:
+        try:
+            async for session in get_db():
+                svc = CustomerInsightsService(session=session)
+                await svc.refresh_insights(conversation.customer_id)
+        except Exception:
+            pass
+
+    asyncio.create_task(_regen_insights())
+
+    return ConversationOut.from_domain(conversation)
