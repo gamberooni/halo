@@ -333,9 +333,7 @@ async def _do_notify_customer_update(
 
     try:
         customer = await customer_svc.get(appointment.customer_id)
-        customer_name = customer.name
     except Exception:
-        customer_name = "Customer"
         customer = None
 
     try:
@@ -348,7 +346,6 @@ async def _do_notify_customer_update(
         return
 
     most_recent = conversations[0]
-    platform_conversation_id = most_recent.platform_conversation_id
 
     notification_platform = (
         customer.preferred_channel
@@ -375,26 +372,30 @@ async def _do_notify_customer_update(
         except Exception:
             pass
 
-    if notification_platform == Platform.WHATSAPP:
+    if notification_platform in (Platform.WHATSAPP, Platform.MESSENGER, Platform.INSTAGRAM):
+        if customer is None:
+            return
+
         logger.info(
-            "Would send appointment_updated WhatsApp template to customer %s: "
-            "service=%s, time=%s, employee=%s, "
-            "platform_conversation_id=%s",
-            customer_name,
-            service_name,
-            appointment.start_time.isoformat(),
-            employee_name,
-            platform_conversation_id,
-        )
-    elif notification_platform in (Platform.INSTAGRAM,):
-        logger.info(
-            "Would send appointment update text to %s via %s: "
-            "service=%s, time=%s, employee=%s, "
-            "platform_conversation_id=%s",
-            customer_name,
+            "Sending appointment_updated notification via %s to customer %s: "
+            "service=%s, time=%s, employee=%s",
             notification_platform,
+            customer.name,
             service_name,
             appointment.start_time.isoformat(),
             employee_name,
-            platform_conversation_id,
+        )
+
+        from booking_agent.integrations.meta._templates import (
+            _send_appointment_updated_template,
+        )
+
+        await _send_appointment_updated_template(
+            appointment,
+            customer,
+            old_start_time=None,
+            old_end_time=None,
+            platform=notification_platform,
+            employee_name=employee_name,
+            service_name=service_name,
         )

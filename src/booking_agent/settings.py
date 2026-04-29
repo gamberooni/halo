@@ -5,6 +5,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from booking_agent.integrations.meta.settings import MetaSettings
+
 if TYPE_CHECKING:
     from booking_agent.agent._models import AzureModelConfig, DeepSeekModelConfig
 
@@ -75,6 +77,7 @@ class Settings(BaseSettings):
     deepseek: DeepSeekSettings = DeepSeekSettings()
     auth: AuthSettings = AuthSettings()
     chat: ChatSettings = ChatSettings()
+    meta: MetaSettings | None = None
 
     @property
     def chat_model_config(self) -> AzureModelConfig | DeepSeekModelConfig:

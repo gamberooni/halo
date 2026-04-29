@@ -22,7 +22,7 @@ ALL_TABLES = (
 
 async def _setup_db(tables: str = ALL_TABLES) -> Database:
     db = Database(TEST_DSN)
-    db.connect()
+    db.connect(use_null_pool=True)
     async with db.engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     return db
@@ -35,9 +35,7 @@ async def _create_admin_user(db: Database) -> tuple[User, str]:
     async with db.session() as session:
         dao = UserDAO(session)
         hashed = hash_password("secret123")
-        user = User.new(
-            email="admin@example.com", password_hash=hashed, role=UserRole.ADMIN
-        )
+        user = User.new(email="admin@example.com", password_hash=hashed, role=UserRole.ADMIN)
         user = await dao.create(user)
         auth_svc = AuthService(session)
         token = auth_svc.create_access_token(user)

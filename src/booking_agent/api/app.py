@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
@@ -46,7 +47,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.active_connections = {}
     app.state.sse_queues = []
 
+    if settings.meta is not None:
+        async_client = httpx.AsyncClient(timeout=30.0)
+        from booking_agent.integrations.meta.client import MetaClient
+
+        app.state.meta_client = MetaClient(
+            _client=async_client,
+            graph_api_version=settings.meta.graph_api_version,
+        )
+
+        from booking_agent.integrations.meta.scheduler import start_scheduler
+
+        app.state.meta_scheduler = start_scheduler()
+
     yield
+
+    if settings.meta is not None:
+        if hasattr(app.state, "meta_scheduler"):
+            app.state.meta_scheduler.shutdown(wait=False)
+        if hasattr(app.state, "meta_client"):
+            await app.state.meta_client._client.aclose()
 
     await db.close()
 
@@ -82,9 +102,12 @@ def create_app() -> FastAPI:
     app.include_router(admin_users.router)
     app.include_router(ws_chat.router)
 
-    frontend_dist = (
-        Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
-    )
+    if settings.meta is not None:
+        from booking_agent.integrations.meta.webhook import create_meta_router
+
+        app.include_router(create_meta_router())
+
+    frontend_dist = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def static_or_spa(full_path: str) -> Response:

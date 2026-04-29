@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+import logging
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,7 +71,12 @@ class AppointmentService:
             appointment.status = AppointmentStatus.CONFIRMED
             return appointment
 
-        return await self._dao.create(appointment)
+        result = await self._dao.create(appointment)
+
+        if result.customer_id and result.status == AppointmentStatus.CONFIRMED:
+            asyncio.create_task(_notify_booking_confirmation(result))
+
+        return result
 
     async def cancel(
         self,
@@ -85,7 +92,12 @@ class AppointmentService:
         if dry_run:
             return appointment
 
-        return await self._dao.cancel(appointment_id)
+        result = await self._dao.cancel(appointment_id)
+
+        if result.customer_id:
+            asyncio.create_task(_notify_booking_cancellation(result))
+
+        return result
 
     async def update(
         self,
@@ -206,3 +218,79 @@ class AppointmentService:
             customer_id=customer_id,
             service_id=service_id,
         )
+
+
+_logger = logging.getLogger(__name__)
+
+
+async def _notify_booking_confirmation(appointment: Appointment) -> None:
+    try:
+        await _do_notify_booking_confirmation(appointment)
+    except Exception:
+        _logger.exception("Failed to send booking confirmation notification")
+
+
+async def _do_notify_booking_confirmation(appointment: Appointment) -> None:
+    from booking_agent.api.deps import _get_db_instance
+    from booking_agent.domain.customers.dao import CustomerDAO
+    from booking_agent.domain.employees.dao import EmployeeDAO
+    from booking_agent.domain.services.dao import ServiceDAO
+    from booking_agent.integrations.meta._templates import (
+        _send_booking_confirmation_template,
+    )
+
+    db = _get_db_instance()
+    session = db.session()
+    try:
+        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
+        if customer is None:
+            return
+
+        employee_name = "Staff"
+        if appointment.employee_id:
+            emp = await EmployeeDAO(session).get_by_id(appointment.employee_id)
+            if emp:
+                employee_name = emp.name
+
+        service_name = appointment.title
+        if appointment.service_id:
+            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
+            if svc:
+                service_name = svc.name
+    finally:
+        await session.close()
+
+    await _send_booking_confirmation_template(appointment, customer, employee_name, service_name)
+
+
+async def _notify_booking_cancellation(appointment: Appointment) -> None:
+    try:
+        await _do_notify_booking_cancellation(appointment)
+    except Exception:
+        _logger.exception("Failed to send booking cancellation notification")
+
+
+async def _do_notify_booking_cancellation(appointment: Appointment) -> None:
+    from booking_agent.api.deps import _get_db_instance
+    from booking_agent.domain.customers.dao import CustomerDAO
+    from booking_agent.domain.services.dao import ServiceDAO
+    from booking_agent.integrations.meta._templates import (
+        _send_booking_cancellation_template,
+    )
+
+    db = _get_db_instance()
+    session = db.session()
+    try:
+        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
+        if customer is None:
+            return
+
+        service_name = appointment.title
+        if appointment.service_id:
+            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
+            if svc:
+                service_name = svc.name
+    finally:
+        await session.close()
+
+    await _send_booking_cancellation_template(appointment, customer, service_name)

@@ -14,7 +14,7 @@ from booking_agent.api.models.chat import (
     MessageOut,
 )
 from booking_agent.domain.auth.models import User
-from booking_agent.domain.chat.models import ConversationStatus, MessageRole
+from booking_agent.domain.chat.models import ConversationStatus, MessageRole, Platform
 from booking_agent.domain.chat.service import ChatService
 from booking_agent.domain.customers.dao import CustomerDAO
 
@@ -23,9 +23,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 @router.get("/conversations")
 async def list_conversations(
-    status: str | None = Query(
-        None, description="Comma-separated conversation statuses"
-    ),
+    status: str | None = Query(None, description="Comma-separated conversation statuses"),
     chat_svc: ChatService = Depends(get_chat_service),
     session: AsyncSession = Depends(get_db),
 ) -> list[ConversationOut]:
@@ -71,13 +69,9 @@ async def send_message(
     conversation = await chat_svc.get_conversation(body.conversation_id)
 
     if conversation.status == ConversationStatus.PENDING_HUMAN:
-        raise HTTPException(
-            status_code=400, detail="Conversation is pending human assistance"
-        )
+        raise HTTPException(status_code=400, detail="Conversation is pending human assistance")
     if conversation.status == ConversationStatus.HUMAN_ACTIVE:
-        raise HTTPException(
-            status_code=400, detail="Conversation is being handled by staff"
-        )
+        raise HTTPException(status_code=400, detail="Conversation is being handled by staff")
     if conversation.status == ConversationStatus.RESOLVED:
         raise HTTPException(status_code=400, detail="Conversation is resolved")
 
@@ -122,12 +116,8 @@ async def send_message(
 
     if reply_text.startswith("ESCALATE_TO_HUMAN:"):
         reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
-        await handle_escalation(
-            body.conversation_id, reason, chat_svc, request.app.state
-        )
-        reply_text = (
-            "I've connected you with our team. A staff member will be with you shortly."
-        )
+        await handle_escalation(body.conversation_id, reason, chat_svc, request.app.state)
+        reply_text = "I've connected you with our team. A staff member will be with you shortly."
 
     assistant_msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,
@@ -169,9 +159,7 @@ async def staff_message(
         ConversationStatus.PENDING_HUMAN,
         ConversationStatus.ACTIVE,
     ):
-        await chat_svc.update_status(
-            body.conversation_id, ConversationStatus.HUMAN_ACTIVE
-        )
+        await chat_svc.update_status(body.conversation_id, ConversationStatus.HUMAN_ACTIVE)
 
     msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,
@@ -192,7 +180,54 @@ async def staff_message(
         except Exception:
             pass
 
+    if conversation.platform != Platform.WEB:
+        asyncio.create_task(
+            _bridge_staff_reply_to_meta(
+                body.content,
+                conversation.platform,
+                conversation.platform_conversation_id,
+                request.app.state,
+            )
+        )
+
     return MessageOut.from_domain(msg)
+
+
+async def _bridge_staff_reply_to_meta(
+    text: str,
+    platform: Platform,
+    platform_conversation_id: str | None,
+    app_state,
+) -> None:
+    from booking_agent.settings import settings as app_settings
+
+    if platform_conversation_id is None or app_settings.meta is None:
+        return
+
+    meta_client = getattr(app_state, "meta_client", None)
+    if meta_client is None:
+        return
+
+    phone_number_id = None
+    token = None
+    for page_id, t in app_settings.meta.page_access_tokens.items():
+        token = t
+        phone_number_id = app_settings.meta.phone_number_ids.get(page_id)
+        break
+
+    if token is None:
+        return
+
+    from booking_agent.integrations.meta.client import MetaClientError
+
+    try:
+        await meta_client.send_text(
+            platform, platform_conversation_id, text, token, phone_number_id
+        )
+    except MetaClientError:
+        import logging
+
+        logging.getLogger(__name__).exception("Failed to bridge staff reply to Meta")
 
 
 @router.post("/conversations/{conversation_id}/return-to-agent")
@@ -206,9 +241,7 @@ async def return_to_agent(
     except ValueError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
 
-    conversation = await chat_svc.update_status(
-        conversation_id, ConversationStatus.ACTIVE
-    )
+    conversation = await chat_svc.update_status(conversation_id, ConversationStatus.ACTIVE)
     await chat_svc.add_message(
         conversation_id=conversation_id,
         role=MessageRole.ASSISTANT,
@@ -241,8 +274,7 @@ async def resolve_conversation(
                 {
                     "type": "delta",
                     "content": (
-                        "This conversation has been resolved by"
-                        " a staff member. Thank you."
+                        "This conversation has been resolved by a staff member. Thank you."
                     ),
                 }
             )
@@ -251,9 +283,7 @@ async def resolve_conversation(
         except Exception:
             pass
 
-    conversation = await chat_svc.update_status(
-        conversation_id, ConversationStatus.RESOLVED
-    )
+    conversation = await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
 
     # Fire-and-forget: regenerate AI insights for this customer
     from booking_agent.domain.customers.insights import CustomerInsightsService
@@ -268,5 +298,22 @@ async def resolve_conversation(
             pass
 
     asyncio.create_task(_regen_insights())
+
+    async def _send_reengagement() -> None:
+        try:
+            async for session in get_db():
+                from booking_agent.domain.customers.dao import CustomerDAO
+
+                customer = await CustomerDAO(session).get_by_id(conversation.customer_id)
+                if customer:
+                    from booking_agent.integrations.meta._templates import (
+                        _send_re_engagement_template,
+                    )
+
+                    await _send_re_engagement_template(customer)
+        except Exception:
+            pass
+
+    asyncio.create_task(_send_reengagement())
 
     return ConversationOut.from_domain(conversation)

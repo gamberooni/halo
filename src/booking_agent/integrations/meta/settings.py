@@ -1,0 +1,18 @@
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+
+class MetaSettings(BaseModel):
+    verify_token: str
+    app_secret: str
+    page_access_tokens: dict[str, str] = {}
+    phone_number_ids: dict[str, str] = {}
+    graph_api_version: str = "v21.0"
+    template_booking_confirmation: str = "booking_confirmation"
+    template_booking_cancellation: str = "booking_cancellation"
+    template_appointment_updated: str = "appointment_updated"
+    template_appointment_reminder: str = "appointment_reminder"
+    template_re_engagement: str = "re_engagement"
+    template_language_code: str = "en_US"
+    reminder_hours_before: int = 24
