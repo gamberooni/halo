@@ -81,6 +81,14 @@ async def get_chat_service(
     return ChatService(session=session)
 
 
+async def get_template_service(
+    session: AsyncSession = Depends(get_db),
+):
+    from booking_agent.domain.templates.service import TemplateService
+
+    return TemplateService(session=session)
+
+
 async def get_auth_service(
     session: AsyncSession = Depends(get_db),
 ) -> AuthService:
@@ -104,9 +112,7 @@ async def get_current_user(
     try:
         user = await auth_svc.verify_access_token(token)
     except ValueError:
-        raise HTTPException(
-            status_code=401, detail="Invalid or expired token"
-        ) from None
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from None
     return user
 
 

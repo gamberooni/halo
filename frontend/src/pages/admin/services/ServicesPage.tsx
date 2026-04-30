@@ -133,10 +133,7 @@ export default function ServicesPage() {
               <TableCell>
                 <div className="flex gap-2">
                   {svc.is_active && <Button variant="ghost" onClick={() => openEdit(svc)}>Edit</Button>}
-                  {svc.is_active
-                    ? <Button variant="destructive" onClick={() => openDeleteDialog(svc)}>Deactivate</Button>
-                    : <Button variant="outline" onClick={() => handleReactivate(svc)}>Reactivate</Button>
-                  }
+                  {!svc.is_active && <Button variant="outline" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
                 </div>
               </TableCell>
             </TableRow>
@@ -151,6 +148,16 @@ export default function ServicesPage() {
           <div><label className="block text-sm font-medium mb-1">Description</label><Input value={description} onChange={(e) => setDescription(e.target.value)} /></div>
           <div><label className="block text-sm font-medium mb-1">Duration (min)</label><Input type="number" value={duration} onChange={(e) => setDuration(Number(e.target.value))} required min={1} /></div>
           <Button type="submit" className="w-full">{editService ? "Update" : "Create"}</Button>
+          {editService && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="w-full"
+              onClick={() => { setDialogOpen(false); openDeleteDialog(editService); }}
+            >
+              Deactivate
+            </Button>
+          )}
         </form>
       </Dialog>
 

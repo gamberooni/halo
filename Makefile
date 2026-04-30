@@ -2,17 +2,20 @@
 
 # ── Variables ────────────────────────────────────────────────────────────────
 
-HOST         ?= 0.0.0.0
-PORT         ?= 8000
-COMPOSE_FILE ?= docker-compose.yml
-MSG          ?= migration
+HOST              ?= 0.0.0.0
+PORT              ?= 8000
+COMPOSE_FILE      ?= docker-compose.yml
+COMPOSE_TEST_FILE ?= docker-compose.test.yml
+MSG               ?= migration
+TEST_PG_DSN       ?= postgresql+asyncpg://booking:booking@localhost:5433/booking_test
+TEST_ALEMBIC_DSN  ?= postgresql+psycopg2://booking:booking@localhost:5433/booking_test
 
 # ── Help ─────────────────────────────────────────────────────────────────────
 
 .PHONY: help
 help:  ## Show available make commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
-		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
 
@@ -78,20 +81,42 @@ db-reset:  ## Drop all tables and re-apply all migrations (destructive)
 	uv run alembic downgrade base
 	uv run alembic upgrade head
 
+# ── Test Database ─────────────────────────────────────────────────────────────
+
+.PHONY: test-db-up test-db-down test-db-migrate test-db-reset
+test-db-up:  ## Start the isolated test Postgres container (port 5433)
+	docker compose -f $(COMPOSE_TEST_FILE) up -d
+	@echo "Waiting for test DB to be ready..."
+	@until docker compose -f $(COMPOSE_TEST_FILE) exec -T postgres-test \
+		pg_isready -U booking -d booking_test -q; do sleep 0.5; done
+	@echo "Test DB ready."
+
+test-db-down:  ## Stop and remove the test Postgres container
+	-docker compose -f $(COMPOSE_TEST_FILE) down -v 2>/dev/null; true
+
+test-db-migrate:  ## Apply all migrations to the test DB
+	TEST_ALEMBIC_URL=postgresql+asyncpg://booking:booking@localhost:5433/booking_test \
+	uv run alembic upgrade head
+
+test-db-reset: test-db-down test-db-up test-db-migrate  ## Full teardown + recreate + migrate test DB
+
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
-.PHONY: test test-unit test-integration test-cov
-test:  ## Run the full test suite
-	uv run pytest
+.PHONY: test test-unit test-integration test-cov test-fresh
+test:  ## Run full test suite against the test DB (must already be up + migrated)
+	TEST_PG_DSN=$(TEST_PG_DSN) uv run pytest
 
-test-unit:  ## Run unit tests only
+test-unit:  ## Run unit tests only (no DB required)
 	uv run pytest tests/unit/
 
-test-integration:  ## Run integration tests only
-	uv run pytest tests/integration/
+test-integration:  ## Run integration tests only against the test DB
+	TEST_PG_DSN=$(TEST_PG_DSN) uv run pytest tests/integration/
 
-test-cov:  ## Run tests with coverage report
-	uv run pytest --cov=src/ --cov-report=term-missing
+test-cov:  ## Run tests with coverage report against the test DB
+	TEST_PG_DSN=$(TEST_PG_DSN) uv run pytest --cov=src/ --cov-report=term-missing
+
+test-fresh: test-db-reset test  ## Spin up a clean test DB, migrate, then run all tests
+	$(MAKE) test-db-down
 
 # ── Code Quality ──────────────────────────────────────────────────────────────
 

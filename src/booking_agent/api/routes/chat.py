@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from booking_agent.api.deps import get_chat_service, get_db, require_staff
 from booking_agent.api._escalation import handle_escalation
+from booking_agent.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
 from booking_agent.api.models.chat import (
     ChatMessageRequest,
     ChatMessageResponse,
@@ -17,6 +18,7 @@ from booking_agent.domain.auth.models import User
 from booking_agent.domain.chat.models import ConversationStatus, MessageRole, Platform
 from booking_agent.domain.chat.service import ChatService
 from booking_agent.domain.customers.dao import CustomerDAO
+from booking_agent.settings import settings as _settings
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -24,12 +26,18 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 @router.get("/conversations")
 async def list_conversations(
     status: str | None = Query(None, description="Comma-separated conversation statuses"),
+    customer_id: str | None = Query(None, description="Filter by customer ID"),
     chat_svc: ChatService = Depends(get_chat_service),
     session: AsyncSession = Depends(get_db),
 ) -> list[ConversationOut]:
-    if status is not None:
+    if customer_id is not None:
+        conversations = await chat_svc.list_by_customer(customer_id)
+        if status is not None:
+            statuses = {ConversationStatus(s.strip()) for s in status.split(",")}
+            conversations = [c for c in conversations if c.status in statuses]
+    elif status is not None:
         statuses = [ConversationStatus(s.strip()) for s in status.split(",")]
-        conversations = await chat_svc.list_by_statuses(statuses)
+        conversations = await chat_svc.list_by_statuses_filtered(statuses)
     else:
         conversations = await chat_svc.list_all()
     customer_dao = CustomerDAO(session=session)
@@ -74,6 +82,24 @@ async def send_message(
         raise HTTPException(status_code=400, detail="Conversation is being handled by staff")
     if conversation.status == ConversationStatus.RESOLVED:
         raise HTTPException(status_code=400, detail="Conversation is resolved")
+
+    guard_result = check_input(body.content, _settings.guardrails)
+    if guard_result.blocked:
+        customer_msg = await chat_svc.add_message(
+            conversation_id=body.conversation_id,
+            role=MessageRole.CUSTOMER,
+            content=body.content,
+        )
+        reply_text = REDIRECT_MESSAGE
+        assistant_msg = await chat_svc.add_message(
+            conversation_id=body.conversation_id,
+            role=MessageRole.ASSISTANT,
+            content=reply_text,
+        )
+        return ChatMessageResponse(
+            message=MessageOut.from_domain(customer_msg),
+            reply=MessageOut.from_domain(assistant_msg),
+        )
 
     customer_msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,
@@ -122,7 +148,7 @@ async def send_message(
     assistant_msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,
         role=MessageRole.ASSISTANT,
-        content=reply_text,
+        content=scrub_output(reply_text, _settings.guardrails),
     )
 
     return ChatMessageResponse(

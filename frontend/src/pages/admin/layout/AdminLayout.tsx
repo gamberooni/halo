@@ -11,8 +11,8 @@ const navItems = [
   { to: "/admin/services", label: "Services" },
   { to: "/admin/customers", label: "Customers" },
   { to: "/admin/availability", label: "Availability" },
-  { to: "/admin/chat-history", label: "Chat History" },
   { to: "/admin/live-queue", label: "Live Queue" },
+  { to: "/admin/templates", label: "Templates" },
 ];
 
 export default function AdminLayout() {

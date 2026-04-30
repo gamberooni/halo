@@ -16,6 +16,13 @@ class MetaClientError(RuntimeError):
     pass
 
 
+@dataclass
+class WhatsAppTemplateInfo:
+    name: str
+    status: str
+    language: str
+
+
 def _build_url(graph_api_version: str, path: str) -> str:
     return f"{BASE_URL}/{graph_api_version}/{path.lstrip('/')}"
 
@@ -190,3 +197,35 @@ class MetaClient:
             raise MetaClientError(
                 f"send_whatsapp_template failed: {response.status_code} {response.text[:200]}"
             )
+
+    async def get_whatsapp_template(
+        self, waba_id: str, template_name: str, token: str
+    ) -> WhatsAppTemplateInfo:
+        url = _build_url(
+            self.graph_api_version,
+            f"/{waba_id}/message_templates",
+        )
+        headers = {"Authorization": f"Bearer {token}"}
+        params = {"name": template_name, "fields": "name,status,language"}
+
+        try:
+            response = await self._client.get(url, headers=headers, params=params)
+        except httpx.HTTPError as e:
+            raise MetaClientError(f"HTTP error validating template: {e}") from e
+
+        if response.status_code >= 400:
+            raise MetaClientError(
+                f"Template validation failed: {response.status_code} {response.text[:200]}"
+            )
+
+        data = response.json()
+        templates = data.get("data", [])
+        if not templates:
+            raise MetaClientError(f"Template '{template_name}' not found in WABA {waba_id}")
+
+        t = templates[0]
+        return WhatsAppTemplateInfo(
+            name=t.get("name", ""),
+            status=t.get("status", ""),
+            language=t.get("language", ""),
+        )

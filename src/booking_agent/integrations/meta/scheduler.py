@@ -77,6 +77,17 @@ async def _send_appointment_reminder(session, row, meta_settings):
         logger.warning("No page_access_tokens configured for reminder sending")
         return
 
+    from booking_agent.domain.templates.service import TemplateService
+
+    template_svc = TemplateService(session)
+    config = await template_svc.get_meta_config("appointment_reminder")
+    template_name = (
+        config.template_name if config is not None else meta_settings.template_appointment_reminder
+    )
+    language_code = (
+        config.language_code if config is not None else meta_settings.template_language_code
+    )
+
     employee_name = "Staff"
     if row.employee_id:
         emp_result = await session.execute(
@@ -123,8 +134,8 @@ async def _send_appointment_reminder(session, row, meta_settings):
             await meta_client.send_whatsapp_template(
                 phone_number_id=phone_number_id,
                 to=customer.phone,
-                template_name=meta_settings.template_appointment_reminder,
-                language_code=meta_settings.template_language_code,
+                template_name=template_name,
+                language_code=language_code,
                 components=components,
                 token=token,
             )

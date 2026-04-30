@@ -385,7 +385,6 @@ export default function AppointmentsPage() {
           appointments={filteredAppts}
           showCancelled={showCancelled}
           onSelect={(a) => { setSelectedAppt(a); setIsEditing(false); }}
-          onRefresh={fetchAppointments}
         />
       )}
 

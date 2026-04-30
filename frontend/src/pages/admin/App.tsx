@@ -12,8 +12,8 @@ import ServicesPage from "./services/ServicesPage";
 import CustomersPage from "./customers/CustomersPage";
 import AppointmentsPage from "./appointments/AppointmentsPage";
 import AvailabilityPage from "./availability/AvailabilityPage";
-import ChatHistoryPage from "./chat-history/ChatHistoryPage";
 import LiveQueuePage from "./live-queue/LiveQueuePage";
+import TemplatesPage from "./templates/TemplatesPage";
 import "../../index.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -31,8 +31,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="customers" element={<CustomersPage />} />
               <Route path="appointments" element={<AppointmentsPage />} />
               <Route path="availability" element={<AvailabilityPage />} />
-              <Route path="chat-history" element={<ChatHistoryPage />} />
               <Route path="live-queue" element={<LiveQueuePage />} />
+              <Route path="templates" element={<TemplatesPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

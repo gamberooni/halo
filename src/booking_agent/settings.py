@@ -16,6 +16,12 @@ class ChatSettings(BaseModel):
     idle_warning_minutes: int = 2
 
 
+class GuardrailSettings(BaseModel):
+    enabled: bool = True
+    pii_scrub_enabled: bool = True
+    injection_patterns: list[str] = []
+
+
 class AzureOpenAISettings(BaseModel):
     endpoint: str = "https://cngeo-mes821q3-eastus2.cognitiveservices.azure.com"
     api_key: str = ""
@@ -77,6 +83,7 @@ class Settings(BaseSettings):
     deepseek: DeepSeekSettings = DeepSeekSettings()
     auth: AuthSettings = AuthSettings()
     chat: ChatSettings = ChatSettings()
+    guardrails: GuardrailSettings = GuardrailSettings()
     meta: MetaSettings | None = None
 
     @property

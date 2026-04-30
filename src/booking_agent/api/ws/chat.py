@@ -10,6 +10,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.responses import Response
 
 from booking_agent.api._escalation import handle_escalation
+from booking_agent.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
 from booking_agent.deps import BookingDeps
 from booking_agent.domain.appointments.service import AppointmentService
 from booking_agent.domain.availability.service import AvailabilityService
@@ -101,29 +102,27 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                 idle_s = (datetime.now(UTC) - conv.updated_at).total_seconds()
 
                 if idle_s >= idle_timeout_s:
-                    # Time's up — send final message, resolve, and close.
-                    close_msg = "This session has been closed due to inactivity. Feel free to start a new conversation anytime."  # noqa: E501
+                    close_msg = (
+                        "This session has been closed due to inactivity. "
+                        "Feel free to start a new conversation anytime."
+                    )
                     await chat_svc.add_message(
                         conversation_id=conversation_id,
                         role=MessageRole.ASSISTANT,
                         content=close_msg,
                     )
-                    await chat_svc.update_status(
-                        conversation_id, ConversationStatus.RESOLVED
-                    )
+                    await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
                     await websocket.send_json({"type": "delta", "content": close_msg})
                     await websocket.send_json({"type": "done"})
-                    await websocket.close(
-                        code=4000, reason="Session closed due to inactivity"
-                    )
+                    await websocket.close(code=4000, reason="Session closed due to inactivity")
                     break
 
                 elif idle_s >= warning_threshold_s and not warning_sent:
-                    # Approaching timeout — warn the customer once.
                     mins_left = settings.chat.idle_warning_minutes
                     warn_msg = (
-                        f"This session will close in {mins_left} minute{'s' if mins_left != 1 else ''} "  # noqa: E501
-                        "due to inactivity. Send a message to keep it open."
+                        f"This session will close in {mins_left} "
+                        f"minute{'s' if mins_left != 1 else ''} due to inactivity. "
+                        f"Send a message to keep it open."
                     )
                     await chat_svc.add_message(
                         conversation_id=conversation_id,
@@ -161,6 +160,17 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                         "content": "Too many messages. Please wait a moment.",
                     }
                 )
+                await websocket.send_json({"type": "done"})
+                continue
+
+            guard_result = check_input(data, settings.guardrails)
+            if guard_result.blocked:
+                await chat_svc.add_message(
+                    conversation_id=conversation_id,
+                    role=MessageRole.CUSTOMER,
+                    content=data,
+                )
+                await websocket.send_json({"type": "delta", "content": REDIRECT_MESSAGE})
                 await websocket.send_json({"type": "done"})
                 continue
 
@@ -236,10 +246,10 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
 
                 if reply_text.startswith("ESCALATE_TO_HUMAN:"):
                     reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
-                    await handle_escalation(
-                        conversation_id, reason, chat_svc, websocket.app.state
+                    await handle_escalation(conversation_id, reason, chat_svc, websocket.app.state)
+                    reply_text = (
+                        "I've connected you with our team. A staff member will be with you shortly."  # noqa: E501
                     )
-                    reply_text = "I've connected you with our team. A staff member will be with you shortly."  # noqa: E501
 
             except Exception:
                 logger.exception("Agent error in conversation %s", conversation_id)
@@ -254,16 +264,14 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
             await chat_svc.add_message(
                 conversation_id=conversation_id,
                 role=MessageRole.ASSISTANT,
-                content=reply_text,
+                content=scrub_output(reply_text, settings.guardrails),
             )
             await websocket.send_json({"type": "done"})
 
     except WebSocketDisconnect:
         pass
     except Exception:
-        logger.exception(
-            "Unhandled error in WS handler for conversation %s", conversation_id
-        )
+        logger.exception("Unhandled error in WS handler for conversation %s", conversation_id)
     finally:
         active_connections.pop(conversation_id, None)
         await chat_svc.session.close()

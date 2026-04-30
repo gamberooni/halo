@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
 import Fuse from "fuse.js";
 import api from "../../../api/axios-instance";
 import {
@@ -26,11 +25,35 @@ interface CustomerNote {
   updated_at: string;
 }
 
+interface Conversation {
+  id: string;
+  customer_id: string;
+  customer_name: string | null;
+  platform: string;
+  status: string;
+  updated_at: string;
+}
+
+interface Message {
+  id: string;
+  role: string;
+  content: string;
+  created_at: string;
+}
+
 interface InsightCategory {
   key: string;
   icon: string;
   label: string;
 }
+
+const CHAT_PLATFORM_LABELS: Record<string, string> = {
+  web: "Web",
+  whatsapp: "WhatsApp",
+  messenger: "Messenger",
+  instagram: "Instagram",
+  telegram: "Telegram",
+};
 
 const INSIGHT_CATEGORIES: InsightCategory[] = [
   { key: "visit_frequency", icon: "📅", label: "Visit frequency" },
@@ -43,6 +66,150 @@ const INSIGHT_CATEGORIES: InsightCategory[] = [
   { key: "no_show_count", icon: "🚫", label: "No-show count" },
   { key: "lifetime_value", icon: "💰", label: "Lifetime value" },
 ];
+
+const statusVariant = (s: string) => {
+  switch (s) {
+    case "active": return "success";
+    case "pending_human": return "warning";
+    case "human_active": return "secondary";
+    case "resolved": return "default";
+    default: return "default";
+  }
+};
+
+const statusLabel = (s: string) => {
+  switch (s) {
+    case "pending_human": return "Pending";
+    case "human_active": return "In Progress";
+    default: return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+};
+
+function CustomerChatHistorySheet({ customer, onClose }: { customer: Customer; onClose: () => void }) {
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activePlatform, setActivePlatform] = useState<string | null>(null);
+  const [expandedConvId, setExpandedConvId] = useState<string | null>(null);
+  const [messagesCache, setMessagesCache] = useState<Record<string, Message[]>>({});
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    api.get("/chat/conversations", { params: { customer_id: customer.id } })
+      .then((res) => {
+        const convs = Array.isArray(res.data) ? res.data : [];
+        setConversations(convs);
+        const platforms = [...new Set(convs.map((c: Conversation) => c.platform))];
+        setActivePlatform(platforms.length > 0 ? platforms[0] : null);
+      })
+      .catch(() => setConversations([]))
+      .finally(() => setLoading(false));
+  }, [customer.id]);
+
+  const platforms = useMemo(
+    () => [...new Set(conversations.map((c) => c.platform))],
+    [conversations],
+  );
+
+  const filtered = useMemo(
+    () => conversations
+      .filter((c) => c.platform === activePlatform)
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()),
+    [conversations, activePlatform],
+  );
+
+  async function toggleExpand(convId: string) {
+    if (expandedConvId === convId) {
+      setExpandedConvId(null);
+      return;
+    }
+    setExpandedConvId(convId);
+    if (!messagesCache[convId]) {
+      const res = await api.get(`/chat/conversations/${convId}/messages`);
+      setMessagesCache((prev) => ({ ...prev, [convId]: res.data }));
+    }
+  }
+
+  const roleStyle = (role: string) => {
+    switch (role) {
+      case "customer": return "bg-blue-50 ml-8";
+      case "staff": return "bg-purple-50 mr-8";
+      case "assistant": return "bg-gray-50 mr-8";
+      default: return "bg-gray-50";
+    }
+  };
+
+  return (
+    <Sheet
+      open={true}
+      onClose={onClose}
+      title={`Chat History — ${customer.name}`}
+    >
+      {loading ? (
+        <p className="text-sm text-gray-400 text-center mt-8">Loading...</p>
+      ) : conversations.length === 0 ? (
+        <p className="text-sm text-gray-400 text-center mt-8">No chat history for this customer.</p>
+      ) : (
+        <div className="space-y-4">
+          {platforms.length > 1 && (
+            <div className="flex gap-1 border-b border-gray-200 pb-2">
+              {platforms.map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setActivePlatform(p)}
+                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                    activePlatform === p
+                      ? "bg-gray-900 text-white"
+                      : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
+                  }`}
+                >
+                  {CHAT_PLATFORM_LABELS[p] ?? p}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="space-y-3 max-h-[calc(100vh-8rem)] overflow-y-auto">
+            {filtered.map((c) => (
+              <div key={c.id} className="border border-gray-200 rounded-lg">
+                <button
+                  className="w-full flex items-center justify-between p-3 text-left hover:bg-gray-50"
+                  onClick={() => toggleExpand(c.id)}
+                >
+                  <div className="flex items-center gap-2">
+                    <Badge variant={statusVariant(c.status)}>{statusLabel(c.status)}</Badge>
+                    <span className="text-xs text-gray-500">
+                      {new Date(c.updated_at).toLocaleString()}
+                    </span>
+                  </div>
+                  <span className="text-xs text-gray-400">
+                    {expandedConvId === c.id ? "▲" : "▼"}
+                  </span>
+                </button>
+                {expandedConvId === c.id && (
+                  <div className="border-t border-gray-100 p-3 space-y-2 bg-gray-50">
+                    {(messagesCache[c.id] ?? []).length === 0 ? (
+                      <p className="text-xs text-gray-400 text-center py-2">No messages.</p>
+                    ) : (
+                      (messagesCache[c.id] ?? []).map((m) => (
+                        <div key={m.id} className={`p-3 rounded-lg text-sm ${roleStyle(m.role)}`}>
+                          <p className="text-xs font-medium text-gray-500 mb-1 capitalize">{m.role}</p>
+                          <p>{m.content}</p>
+                          <p className="text-xs text-gray-400 mt-1">
+                            {new Date(m.created_at).toLocaleTimeString()}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  );
+}
 
 function InsightsPanel({ customerId }: { customerId: string }) {
   const [insights, setInsights] = useState<Record<string, unknown> | null>(null);
@@ -319,7 +486,7 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const navigate = useNavigate();
+  const [chatHistoryCustomer, setChatHistoryCustomer] = useState<Customer | null>(null);
 
   const fuse = useMemo(
     () => new Fuse(customers, { keys: ["name", "email", "phone"], threshold: 0.3 }),
@@ -380,8 +547,10 @@ export default function CustomersPage() {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button variant="ghost" onClick={() => navigate(`/admin/chat-history?customer_id=${cust.id}`)}>History</Button>
-                    <Button variant="ghost" onClick={(e) => toggleActive(cust, e)}>{cust.is_active ? "Deactivate" : "Reactivate"}</Button>
+                    <Button variant="ghost" onClick={() => setChatHistoryCustomer(cust)}>History</Button>
+                    {!cust.is_active && (
+                      <Button variant="ghost" onClick={(e) => toggleActive(cust, e)}>Reactivate</Button>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>
@@ -397,7 +566,6 @@ export default function CustomersPage() {
       >
         {selectedCustomer && (
           <div className="space-y-6">
-            {/* Customer header */}
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <h2 className="text-lg font-semibold">{selectedCustomer.name}</h2>
@@ -413,7 +581,6 @@ export default function CustomersPage() {
 
             <hr className="border-gray-200" />
 
-            {/* Preferred Channel */}
             <PreferredChannelSection
               customer={selectedCustomer}
               onCustomerUpdate={(updated) => {
@@ -423,16 +590,38 @@ export default function CustomersPage() {
 
             <hr className="border-gray-200" />
 
-            {/* AI Insights */}
             <InsightsPanel customerId={selectedCustomer.id} />
 
             <hr className="border-gray-200" />
 
-            {/* Staff Notes */}
             <NotesPanel customerId={selectedCustomer.id} />
+
+            {selectedCustomer.is_active && (
+              <>
+                <hr className="border-gray-200" />
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={async () => {
+                    await api.delete(`/customers/${selectedCustomer.id}`);
+                    setSelectedCustomer(null);
+                    fetchCustomers();
+                  }}
+                >
+                  Deactivate Customer
+                </Button>
+              </>
+            )}
           </div>
         )}
       </Sheet>
+
+      {chatHistoryCustomer && (
+        <CustomerChatHistorySheet
+          customer={chatHistoryCustomer}
+          onClose={() => setChatHistoryCustomer(null)}
+        />
+      )}
     </div>
   );
 }

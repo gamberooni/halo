@@ -6,6 +6,7 @@ from pydantic import BaseModel
 class MetaSettings(BaseModel):
     verify_token: str
     app_secret: str
+    waba_id: str | None = None
     page_access_tokens: dict[str, str] = {}
     phone_number_ids: dict[str, str] = {}
     graph_api_version: str = "v21.0"

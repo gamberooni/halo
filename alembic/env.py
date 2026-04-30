@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from logging.config import fileConfig
 
 from sqlalchemy import pool
@@ -15,6 +16,12 @@ from booking_agent.infrastructure.orm import Base
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
+
+# Allow TEST_ALEMBIC_URL env var to override the ini sqlalchemy.url so that
+# `make test-db-migrate` can target the isolated test DB without touching alembic.ini.
+_override_url = os.environ.get("TEST_ALEMBIC_URL")
+if _override_url:
+    config.set_main_option("sqlalchemy.url", _override_url)
 
 target_metadata = Base.metadata
 

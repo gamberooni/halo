@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+
+import pytest
 import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +24,27 @@ from booking_agent.domain.chat.service import ChatService
 from booking_agent.domain.auth.dao import UserDAO
 from booking_agent.domain.auth.service import AuthService
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+_DEFAULT_TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Ensure TEST_PG_DSN is set before any test module is imported."""
+    if "TEST_PG_DSN" not in os.environ:
+        os.environ["TEST_PG_DSN"] = _DEFAULT_TEST_DSN
+
+
+def _get_test_dsn() -> str:
+    return os.environ["TEST_PG_DSN"]
+
+
+TEST_DSN = _get_test_dsn()
 
 _ALL_TABLES = (
-    "appointments, availability_rule_services, availability_rules, employee_services, "
-    "employees, customers, services, conversations, messages, users"
+    "appointments, availability_rule_services, availability_rules, "
+    "customer_ai_insights, customer_notes, employee_services, "
+    "employees, customers, services, conversations, messages, "
+    "token_blacklist, users, "
+    "meta_template_configs, reply_snippets"
 )
 
 

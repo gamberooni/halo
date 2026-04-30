@@ -25,17 +25,44 @@ def _format_appointment_time(start_time: datetime) -> str:
     return start_time.strftime("%B %d, %Y at %I:%M %p")
 
 
+async def _resolve_meta_config(
+    event_type: str,
+    session,
+    fallback_template_name: str,
+    fallback_language_code: str,
+) -> tuple[str, str]:
+    from booking_agent.domain.templates.service import TemplateService
+
+    svc = TemplateService(session)
+    config = await svc.get_meta_config(event_type)
+    if config is not None:
+        return config.template_name, config.language_code
+    return fallback_template_name, fallback_language_code
+
+
+async def _open_meta_session(session):
+    if session is not None:
+        return session, False
+    from booking_agent.api.deps import _get_db_instance
+
+    db = _get_db_instance()
+    return db.session(), True
+
+
 async def _send_booking_confirmation_template(
     appointment: Appointment,
     customer: Customer,
     employee_name: str = "Staff",
     service_name: str = "",
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
         return
 
-    _fire_and_forget(_do_send_confirmation(appointment, customer, employee_name, service_name))
+    _fire_and_forget(
+        _do_send_confirmation(appointment, customer, employee_name, service_name, session)
+    )
 
 
 async def _do_send_confirmation(
@@ -43,6 +70,7 @@ async def _do_send_confirmation(
     customer: Customer,
     employee_name: str,
     service_name: str,
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
@@ -50,6 +78,18 @@ async def _do_send_confirmation(
 
     if not customer.phone:
         return
+
+    s, should_close = await _open_meta_session(session)
+    try:
+        template_name, language_code = await _resolve_meta_config(
+            "booking_confirmation",
+            s,
+            meta_settings.template_booking_confirmation,
+            meta_settings.template_language_code,
+        )
+    finally:
+        if should_close:
+            await s.close()
 
     phone_number_id = next(iter(meta_settings.phone_number_ids.values()), None)
     token = next(iter(meta_settings.page_access_tokens.values()), "")
@@ -79,8 +119,8 @@ async def _do_send_confirmation(
             await client.send_whatsapp_template(
                 phone_number_id=phone_number_id,
                 to=customer.phone,
-                template_name=meta_settings.template_booking_confirmation,
-                language_code=meta_settings.template_language_code,
+                template_name=template_name,
+                language_code=language_code,
                 components=components,
                 token=token,
             )
@@ -92,18 +132,20 @@ async def _send_booking_cancellation_template(
     appointment: Appointment,
     customer: Customer,
     service_name: str = "",
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
         return
 
-    _fire_and_forget(_do_send_cancellation(appointment, customer, service_name))
+    _fire_and_forget(_do_send_cancellation(appointment, customer, service_name, session))
 
 
 async def _do_send_cancellation(
     appointment: Appointment,
     customer: Customer,
     service_name: str,
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
@@ -111,6 +153,18 @@ async def _do_send_cancellation(
 
     if not customer.phone:
         return
+
+    s, should_close = await _open_meta_session(session)
+    try:
+        template_name, language_code = await _resolve_meta_config(
+            "booking_cancellation",
+            s,
+            meta_settings.template_booking_cancellation,
+            meta_settings.template_language_code,
+        )
+    finally:
+        if should_close:
+            await s.close()
 
     phone_number_id = next(iter(meta_settings.phone_number_ids.values()), None)
     token = next(iter(meta_settings.page_access_tokens.values()), "")
@@ -143,8 +197,8 @@ async def _do_send_cancellation(
             await client.send_whatsapp_template(
                 phone_number_id=phone_number_id,
                 to=customer.phone,
-                template_name=meta_settings.template_booking_cancellation,
-                language_code=meta_settings.template_language_code,
+                template_name=template_name,
+                language_code=language_code,
                 components=components,
                 token=token,
             )
@@ -160,6 +214,7 @@ async def _send_appointment_updated_template(
     platform: Platform,
     employee_name: str = "Staff",
     service_name: str = "",
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
@@ -174,6 +229,7 @@ async def _send_appointment_updated_template(
             platform,
             employee_name,
             service_name,
+            session,
         )
     )
 
@@ -186,10 +242,23 @@ async def _do_send_update(
     platform: Platform,
     employee_name: str,
     service_name: str,
+    session=None,
 ) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
         return
+
+    s, should_close = await _open_meta_session(session)
+    try:
+        template_name, language_code = await _resolve_meta_config(
+            "appointment_updated",
+            s,
+            meta_settings.template_appointment_updated,
+            meta_settings.template_language_code,
+        )
+    finally:
+        if should_close:
+            await s.close()
 
     from booking_agent.integrations.meta.client import MetaClient, MetaClientError
 
@@ -230,8 +299,8 @@ async def _do_send_update(
                     await client.send_whatsapp_template(
                         phone_number_id=phone_number_id,
                         to=customer.phone,
-                        template_name=meta_settings.template_appointment_updated,
-                        language_code=meta_settings.template_language_code,
+                        template_name=template_name,
+                        language_code=language_code,
                         components=components,
                         token=token,
                     )
@@ -251,21 +320,33 @@ async def _do_send_update(
             logger.exception("Failed to send appointment update text")
 
 
-async def _send_re_engagement_template(customer: Customer) -> None:
+async def _send_re_engagement_template(customer: Customer, session=None) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
         return
 
-    _fire_and_forget(_do_send_re_engagement(customer))
+    _fire_and_forget(_do_send_re_engagement(customer, session))
 
 
-async def _do_send_re_engagement(customer: Customer) -> None:
+async def _do_send_re_engagement(customer: Customer, session=None) -> None:
     meta_settings = settings.meta
     if meta_settings is None:
         return
 
     if not customer.phone:
         return
+
+    s, should_close = await _open_meta_session(session)
+    try:
+        template_name, language_code = await _resolve_meta_config(
+            "re_engagement",
+            s,
+            meta_settings.template_re_engagement,
+            meta_settings.template_language_code,
+        )
+    finally:
+        if should_close:
+            await s.close()
 
     phone_number_id = next(iter(meta_settings.phone_number_ids.values()), None)
     token = next(iter(meta_settings.page_access_tokens.values()), "")
@@ -287,8 +368,8 @@ async def _do_send_re_engagement(customer: Customer) -> None:
             await client.send_whatsapp_template(
                 phone_number_id=phone_number_id,
                 to=customer.phone,
-                template_name=meta_settings.template_re_engagement,
-                language_code=meta_settings.template_language_code,
+                template_name=template_name,
+                language_code=language_code,
                 components=components,
                 token=token,
             )

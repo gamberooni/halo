@@ -64,9 +64,7 @@ class ConversationDAO:
         rows = result.scalars().all()
         return [_conversation_from_row(r) for r in rows]
 
-    async def list_by_statuses(
-        self, statuses: list[ConversationStatus]
-    ) -> list[Conversation]:
+    async def list_by_statuses(self, statuses: list[ConversationStatus]) -> list[Conversation]:
         result = await self.session.execute(
             select(ConversationORM)
             .where(ConversationORM.status.in_(statuses))
@@ -75,9 +73,19 @@ class ConversationDAO:
         rows = result.scalars().all()
         return [_conversation_from_row(r) for r in rows]
 
-    async def update_status(
-        self, conversation_id: str, status: ConversationStatus
-    ) -> Conversation:
+    async def list_by_statuses_filtered(
+        self, statuses: list[ConversationStatus]
+    ) -> list[Conversation]:
+        stmt = (
+            select(ConversationORM)
+            .where(ConversationORM.status.in_(statuses))
+            .order_by(ConversationORM.updated_at.desc())
+        )
+        result = await self.session.execute(stmt)
+        rows = result.scalars().all()
+        return [_conversation_from_row(r) for r in rows]
+
+    async def update_status(self, conversation_id: str, status: ConversationStatus) -> Conversation:
         row = await self.session.get(ConversationORM, conversation_id)
         if row is None:
             raise ValueError(f"Conversation {conversation_id} not found")
@@ -86,9 +94,7 @@ class ConversationDAO:
         await self.session.refresh(row)
         return _conversation_from_row(row)
 
-    async def set_handover_summary(
-        self, conversation_id: str, summary: str
-    ) -> Conversation:
+    async def set_handover_summary(self, conversation_id: str, summary: str) -> Conversation:
         row = await self.session.get(ConversationORM, conversation_id)
         if row is None:
             raise ValueError(f"Conversation {conversation_id} not found")

@@ -12,7 +12,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from booking_agent.agent import create_agent, create_summarisation_agent
+from booking_agent.agent import create_agent
 from booking_agent.api.limiter import limiter
 from booking_agent.api.routes import appointments, availability
 from booking_agent.api.routes import admin_users, auth, chat
@@ -24,9 +24,9 @@ from booking_agent.settings import settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    from booking_agent.api.deps import _get_db_instance
     from datetime import datetime
     from zoneinfo import ZoneInfo
+    from booking_agent.api.deps import _get_db_instance
 
     db = _get_db_instance()
 
@@ -39,11 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         today_date=today_str,
         timezone=settings.timezone,
     )
-    summarisation_agent = create_summarisation_agent(
-        config=settings.chat_model_config,
-    )
     app.state.agent = agent
-    app.state.summarisation_agent = summarisation_agent
     app.state.active_connections = {}
     app.state.sse_queues = []
 
@@ -101,6 +97,9 @@ def create_app() -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(admin_users.router)
     app.include_router(ws_chat.router)
+    from booking_agent.api.routes import templates
+
+    app.include_router(templates.router)
 
     if settings.meta is not None:
         from booking_agent.integrations.meta.webhook import create_meta_router

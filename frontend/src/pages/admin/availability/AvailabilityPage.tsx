@@ -172,6 +172,16 @@ export default function AvailabilityPage() {
     return (employeeMap[a] ?? a).localeCompare(employeeMap[b] ?? b);
   });
 
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+
+  function toggleGroup(key: string) {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
   const selectClass = "h-10 rounded-md border border-gray-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500";
 
   return (
@@ -254,46 +264,63 @@ export default function AvailabilityPage() {
       {sortedKeys.length === 0 && (
         <p className="text-sm text-gray-500">No availability rules yet.</p>
       )}
-      {sortedKeys.map((key) => (
-        <div key={key} className="mb-6">
-          <h2 className="text-base font-semibold mb-2">
-            {key === "__global__" ? "Global Rules" : employeeMap[key] ?? key}
-          </h2>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Day</TableHead>
-                <TableHead>Start</TableHead>
-                <TableHead>End</TableHead>
-                <TableHead>Services</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {grouped[key].map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>{DAYS[r.day_of_week]}</TableCell>
-                  <TableCell>{r.start_time}</TableCell>
-                  <TableCell>{r.end_time}</TableCell>
-                  <TableCell>
-                    {r.service_ids.length === 0
-                      ? <span className="text-gray-400 text-sm">All services</span>
-                      : r.service_ids.map((sid) => (
-                          <Badge key={sid} variant="secondary" className="mr-1">
-                            {serviceMap[sid] ?? sid}
-                          </Badge>
-                        ))
-                    }
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" onClick={() => openEdit(r)}>Edit</Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ))}
+      {sortedKeys.map((key) => {
+        const isExpanded = expandedGroups.has(key);
+        const ruleCount = grouped[key].length;
+        return (
+          <div key={key} className="mb-4">
+            <button
+              onClick={() => toggleGroup(key)}
+              className="w-full flex items-center justify-between bg-white rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-base font-semibold">
+                  {key === "__global__" ? "Global Rules" : employeeMap[key] ?? key}
+                </span>
+                <Badge variant="secondary">{ruleCount} {ruleCount === 1 ? "rule" : "rules"}</Badge>
+              </div>
+              <span className="text-gray-400 text-sm">{isExpanded ? "▲" : "▼"}</span>
+            </button>
+            {isExpanded && (
+              <div className="mt-2">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Day</TableHead>
+                      <TableHead>Start</TableHead>
+                      <TableHead>End</TableHead>
+                      <TableHead>Services</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {grouped[key].map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell>{DAYS[r.day_of_week]}</TableCell>
+                        <TableCell>{r.start_time}</TableCell>
+                        <TableCell>{r.end_time}</TableCell>
+                        <TableCell>
+                          {r.service_ids.length === 0
+                            ? <span className="text-gray-400 text-sm">All services</span>
+                            : r.service_ids.map((sid) => (
+                                <Badge key={sid} variant="secondary" className="mr-1">
+                                  {serviceMap[sid] ?? sid}
+                                </Badge>
+                              ))
+                          }
+                        </TableCell>
+                        <TableCell>
+                          <Button variant="ghost" onClick={() => openEdit(r)}>Edit</Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+        );
+      })}
 
       {/* Edit sheet */}
       <Sheet

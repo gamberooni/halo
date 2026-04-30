@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import httpx
 import pytest_asyncio
 from sqlalchemy import text
@@ -10,13 +12,16 @@ from booking_agent.domain.auth.models import User, UserRole
 from booking_agent.domain.auth.service import hash_password
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 
 ALL_TABLES = (
     "appointments, availability_rule_services, availability_rules, "
     "customer_ai_insights, customer_notes, employee_services, "
     "employees, customers, services, conversations, messages, "
-    "token_blacklist, users"
+    "token_blacklist, users, "
+    "meta_template_configs, reply_snippets"
 )
 
 

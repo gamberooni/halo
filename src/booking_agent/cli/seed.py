@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 
 import click
 
@@ -228,9 +227,7 @@ async def _seed() -> None:
             # ── Employees + service assignments ───────────────────────────────
             click.echo("\n── Employees ─────────────────────────────────────────")
             employee_objects: dict[str, Employee] = {}
-            existing_employees = {
-                e.email: e for e in await emp_dao.list_all(include_inactive=True)
-            }
+            existing_employees = {e.email: e for e in await emp_dao.list_all(include_inactive=True)}
 
             for name, email, phone, svc_indices in _EMPLOYEES:
                 if email in existing_employees:
@@ -260,9 +257,7 @@ async def _seed() -> None:
                 emp = employee_objects[email]
 
                 result = await session.execute(
-                    select(AvailabilityRuleORM).where(
-                        AvailabilityRuleORM.employee_id == emp.id
-                    )
+                    select(AvailabilityRuleORM).where(AvailabilityRuleORM.employee_id == emp.id)
                 )
                 existing_days = {row.day_of_week for row in result.scalars().all()}
 
@@ -282,9 +277,7 @@ async def _seed() -> None:
             # ── Global fallback rules ─────────────────────────────────────────
             click.echo("\n── Global Availability Rules (fallback) ──────────────")
             result = await session.execute(
-                select(AvailabilityRuleORM).where(
-                    AvailabilityRuleORM.employee_id.is_(None)
-                )
+                select(AvailabilityRuleORM).where(AvailabilityRuleORM.employee_id.is_(None))
             )
             existing_global_days = {row.day_of_week for row in result.scalars().all()}
 
@@ -296,9 +289,7 @@ async def _seed() -> None:
                     added_count += 1
 
             if added_count:
-                click.echo(
-                    f"  added {added_count} global rule(s) (Mon–Sat 09:00–20:00)"
-                )
+                click.echo(f"  added {added_count} global rule(s) (Mon–Sat 09:00–20:00)")
             else:
                 click.echo("  global rules already exist")
 
@@ -314,9 +305,7 @@ async def _seed() -> None:
                     click.echo(f"  skip  {name} ({email})")
                     customer_objects[email] = existing_customers[email]
                 else:
-                    customer = Customer.new(
-                        name=name, email=email, phone=phone, notes=notes
-                    )
+                    customer = Customer.new(name=name, email=email, phone=phone, notes=notes)
                     await cust_dao.create(customer)
                     customer_objects[email] = customer
                     click.echo(f"  added {name} ({email})")
@@ -342,6 +331,9 @@ async def _seed() -> None:
                 msg_dao=msg_dao,
                 customer_objects=customer_objects,
             )
+
+            click.echo("\n── Meta Template Configs ──────────────────────────────")
+            await _seed_meta_configs(session)
 
             click.echo("\n✓ Seed complete.")
 
@@ -422,18 +414,10 @@ async def _seed_chat(
         else:
             conv = Conversation.new(customer_id=fatimah.id, platform=Platform.WEB)
             conv.status = ConversationStatus.PENDING_HUMAN
-            summary = {
-                "service_requested": "Acne Clarifying Facial",
-                "bottleneck": "Customer is on prescribed retinol and wants advice on whether the salicylic acid peel is safe — outside the agent's scope.",  # noqa: E501
-                "current_ask": "Speak to a trained therapist before booking to confirm treatment suitability.",  # noqa: E501
-                "full_summary_text": (
-                    "Fatimah Zahra is interested in booking an Acne Clarifying Facial but is currently on a prescribed retinol regimen. "  # noqa: E501
-                    "She wants to confirm that the salicylic acid exfoliation in this treatment is safe to combine with her retinol. "  # noqa: E501
-                    "The agent was unable to provide medical advice and correctly escalated. "  # noqa: E501
-                    "She needs a quick consultation with a therapist before confirming the booking."  # noqa: E501
-                ),
-            }
-            conv.handover_summary = json.dumps(summary)
+            conv.handover_summary = (
+                "Customer wants to confirm salicylic acid peel is safe to combine "
+                "with prescribed retinol before booking the Acne Clarifying Facial."
+            )
             await conv_dao.create(conv)
             for role, content in [
                 (
@@ -460,3 +444,35 @@ async def _seed_chat(
             ]:
                 await msg_dao.create(Message.new(conv.id, role, content))
             click.echo(f"  added pending_human conversation for {fatimah.name}")
+
+
+async def _seed_meta_configs(session) -> None:
+    """Seed default Meta/WhatsApp template config rows."""
+    from booking_agent.domain.templates.dao import MetaTemplateConfigDAO
+
+    meta_dao = MetaTemplateConfigDAO(session)
+    event_types = [
+        "booking_confirmation",
+        "booking_cancellation",
+        "appointment_updated",
+        "appointment_reminder",
+        "re_engagement",
+    ]
+    for event_type in event_types:
+        existing = await meta_dao.get_by_event_type(event_type)
+        if existing is not None:
+            click.echo(f"  skip  meta_template_config/{event_type} (already exists)")
+            continue
+        if settings.meta is None:
+            template_name = event_type
+            language_code = "en_US"
+        else:
+            template_name = getattr(settings.meta, f"template_{event_type}", None) or event_type
+            language_code = settings.meta.template_language_code
+        await meta_dao.upsert(
+            event_type=event_type,
+            template_name=template_name,
+            language_code=language_code,
+        )
+        click.echo(f"  added meta_template_config/{event_type}")
+

@@ -33,13 +33,6 @@ class MessageRole(str, Enum):
     STAFF = "staff"
 
 
-class HandoverSummary(BaseModel):
-    service_requested: str
-    bottleneck: str
-    current_ask: str
-    full_summary_text: str
-
-
 class Conversation(BaseModel):
     id: str
     customer_id: str

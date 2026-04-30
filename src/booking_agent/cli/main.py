@@ -40,18 +40,18 @@ async def _run(message: str | None, dry_run: bool) -> None:
     tz = ZoneInfo(settings.timezone)
     today_str = datetime.now(tz).strftime("%A, %B %d, %Y")
 
-    agent = create_agent(
-        config=settings.chat_model_config,
-        shop_name=settings.shop_name,
-        today_date=today_str,
-        timezone=settings.timezone,
-        dry_run=dry_run,
-    )
-
     db = Database(settings.postgres.dsn)
     db.connect()
 
     try:
+        agent = create_agent(
+            config=settings.chat_model_config,
+            shop_name=settings.shop_name,
+            today_date=today_str,
+            timezone=settings.timezone,
+            dry_run=dry_run,
+        )
+
         _print_banner(settings.chat_model_config.model, settings.timezone, dry_run)
 
         if message:

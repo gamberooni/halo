@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -7,7 +9,7 @@ import httpx
 
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
 
 TZ = timezone(timedelta(hours=-4))
 

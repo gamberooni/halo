@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 import httpx
 import pytest_asyncio
 from sqlalchemy import text
@@ -19,7 +21,16 @@ from booking_agent.domain.customers.models import Customer
 from booking_agent.domain.customers.dao import CustomerDAO
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+
+ALL_TABLES = (
+    "appointments, availability_rule_services, availability_rules, "
+    "customer_ai_insights, customer_notes, employee_services, "
+    "employees, customers, services, conversations, messages, "
+    "token_blacklist, users, "
+    "prompt_templates, meta_template_configs, reply_snippets, "
+    "message_templates"
+)
 
 
 @pytest_asyncio.fixture
@@ -27,12 +38,7 @@ async def client():
     db = Database(TEST_DSN)
     db.connect()
     async with db.engine.begin() as conn:
-        await conn.execute(
-            text(
-                "TRUNCATE conversations, messages, users, customers "
-                "RESTART IDENTITY CASCADE"
-            )
-        )
+        await conn.execute(text(f"TRUNCATE {ALL_TABLES} RESTART IDENTITY CASCADE"))
 
     import booking_agent.api.deps as deps
 
@@ -60,9 +66,7 @@ async def _create_user(db: Database) -> tuple[User, str]:
 
         dao = UserDAO(session=session)
         hashed = hash_password("secret123")
-        user = User.new(
-            email="staff@example.com", password_hash=hashed, role=UserRole.STAFF
-        )
+        user = User.new(email="staff@example.com", password_hash=hashed, role=UserRole.STAFF)
         created = await dao.create(user)
         return created, hashed
 
@@ -129,15 +133,11 @@ class TestStaffMessage:
 
 class TestPendingHumanPersistence:
     async def test_pending_human_message_persisted(self):
+
         db = Database(TEST_DSN)
         db.connect()
         async with db.engine.begin() as conn:
-            await conn.execute(
-                text(
-                    "TRUNCATE conversations, messages, customers "
-                    "RESTART IDENTITY CASCADE"
-                )
-            )
+            await conn.execute(text(f"TRUNCATE {ALL_TABLES} RESTART IDENTITY CASCADE"))
 
         customer = await _create_customer(db)
 
@@ -160,15 +160,11 @@ class TestPendingHumanPersistence:
 
 class TestHttpEscalation:
     async def test_escalation_not_returned_raw(self):
+
         db = Database(TEST_DSN)
         db.connect()
         async with db.engine.begin() as conn:
-            await conn.execute(
-                text(
-                    "TRUNCATE conversations, messages, customers "
-                    "RESTART IDENTITY CASCADE"
-                )
-            )
+            await conn.execute(text(f"TRUNCATE {ALL_TABLES} RESTART IDENTITY CASCADE"))
 
         customer = await _create_customer(db)
 
@@ -185,9 +181,7 @@ class TestHttpEscalation:
             conv = await chat_svc.get_or_create_conversation(customer_id=customer.id)
 
         transport = ASGITransport(app=app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://test"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.post(
                 "/chat/message",
                 json={

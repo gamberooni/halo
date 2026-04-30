@@ -25,9 +25,7 @@ async def find_available_employees(
     target_date = datetime.fromisoformat(date).replace(tzinfo=tz)
 
     try:
-        results = await ctx.deps.smart_booking.find_available_employees(
-            service_id, target_date
-        )
+        results = await ctx.deps.smart_booking.find_available_employees(service_id, target_date)
     except ValueError as e:
         return _friendly_error(e)
 
@@ -163,9 +161,7 @@ async def create_appointment(
     end = datetime.fromisoformat(end_time)
     dry_run = ctx.deps.dry_run
 
-    result = await ctx.deps.booking.create(
-        title, start, end, description, dry_run=dry_run
-    )
+    result = await ctx.deps.booking.create(title, start, end, description, dry_run=dry_run)
 
     if isinstance(result, ConflictError):
         return f"Cannot book: {result.message}"
@@ -200,9 +196,7 @@ async def cancel_appointment(ctx: RunContext[BookingDeps], appointment_id: str) 
     )
 
 
-async def list_appointments(
-    ctx: RunContext[BookingDeps], start_date: str, end_date: str
-) -> str:
+async def list_appointments(ctx: RunContext[BookingDeps], start_date: str, end_date: str) -> str:
     """List appointments within a date range.
 
     Args:
@@ -211,9 +205,7 @@ async def list_appointments(
     """
     tz = ctx.deps.timezone
     start = datetime.fromisoformat(start_date).replace(tzinfo=tz)
-    end = datetime.fromisoformat(end_date).replace(
-        hour=23, minute=59, second=59, tzinfo=tz
-    )
+    end = datetime.fromisoformat(end_date).replace(hour=23, minute=59, second=59, tzinfo=tz)
 
     appointments = await ctx.deps.booking.list(start, end)
 

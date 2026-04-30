@@ -1,6 +1,6 @@
 # AGENTS.md — booking-agent
 
-Developer and agent reference for this repository. No `.cursorrules`, `.github/copilot-instructions.md`, or existing `AGENTS.md` were found. Project-specific guidelines live in `.opencode/guidelines/` and are loaded automatically by opencode.
+Developer and agent reference for this repository. Project-specific guidelines live in `.opencode/guidelines/` and are loaded automatically by opencode.
 
 ---
 
@@ -8,7 +8,7 @@ Developer and agent reference for this repository. No `.cursorrules`, `.github/c
 
 Python 3.12 CLI + AI agent (pydantic-ai) for booking appointments. Uses SQLAlchemy 2.x async ORM + asyncpg + PostgreSQL. Managed entirely with `uv`.
 
-**Stack:** Python 3.12 · pydantic-ai · SQLAlchemy async · asyncpg · PostgreSQL 17 · Alembic · Click · pydantic-settings · hatchling
+**Stack:** Python 3.12 · pydantic-ai · SQLAlchemy async · asyncpg · PostgreSQL 17 · Alembic · Click · pydantic-settings · hatchling · React + Vite (frontend)
 
 ---
 
@@ -16,7 +16,7 @@ Python 3.12 CLI + AI agent (pydantic-ai) for booking appointments. Uses SQLAlche
 
 ```bash
 uv sync --group dev          # install all deps including dev group into .venv
-docker compose up -d         # start PostgreSQL 17
+docker compose up -d         # start PostgreSQL 17 (dev, port 5432)
 uv run alembic upgrade head  # apply all DB migrations
 cp .env.example .env         # fill in Azure OpenAI + Postgres credentials
 uv run booking-agent seed    # seed default Mon–Fri 09:00–18:00 availability rules
@@ -40,7 +40,7 @@ BOOKING_AGENT__TIMEZONE
 uv run booking-agent              # interactive REPL
 uv run booking-agent -m "..."     # single message mode
 uv run booking-agent --dry-run    # dry-run (no writes)
-uv run alembic upgrade head       # apply migrations
+uv run alembic upgrade head       # apply migrations (dev DB)
 uv run alembic revision --autogenerate -m "description"  # generate migration
 uv lock --check                   # verify lockfile is current (use in CI)
 uv sync --group dev               # install/sync all dependencies
@@ -50,51 +50,104 @@ uv sync --group dev               # install/sync all dependencies
 
 ## Testing
 
-Tests require a running PostgreSQL instance (`docker compose up -d`).
+Tests run against an **isolated test database** on port **5433** — completely separate from the dev instance on 5432. Never run tests directly against the dev DB.
+
+### Quick start
 
 ```bash
-# Run all tests
-uv run pytest
-
-# Run a single test file
-uv run pytest tests/test_calendar.py
-
-# Run a single test class
-uv run pytest tests/test_calendar.py::TestConflictDetection
-
-# Run a single test function
-uv run pytest tests/test_calendar.py::TestConflictDetection::test_overlapping_appointments
-
-# Run by marker
-uv run pytest -m unit
-uv run pytest -m integration
-uv run pytest -m "not slow and not external"
-
-# Run with coverage
-uv run pytest --cov=src/ --cov-report=term-missing
-
-# Run quietly (default addopts include -q --tb=short)
-uv run pytest -v    # verbose override
+make test-db-up       # start test Postgres container (port 5433, in-memory tmpfs)
+make test-db-migrate  # apply all Alembic migrations to the test DB
+make test             # run the full suite against the test DB
+make test-db-down     # tear down the test container (optional, stops it)
 ```
 
-**Configuration** (`pyproject.toml`):
-- `asyncio_mode = "auto"` — no `@pytest.mark.asyncio` decorator needed on async tests
-- `asyncio_default_fixture_loop_scope = "session"`
-- All current tests are integration tests hitting a real DB; tables are truncated between tests
+One-shot from scratch (tears down at the end):
 
-**Target structure** (migrate toward this):
+```bash
+make test-fresh       # test-db-reset + test + test-db-down
+```
+
+### Test DB environment
+
+| Variable | Value |
+|---|---|
+| `TEST_PG_DSN` | `postgresql+asyncpg://booking:booking@localhost:5433/booking_test` |
+| `TEST_ALEMBIC_URL` | same but asyncpg — set automatically by `make test-db-migrate` |
+
+`TEST_PG_DSN` is injected by `make test` via `Makefile`. It is also set by the `pytest_configure` hook in `tests/conftest.py` as a default, so running `uv run pytest` directly will target port 5433 too.
+
+### Running specific tests
+
+```bash
+make test                                         # full suite
+make test-unit                                    # tests/unit/ only (no DB needed)
+make test-integration                             # tests/integration/ only
+make test-cov                                     # with coverage report
+
+# Or invoke pytest directly (TEST_PG_DSN is set by conftest.py hook):
+uv run pytest tests/test_chat_dao.py
+uv run pytest tests/test_chat_dao.py::TestConflictDetection
+uv run pytest tests/integration/ -v
+```
+
+### Test configuration (`pyproject.toml`)
+
+- `asyncio_mode = "auto"` — no `@pytest.mark.asyncio` decorator needed
+- `asyncio_default_fixture_loop_scope = "function"`
+- All integration tests hit a real DB; each test truncates all tables via fixture
+
+### Test structure
+
 ```
 tests/
-├── unit/          # no I/O, milliseconds
-├── integration/   # real DB, real components
-└── e2e/           # full system via CLI
+├── unit/          # no I/O, milliseconds — mock everything
+├── integration/   # real DB, real components — use conftest fixtures
+│   ├── conftest.py            # shared fixtures: client, auth_client, ALL_TABLES
+│   └── test_*.py
+├── conftest.py    # root fixtures: db, session, DAO/service fixtures; pytest_configure hook
+└── e2e/           # (future) full system via CLI
 ```
 
 ---
 
-## Linting, Formatting & Type Checking
+## Critical Testing Rules — Read Before Touching Tests
 
-These tools are **intended** per `.opencode/guidelines/code-quality-tooling.md` but not yet wired into `pyproject.toml`. Add config before running.
+### ❌ NEVER: hardcode a DSN pointing to port 5432
+
+All test files must use:
+```python
+TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+```
+Never `"...localhost:5432/booking"`. Running tests against the dev DB contaminates it and can cause lock conflicts with the running server.
+
+### ❌ NEVER: write a `TRUNCATE` with a different table list
+
+Every `TRUNCATE` in every test file must truncate **exactly the same set of tables**. The canonical set is defined in `tests/integration/conftest.py` as `ALL_TABLES` and mirrored in `tests/conftest.py` as `_ALL_TABLES`.
+
+**Why this matters:** PostgreSQL acquires table-level exclusive locks for `TRUNCATE`. If two concurrent test fixtures run `TRUNCATE` with overlapping-but-different table sets (e.g. one includes `prompt_templates`, another doesn't), they deadlock waiting for each other's locks. The symptom is tests hanging indefinitely after collection with no output.
+
+**What causes the deadlock:**
+1. Fixture A acquires lock on `conversations` then waits for `prompt_templates`
+2. Fixture B acquired lock on `prompt_templates` and now waits for `conversations`
+3. Both hang forever
+
+**The fix:** always use the canonical `ALL_TABLES` string. When you add a new table to the schema, add it to `ALL_TABLES` in **both** `tests/conftest.py` (`_ALL_TABLES`) and `tests/integration/conftest.py` (`ALL_TABLES`) at the same time as you add the migration.
+
+### ❌ NEVER: leave a session open across test boundaries
+
+Always close sessions in a `finally` block or use `async with db.session() as session:`. An `idle in transaction` connection holds locks that block every subsequent `TRUNCATE`, causing the same deadlock/hang symptom described above.
+
+### ✅ DO: add new tables to ALL_TABLES when adding migrations
+
+When you create a new Alembic migration that adds a table, immediately update both `_ALL_TABLES` / `ALL_TABLES` constants in the two conftest files. This is a required step alongside the migration — do it in the same commit.
+
+### ✅ DO: run `make test-db-migrate` after any new migration
+
+The test DB is separate from the dev DB. Alembic only auto-applies migrations to the dev DB (`alembic upgrade head`). After adding a migration, run `make test-db-migrate` to apply it to the test DB as well.
+
+---
+
+## Linting, Formatting & Type Checking
 
 ```bash
 uv run ruff check src/ tests/              # lint
@@ -105,36 +158,13 @@ uv run ty check                            # type check
 uv run pre-commit run --all-files          # run all hooks manually
 ```
 
-**`pyproject.toml` quality config to add:**
-```toml
-[dependency-groups]
-dev = ["pytest>=8.0.0", "pre-commit>=3.7.0"]
-
-[tool.ruff]
-target-version = "py312"
-line-length = 88
-
-[tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
-
-[tool.ty.src]
-include = ["src", "tests"]
-
-[tool.ty.terminal]
-error-on-warning = true
-```
-
 **CI pipeline order:**
 1. `uv lock --check` — detect lockfile drift
 2. `uv sync --group dev`
 3. `uv run ruff check src/ tests/`
 4. `uv run ruff format --check src/ tests/`
 5. `uv run ty check`
-6. `uv run pytest`
+6. `make test` (uses isolated test DB)
 
 ---
 
@@ -249,23 +279,33 @@ Thread `dry_run: bool = False` through call chains. Validation always runs; pers
 
 ```
 booking-agent/
-├── src/booking_agent/    # installable package (src/ layout)
-│   ├── agent.py          # pydantic-ai Agent + tool functions
-│   ├── deps.py           # BookingDeps dataclass (DI container)
-│   ├── models.py         # domain dataclasses + enums
-│   ├── settings.py       # pydantic-settings config
-│   ├── calendar/         # business logic (create/cancel/list/availability)
-│   ├── storage/          # SQLAlchemy ORM, repositories, Database wrapper
-│   └── cli/              # Click entrypoint + seed command
-├── tests/                # pytest tests (outside src/)
-├── alembic/              # async Alembic migrations
-├── .opencode/guidelines/ # 8 detailed project guidelines (loaded by opencode)
-├── docker-compose.yml    # PostgreSQL 17
-├── pyproject.toml        # single source of truth for all config
-└── uv.lock               # committed lockfile — never edit manually
+├── src/booking_agent/         # installable package (src/ layout)
+│   ├── agent/                 # pydantic-ai Agent, factory, prompts, tools
+│   ├── api/                   # FastAPI app, routes, WebSocket, deps
+│   ├── cli/                   # Click entrypoints (serve, seed, db-init)
+│   ├── domain/                # bounded contexts: appointments, chat, customers,
+│   │   │                      #   employees, services, availability, auth, templates
+│   ├── infrastructure/        # ORM models, Database wrapper, mixins
+│   ├── integrations/meta/     # Meta Graph API client, templates, scheduler
+│   └── settings.py            # pydantic-settings config
+├── frontend/                  # React + Vite admin SPA
+│   └── src/pages/admin/       # page components (appointments, chat, templates, …)
+├── tests/                     # pytest tests (outside src/)
+│   ├── conftest.py            # root fixtures + pytest_configure DSN hook
+│   ├── unit/                  # no I/O tests
+│   ├── integration/           # DB integration tests
+│   │   └── conftest.py        # ALL_TABLES constant + shared API fixtures
+│   └── e2e/                   # (future)
+├── alembic/                   # async Alembic migrations
+│   └── env.py                 # reads TEST_ALEMBIC_URL env var to redirect migrations
+├── docker-compose.yml         # dev PostgreSQL 17 (port 5432)
+├── docker-compose.test.yml    # test PostgreSQL 17 (port 5433, tmpfs — no persistence)
+├── Makefile                   # all canonical commands
+├── pyproject.toml             # single source of truth for all config
+└── uv.lock                    # committed lockfile — never edit manually
 ```
 
-`uv.lock` is always committed. `.venv/` is never committed. All tool config lives in `pyproject.toml` — no separate `.flake8`, `mypy.ini`, or config files.
+`uv.lock` is always committed. `.venv/` is never committed. All tool config lives in `pyproject.toml`.
 
 ---
 

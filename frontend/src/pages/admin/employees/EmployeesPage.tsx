@@ -166,9 +166,9 @@ export default function EmployeesPage() {
               <TableCell>
                 <div className="flex gap-2">
                   <Button variant="ghost" onClick={() => openEdit(emp)}>Edit</Button>
-                  <Button variant="ghost" onClick={() => toggleActive(emp)}>
-                    {emp.is_active ? "Deactivate" : "Reactivate"}
-                  </Button>
+                  {!emp.is_active && (
+                    <Button variant="ghost" onClick={() => toggleActive(emp)}>Reactivate</Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>
@@ -215,6 +215,19 @@ export default function EmployeesPage() {
           <Button type="submit" className="w-full" disabled={savingServices}>
             {editEmployee ? "Update" : "Create"}
           </Button>
+          {editEmployee?.is_active && (
+            <Button
+              type="button"
+              variant="destructive"
+              className="w-full"
+              onClick={async () => {
+                await toggleActive(editEmployee);
+                setSheetOpen(false);
+              }}
+            >
+              Deactivate
+            </Button>
+          )}
         </form>
       </Sheet>
     </div>

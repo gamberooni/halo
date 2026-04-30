@@ -1,5 +1,4 @@
 import { useState } from "react";
-import api from "../../../api/axios-instance";
 import {
   Table,
   TableHeader,
@@ -8,7 +7,6 @@ import {
   TableHead,
   TableCell,
   Badge,
-  Button,
 } from "../../../components/ui";
 
 interface Appointment {
@@ -34,12 +32,10 @@ export default function AppointmentsTable({
   appointments,
   showCancelled,
   onSelect,
-  onRefresh,
 }: {
   appointments: Appointment[];
   showCancelled: boolean;
   onSelect: (a: Appointment) => void;
-  onRefresh: () => void;
 }) {
   const [sortField, setSortField] = useState<SortField>("start_time");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -69,13 +65,6 @@ export default function AppointmentsTable({
     return sortDir === "asc" ? " ↑" : " ↓";
   };
 
-  async function handleCancel(appt: Appointment) {
-    if (confirm("Cancel this appointment?")) {
-      await api.delete(`/appointments/${appt.id}`);
-      onRefresh();
-    }
-  }
-
   return (
     <div className="bg-white rounded-lg border border-gray-200">
       <Table>
@@ -97,7 +86,6 @@ export default function AppointmentsTable({
             <TableHead onClick={() => handleSort("status")}>
               Status{sortArrow("status")}
             </TableHead>
-            <TableHead>Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -148,25 +136,11 @@ export default function AppointmentsTable({
                   {a.status}
                 </Badge>
               </TableCell>
-              <TableCell>
-                {a.status !== "cancelled" && (
-                  <Button
-                    variant="ghost"
-                    className="text-xs h-7 px-2 text-red-600 hover:text-red-700"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      handleCancel(a);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </TableCell>
             </TableRow>
           ))}
           {sorted.length === 0 && (
             <TableRow>
-              <TableCell className="text-center text-gray-400 py-8" colSpan={7}>
+              <TableCell className="text-center text-gray-400 py-8" colSpan={6}>
                 No appointments found
               </TableCell>
             </TableRow>

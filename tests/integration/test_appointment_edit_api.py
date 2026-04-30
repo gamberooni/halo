@@ -21,6 +21,8 @@ Covers scenarios 6.1–6.15 from the tasks spec:
 
 from __future__ import annotations
 
+import os
+
 import logging
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
@@ -35,7 +37,7 @@ from booking_agent.domain.employees.models import Employee
 from booking_agent.domain.services.models import Service
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
 TZ = timezone(timedelta(hours=-4))
 
 

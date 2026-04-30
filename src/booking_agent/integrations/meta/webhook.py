@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Re
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from booking_agent.api._escalation import handle_escalation
+from booking_agent.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
 from booking_agent.api.deps import _get_db_instance
 from booking_agent.deps import BookingDeps
 from booking_agent.domain.appointments.service import AppointmentService
@@ -167,6 +168,23 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
             content=message_text,
         )
 
+        guard_result = check_input(message_text, settings.guardrails)
+        if guard_result.blocked:
+            reply_text = REDIRECT_MESSAGE
+            await chat_svc.add_message(
+                conversation_id=conversation.id,
+                role=MessageRole.ASSISTANT,
+                content=reply_text,
+            )
+            try:
+                await meta_client.send_text(
+                    event.platform, event.sender_id, reply_text, token, phone_number_id
+                )
+            except MetaClientError:
+                logger.debug("Guardrail redirect send failed (non-critical)")
+            await session.commit()
+            return
+
         history = await chat_svc.get_history(conversation.id)
         agent_history = messages_to_pydantic_ai(history)
 
@@ -210,7 +228,7 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
         await chat_svc.add_message(
             conversation_id=conversation.id,
             role=MessageRole.ASSISTANT,
-            content=reply_text,
+            content=scrub_output(reply_text, settings.guardrails),
         )
 
         try:

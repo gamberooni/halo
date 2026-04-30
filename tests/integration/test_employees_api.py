@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import os
+
 import httpx
 
-TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5432/booking"
+TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
 
 
 class TestEmployeeCRUD:
