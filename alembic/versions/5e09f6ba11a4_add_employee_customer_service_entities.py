@@ -29,9 +29,7 @@ def upgrade() -> None:
         sa.Column("email", sa.String(), nullable=False),
         sa.Column("phone", sa.String(), nullable=True),
         sa.Column("notes", sa.String(), nullable=True),
-        sa.Column(
-            "is_active", sa.Boolean(), server_default=sa.text("true"), nullable=False
-        ),
+        sa.Column("is_active", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -108,12 +106,8 @@ def upgrade() -> None:
     op.create_foreign_key(None, "appointments", "services", ["service_id"], ["id"])
     op.create_foreign_key(None, "appointments", "customers", ["customer_id"], ["id"])
     op.create_foreign_key(None, "appointments", "employees", ["employee_id"], ["id"])
-    op.add_column(
-        "availability_rules", sa.Column("employee_id", sa.String(), nullable=True)
-    )
-    op.create_foreign_key(
-        None, "availability_rules", "employees", ["employee_id"], ["id"]
-    )
+    op.add_column("availability_rules", sa.Column("employee_id", sa.String(), nullable=True))
+    op.create_foreign_key(None, "availability_rules", "employees", ["employee_id"], ["id"])
     # ### end Alembic commands ###
 
 

@@ -136,7 +136,6 @@ class TestStaffMessage:
 
 class TestPendingHumanPersistence:
     async def test_pending_human_message_persisted(self):
-
         db = Database(TEST_DSN)
         db.connect()
         async with db.engine.begin() as conn:
@@ -163,7 +162,6 @@ class TestPendingHumanPersistence:
 
 class TestHttpEscalation:
     async def test_escalation_not_returned_raw(self):
-
         db = Database(TEST_DSN)
         db.connect()
         async with db.engine.begin() as conn:

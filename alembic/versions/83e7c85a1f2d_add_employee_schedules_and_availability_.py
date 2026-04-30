@@ -42,9 +42,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["employee_id"], ["employees.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["employee_id"], ["employees.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "employee_id",
@@ -60,12 +58,8 @@ def upgrade() -> None:
         "employee_schedule_services",
         sa.Column("schedule_id", sa.String(), nullable=False),
         sa.Column("service_id", sa.String(), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["schedule_id"], ["employee_schedules.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["service_id"], ["services.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["schedule_id"], ["employee_schedules.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["service_id"], ["services.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("schedule_id", "service_id"),
     )
 
@@ -96,9 +90,7 @@ def upgrade() -> None:
             server_default=sa.func.now(),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["employee_id"], ["employees.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["employee_id"], ["employees.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "employee_id",

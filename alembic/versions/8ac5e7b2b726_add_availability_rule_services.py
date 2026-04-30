@@ -26,9 +26,7 @@ def upgrade() -> None:
         "availability_rule_services",
         sa.Column("rule_id", sa.String(), nullable=False),
         sa.Column("service_id", sa.String(), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["rule_id"], ["availability_rules.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["rule_id"], ["availability_rules.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["service_id"], ["services.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("rule_id", "service_id"),
     )

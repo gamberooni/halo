@@ -95,9 +95,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.add_column("employees", sa.Column("user_id", sa.String(), nullable=True))
-    op.create_foreign_key(
-        None, "employees", "users", ["user_id"], ["id"], ondelete="SET NULL"
-    )
+    op.create_foreign_key(None, "employees", "users", ["user_id"], ["id"], ondelete="SET NULL")
     # ### end Alembic commands ###
 
 

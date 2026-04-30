@@ -52,12 +52,8 @@ def upgrade() -> None:
     # (add_column server_default only backfills)
     op.execute("ALTER TABLE appointments ALTER COLUMN created_at SET DEFAULT now()")
     op.execute("ALTER TABLE appointments ALTER COLUMN updated_at SET DEFAULT now()")
-    op.execute(
-        "ALTER TABLE availability_rules ALTER COLUMN created_at SET DEFAULT now()"
-    )
-    op.execute(
-        "ALTER TABLE availability_rules ALTER COLUMN updated_at SET DEFAULT now()"
-    )
+    op.execute("ALTER TABLE availability_rules ALTER COLUMN created_at SET DEFAULT now()")
+    op.execute("ALTER TABLE availability_rules ALTER COLUMN updated_at SET DEFAULT now()")
 
 
 def downgrade() -> None:
