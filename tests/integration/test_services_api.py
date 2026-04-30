@@ -5,27 +5,19 @@ import httpx
 
 class TestServiceCRUD:
     async def test_create_returns_201(self, auth_client: httpx.AsyncClient):
-        resp = await auth_client.post(
-            "/services", json={"name": "Haircut", "duration_minutes": 30}
-        )
+        resp = await auth_client.post("/services", json={"name": "Haircut", "duration_minutes": 30})
         assert resp.status_code == 201
         body = resp.json()
         assert body["name"] == "Haircut"
         assert body["duration_minutes"] == 30
 
     async def test_zero_duration_returns_422(self, auth_client: httpx.AsyncClient):
-        resp = await auth_client.post(
-            "/services", json={"name": "Invalid", "duration_minutes": 0}
-        )
+        resp = await auth_client.post("/services", json={"name": "Invalid", "duration_minutes": 0})
         assert resp.status_code == 422
 
     async def test_list_services(self, auth_client: httpx.AsyncClient):
-        await auth_client.post(
-            "/services", json={"name": "Haircut", "duration_minutes": 30}
-        )
-        await auth_client.post(
-            "/services", json={"name": "Massage", "duration_minutes": 60}
-        )
+        await auth_client.post("/services", json={"name": "Haircut", "duration_minutes": 30})
+        await auth_client.post("/services", json={"name": "Massage", "duration_minutes": 60})
         resp = await auth_client.get("/services")
         assert resp.status_code == 200
         assert len(resp.json()) == 2

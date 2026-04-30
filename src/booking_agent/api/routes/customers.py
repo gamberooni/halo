@@ -230,3 +230,50 @@ async def refresh_insights(
     svc = CustomerInsightsService(session=session)
     record = await svc.refresh_insights(customer_id)
     return CustomerInsightsOut.from_domain(record)
+
+
+@router.post("/{customer_id}/opt-out", status_code=204)
+async def opt_out_customer(
+    customer_id: str,
+    platform: str,
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    from booking_agent.domain.blasts.dao import OptOutDAO
+    from booking_agent.domain.blasts.models import BlastOptOut
+
+    dao = OptOutDAO(session)
+    existing = await dao.get(customer_id, platform)
+    if existing is None:
+        opt_out = BlastOptOut.new(customer_id=customer_id, platform=platform)
+        await dao.create(opt_out)
+
+
+@router.delete("/{customer_id}/opt-out", status_code=204)
+async def clear_opt_out(
+    customer_id: str,
+    platform: str,
+    session: AsyncSession = Depends(get_db),
+) -> None:
+    from booking_agent.domain.blasts.dao import OptOutDAO
+
+    dao = OptOutDAO(session)
+    deleted = await dao.delete(customer_id, platform)
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(code="NOT_FOUND", message="Opt-out not found").model_dump(),
+        )
+
+
+@router.get("/{customer_id}/opt-outs")
+async def list_opt_outs(
+    customer_id: str,
+    session: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    from booking_agent.domain.blasts.dao import OptOutDAO
+
+    dao = OptOutDAO(session)
+    opt_outs = await dao.list_by_customer(customer_id)
+    return [
+        {"platform": oo.platform, "opted_out_at": oo.opted_out_at.isoformat()} for oo in opt_outs
+    ]

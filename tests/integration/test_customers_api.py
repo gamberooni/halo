@@ -18,12 +18,8 @@ class TestCustomerCRUD:
         assert body["is_active"] is True
 
     async def test_list_excludes_inactive(self, auth_client: httpx.AsyncClient):
-        await auth_client.post(
-            "/customers", json={"name": "A", "email": "a@example.com"}
-        )
-        resp2 = await auth_client.post(
-            "/customers", json={"name": "B", "email": "b@example.com"}
-        )
+        await auth_client.post("/customers", json={"name": "A", "email": "a@example.com"})
+        resp2 = await auth_client.post("/customers", json={"name": "B", "email": "b@example.com"})
         b_id = resp2.json()["id"]
         await auth_client.delete(f"/customers/{b_id}")
 
@@ -31,9 +27,7 @@ class TestCustomerCRUD:
         ids = [c["id"] for c in resp.json()]
         assert b_id not in ids
 
-    async def test_soft_delete_returns_updated_customer(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_soft_delete_returns_updated_customer(self, auth_client: httpx.AsyncClient):
         create_resp = await auth_client.post(
             "/customers", json={"name": "C", "email": "c@example.com"}
         )

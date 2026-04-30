@@ -18,9 +18,7 @@ async def check_availability(ctx: RunContext[BookingDeps], date: str) -> str:
     slots = await ctx.deps.availability.check_slots(target_date)
 
     if not slots:
-        return (
-            f"No availability configured for {target_date.strftime('%A, %B %d, %Y')}."
-        )
+        return f"No availability configured for {target_date.strftime('%A, %B %d, %Y')}."
 
     lines = [f"Available slots for {target_date.strftime('%A, %B %d, %Y')}:"]
     for slot in slots:
@@ -46,7 +44,5 @@ async def get_availability_rules(ctx: RunContext[BookingDeps]) -> str:
     ]
     lines = ["Current availability rules:"]
     for rule in rules:
-        lines.append(
-            f"  • {day_names[rule.day_of_week]}: {rule.start_time} – {rule.end_time}"
-        )
+        lines.append(f"  • {day_names[rule.day_of_week]}: {rule.start_time} – {rule.end_time}")
     return "\n".join(lines)

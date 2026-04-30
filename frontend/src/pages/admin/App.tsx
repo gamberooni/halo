@@ -14,6 +14,7 @@ import AppointmentsPage from "./appointments/AppointmentsPage";
 import AvailabilityPage from "./availability/AvailabilityPage";
 import LiveQueuePage from "./live-queue/LiveQueuePage";
 import TemplatesPage from "./templates/TemplatesPage";
+import BlastsPage from "./blasts/BlastsPage";
 import "../../index.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -33,6 +34,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="availability" element={<AvailabilityPage />} />
               <Route path="live-queue" element={<LiveQueuePage />} />
               <Route path="templates" element={<TemplatesPage />} />
+              <Route path="blasts" element={<BlastsPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

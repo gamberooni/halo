@@ -43,9 +43,7 @@ class EmployeeDAO:
         return emp
 
     async def get_by_email(self, email: str) -> Employee | None:
-        result = await self.session.execute(
-            select(EmployeeORM).where(EmployeeORM.email == email)
-        )
+        result = await self.session.execute(select(EmployeeORM).where(EmployeeORM.email == email))
         row = result.scalar_one_or_none()
         return _from_row(row) if row else None
 
@@ -58,9 +56,7 @@ class EmployeeDAO:
             )
             .correlate(EmployeeORM)
         )
-        stmt = select(EmployeeORM, linked_subq.exists().label("linked")).order_by(
-            EmployeeORM.name
-        )
+        stmt = select(EmployeeORM, linked_subq.exists().label("linked")).order_by(EmployeeORM.name)
         if not include_inactive:
             stmt = stmt.where(EmployeeORM.is_active.is_(True))
         result = await self.session.execute(stmt)
@@ -100,9 +96,7 @@ class EmployeeDAO:
     async def assign_service(self, employee_id: str, service_id: str) -> None:
         existing = await self.session.get(EmployeeServiceORM, (employee_id, service_id))
         if existing is None:
-            self.session.add(
-                EmployeeServiceORM(employee_id=employee_id, service_id=service_id)
-            )
+            self.session.add(EmployeeServiceORM(employee_id=employee_id, service_id=service_id))
             await self.session.commit()
 
     async def unassign_service(self, employee_id: str, service_id: str) -> None:

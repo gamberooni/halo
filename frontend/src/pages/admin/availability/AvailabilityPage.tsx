@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import ScheduleCalendar from "./ScheduleCalendar";
 
 interface Rule {
   id: string;
@@ -24,8 +25,10 @@ interface Service {
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const TABS = ["Rules", "Calendar"] as const;
 
 export default function AvailabilityPage() {
+  const [activeTab, setActiveTab] = useState<string>("Rules");
   const [rules, setRules] = useState<Rule[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
@@ -186,7 +189,30 @@ export default function AvailabilityPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6">Availability Rules</h1>
+      <div className="flex items-center gap-4 mb-6">
+        <h1 className="text-2xl font-bold">Availability</h1>
+        <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+          {TABS.map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                activeTab === tab
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeTab === "Calendar" && <ScheduleCalendar />}
+
+      {activeTab === "Rules" && (
+        <>
+          <h1 className="text-2xl font-bold mb-6">Availability Rules</h1>
 
       {/* Add rule form */}
       <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
@@ -429,6 +455,8 @@ export default function AvailabilityPage() {
           </div>
         )}
       </Sheet>
+        </>
+      )}
     </div>
   );
 }

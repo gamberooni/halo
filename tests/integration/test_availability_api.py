@@ -31,9 +31,7 @@ class TestCheckAvailability:
                 "end_time": "17:00",
             },
         )
-        resp = await auth_client.get(
-            "/availability", params={"date": _iso(_dt(0, day=28))}
-        )
+        resp = await auth_client.get("/availability", params={"date": _iso(_dt(0, day=28))})
         assert resp.status_code == 200
         slots = resp.json()
         assert len(slots) == 1

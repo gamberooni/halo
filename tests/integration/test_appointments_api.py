@@ -9,7 +9,9 @@ import httpx
 
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 
 TZ = timezone(timedelta(hours=-4))
 
@@ -58,9 +60,7 @@ class TestCreateAppointment:
         assert resp.status_code == 409
         assert resp.json()["detail"]["code"] == "CONFLICT"
 
-    async def test_create_dry_run_returns_200_no_record(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_create_dry_run_returns_200_no_record(self, auth_client: httpx.AsyncClient):
         resp = await auth_client.post(
             "/appointments?dry_run=true",
             json={
@@ -84,9 +84,7 @@ class TestCreateAppointment:
 
 
 class TestListAppointments:
-    async def test_list_returns_appointments_in_range(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_list_returns_appointments_in_range(self, auth_client: httpx.AsyncClient):
         await auth_client.post(
             "/appointments",
             json={
@@ -171,9 +169,7 @@ class TestAppointmentVisibility:
 
         return emp1.id, emp2.id, token
 
-    async def test_staff_sees_only_own_when_flag_false(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_staff_sees_only_own_when_flag_false(self, auth_client: httpx.AsyncClient):
         db = Database(TEST_DSN)
         db.connect()
         emp1_id, emp2_id, staff_token = await self._setup(db)

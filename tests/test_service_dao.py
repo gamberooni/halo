@@ -54,9 +54,7 @@ class TestServiceDAO:
 
     async def test_search_by_name_case_insensitive(self, service_dao: ServiceDAO):
         await service_dao.create(Service.new("Classic Facial", duration_minutes=60))
-        await service_dao.create(
-            Service.new("Deep Tissue Massage", duration_minutes=90)
-        )
+        await service_dao.create(Service.new("Deep Tissue Massage", duration_minutes=90))
         await service_dao.create(Service.new("Express Manicure", duration_minutes=30))
         results = await service_dao.search_by_name("facial")
         assert len(results) == 1

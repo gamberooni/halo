@@ -245,3 +245,134 @@ class ReplySnippet(BaseEntityMixin, Base):
     created_by: Mapped[str | None] = mapped_column(
         sa.String, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+
+class Blast(BaseEntityMixin, Base):
+    __tablename__ = "blasts"
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    platform: Mapped[str] = mapped_column(sa.String, nullable=False)
+    message_type: Mapped[str] = mapped_column(sa.String, nullable=False)
+    message_body: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    template_name: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    template_variables: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    media_url: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    media_id: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    buttons: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    cards: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    filter_criteria: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(sa.String, nullable=False, server_default="draft")
+    recipient_count: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
+    )
+    sent_count: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default=sa.text("0"))
+    failed_count: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
+    )
+    skipped_count: Mapped[int] = mapped_column(
+        sa.Integer, nullable=False, server_default=sa.text("0")
+    )
+    created_by: Mapped[str | None] = mapped_column(
+        sa.String, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class BlastRecipient(Base):
+    __tablename__ = "blast_recipients"
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    blast_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("blasts.id", ondelete="CASCADE"), nullable=False
+    )
+    customer_id: Mapped[str | None] = mapped_column(
+        sa.String, sa.ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
+    )
+    platform_conversation_id: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    source: Mapped[str] = mapped_column(sa.String, nullable=False, server_default="filter")
+    status: Mapped[str] = mapped_column(sa.String, nullable=False, server_default="pending")
+    error: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    meta_message_id: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    delivery_status: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class EmployeeSchedule(BaseEntityMixin, Base):
+    __tablename__ = "employee_schedules"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "employee_id",
+            "date",
+            "start_time",
+            "end_time",
+            name="uq_employee_schedules_employee_date_slot",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    employee_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False
+    )
+    date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    start_time: Mapped[str] = mapped_column(sa.String, nullable=False)
+    end_time: Mapped[str] = mapped_column(sa.String, nullable=False)
+    notes: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+
+
+class EmployeeScheduleService(Base):
+    """Junction table — no timestamps needed."""
+
+    __tablename__ = "employee_schedule_services"
+
+    schedule_id: Mapped[str] = mapped_column(
+        sa.String,
+        sa.ForeignKey("employee_schedules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    service_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("services.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class AvailabilityOverride(BaseEntityMixin, Base):
+    __tablename__ = "availability_overrides"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "employee_id",
+            "date",
+            name="uq_availability_overrides_employee_date",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    employee_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False
+    )
+    date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    is_day_off: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.false())
+    start_time: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    end_time: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    notes: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+
+
+class BlastOptOut(Base):
+    __tablename__ = "blast_opt_outs"
+    __table_args__ = (
+        sa.UniqueConstraint("customer_id", "platform", name="uq_blast_opt_outs_customer_platform"),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    customer_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    platform: Mapped[str] = mapped_column(sa.String, nullable=False)
+    opted_out_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )

@@ -40,9 +40,7 @@ class TestConflictDetection:
         assert isinstance(result, Appointment)
         assert result.title == "Second"
 
-    async def test_cancelled_does_not_conflict(
-        self, booking_svc: AppointmentService, appt_dao
-    ):
+    async def test_cancelled_does_not_conflict(self, booking_svc: AppointmentService, appt_dao):
         appt = Appointment.new("Cancelled", _dt(14), _dt(15))
         appt.status = AppointmentStatus.CANCELLED
         await appt_dao.create(appt)
@@ -70,17 +68,13 @@ class TestCancelAppointment:
 
 
 class TestDryRun:
-    async def test_dry_run_create_no_persist(
-        self, booking_svc: AppointmentService, appt_dao
-    ):
+    async def test_dry_run_create_no_persist(self, booking_svc: AppointmentService, appt_dao):
         result = await booking_svc.create("Standup", _dt(10), _dt(10, 30), dry_run=True)
         assert isinstance(result, Appointment)
         assert result.title == "Standup"
         assert await appt_dao.list_confirmed_in_range(_dt(0), _dt(23, 59)) == []
 
-    async def test_dry_run_cancel_no_persist(
-        self, booking_svc: AppointmentService, appt_dao
-    ):
+    async def test_dry_run_cancel_no_persist(self, booking_svc: AppointmentService, appt_dao):
         created = await booking_svc.create("Meeting", _dt(10), _dt(11))
         assert isinstance(created, Appointment)
         result = await booking_svc.cancel(created.id, dry_run=True)
@@ -89,9 +83,7 @@ class TestDryRun:
         assert retrieved is not None
         assert retrieved.status == AppointmentStatus.CONFIRMED
 
-    async def test_dry_run_still_checks_conflicts(
-        self, booking_svc: AppointmentService
-    ):
+    async def test_dry_run_still_checks_conflicts(self, booking_svc: AppointmentService):
         await booking_svc.create("Existing", _dt(14), _dt(15))
         result = await booking_svc.create("New", _dt(14, 30), _dt(15, 30), dry_run=True)
         assert isinstance(result, ConflictError)

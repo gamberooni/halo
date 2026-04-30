@@ -18,12 +18,95 @@ class MetaEvent:
     raw: dict | None = None
 
 
+@dataclass
+class MetaStatusEvent:
+    platform: Platform
+    page_id: str
+    message_id: str
+    status: str
+    timestamp: str | None = None
+    recipient_id: str | None = None
+
+
 def parse_webhook_event(body: dict) -> list[MetaEvent]:
     entries = body.get("entry", [])
     events: list[MetaEvent] = []
 
     for entry in entries:
         events.extend(_parse_entry(entry))
+
+    return events
+
+
+def parse_status_events(body: dict) -> list[MetaStatusEvent]:
+    entries = body.get("entry", [])
+    events: list[MetaStatusEvent] = []
+
+    for entry in entries:
+        if "changes" in entry:
+            events.extend(_parse_whatsapp_statuses(entry))
+        if "messaging" in entry:
+            events.extend(_parse_messenger_statuses(entry))
+
+    return events
+
+
+def _parse_whatsapp_statuses(entry: dict) -> list[MetaStatusEvent]:
+    events: list[MetaStatusEvent] = []
+    page_id = entry.get("id", "unknown")
+    changes = entry.get("changes", [])
+
+    for change in changes:
+        if change.get("field") != "messages":
+            continue
+        value = change.get("value", {})
+        statuses = value.get("statuses", [])
+        for status in statuses:
+            events.append(
+                MetaStatusEvent(
+                    platform=Platform.WHATSAPP,
+                    page_id=page_id,
+                    message_id=status.get("id", ""),
+                    status=status.get("status", ""),
+                    timestamp=status.get("timestamp"),
+                    recipient_id=status.get("recipient_id"),
+                )
+            )
+
+    return events
+
+
+def _parse_messenger_statuses(entry: dict) -> list[MetaStatusEvent]:
+    events: list[MetaStatusEvent] = []
+    page_id = entry.get("id", "unknown")
+    entry_object = entry.get("object", "page")
+    platform = Platform.INSTAGRAM if entry_object == "instagram" else Platform.MESSENGER
+
+    for messaging in entry.get("messaging", []):
+        delivery = messaging.get("delivery")
+        read = messaging.get("read")
+        if delivery is not None:
+            mids = delivery.get("mids", [])
+            for mid in mids:
+                events.append(
+                    MetaStatusEvent(
+                        platform=platform,
+                        page_id=page_id,
+                        message_id=mid,
+                        status="delivered",
+                        timestamp=delivery.get("watermark"),
+                    )
+                )
+        if read is not None:
+            events.append(
+                MetaStatusEvent(
+                    platform=platform,
+                    page_id=page_id,
+                    message_id=read.get("mid", ""),
+                    status="read",
+                    timestamp=read.get("watermark"),
+                )
+            )
 
     return events
 

@@ -11,9 +11,7 @@ async def _create_customer(customer_dao: CustomerDAO) -> Customer:
     return await customer_dao.create(customer)
 
 
-async def test_get_or_create_conversation_new(
-    chat_svc: ChatService, customer_dao: CustomerDAO
-):
+async def test_get_or_create_conversation_new(chat_svc: ChatService, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv = await chat_svc.get_or_create_conversation(customer_id=customer.id)
     assert conv.customer_id == customer.id

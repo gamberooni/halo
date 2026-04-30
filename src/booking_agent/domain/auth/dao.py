@@ -52,9 +52,7 @@ class UserDAO:
         return user
 
     async def get_by_email(self, email: str) -> User | None:
-        result = await self.session.execute(
-            select(UserORM).where(UserORM.email == email)
-        )
+        result = await self.session.execute(select(UserORM).where(UserORM.email == email))
         row = result.scalar_one_or_none()
         return _from_row(row) if row else None
 

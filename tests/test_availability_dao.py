@@ -43,9 +43,7 @@ class TestAvailabilityRuleDAOServiceIds:
         await rule_dao.create(rule)
 
         result = await session.execute(
-            select(AvailabilityRuleService).where(
-                AvailabilityRuleService.rule_id == rule.id
-            )
+            select(AvailabilityRuleService).where(AvailabilityRuleService.rule_id == rule.id)
         )
         rows = result.scalars().all()
         assert {r.service_id for r in rows} == {svc1.id, svc2.id}
@@ -120,9 +118,7 @@ class TestAvailabilityRuleDAOServiceIds:
         await rule_dao.delete(rule.id)
 
         result = await session.execute(
-            select(AvailabilityRuleService).where(
-                AvailabilityRuleService.rule_id == rule.id
-            )
+            select(AvailabilityRuleService).where(AvailabilityRuleService.rule_id == rule.id)
         )
         assert result.scalars().all() == []
 
@@ -148,8 +144,6 @@ class TestAvailabilityServiceAddRule:
     async def test_add_global_rule_has_empty_service_ids(
         self, avail_svc: AvailabilityService
     ) -> None:
-        rule = await avail_svc.add_rule(
-            day_of_week=1, start_time="09:00", end_time="17:00"
-        )
+        rule = await avail_svc.add_rule(day_of_week=1, start_time="09:00", end_time="17:00")
         assert rule.employee_id is None
         assert rule.service_ids == []

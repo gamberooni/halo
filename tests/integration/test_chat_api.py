@@ -21,15 +21,18 @@ from booking_agent.domain.customers.models import Customer
 from booking_agent.domain.customers.dao import CustomerDAO
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 
 ALL_TABLES = (
     "appointments, availability_rule_services, availability_rules, "
+    "availability_overrides, employee_schedules, employee_schedule_services, "
     "customer_ai_insights, customer_notes, employee_services, "
     "employees, customers, services, conversations, messages, "
     "token_blacklist, users, "
-    "prompt_templates, meta_template_configs, reply_snippets, "
-    "message_templates"
+    "meta_template_configs, reply_snippets, "
+    "blasts, blast_recipients, blast_opt_outs"
 )
 
 

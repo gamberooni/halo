@@ -48,9 +48,7 @@ class TestSmartBookingAPI:
         )
         assert resp.status_code == 404
 
-    async def test_no_employees_assigned_returns_empty(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_no_employees_assigned_returns_empty(self, auth_client: httpx.AsyncClient):
         svc_resp = await auth_client.post(
             "/services", json={"name": "Massage", "duration_minutes": 60}
         )

@@ -4,7 +4,9 @@ import os
 
 import httpx
 
-TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 
 
 class TestEmployeeCRUD:
@@ -18,12 +20,8 @@ class TestEmployeeCRUD:
         assert body["is_active"] is True
 
     async def test_list_employees(self, auth_client: httpx.AsyncClient):
-        await auth_client.post(
-            "/employees", json={"name": "Alice", "email": "a@example.com"}
-        )
-        await auth_client.post(
-            "/employees", json={"name": "Bob", "email": "b@example.com"}
-        )
+        await auth_client.post("/employees", json={"name": "Alice", "email": "a@example.com"})
+        await auth_client.post("/employees", json={"name": "Bob", "email": "b@example.com"})
         resp = await auth_client.get("/employees")
         assert resp.status_code == 200
         assert len(resp.json()) == 2
@@ -32,9 +30,7 @@ class TestEmployeeCRUD:
         resp = await auth_client.get("/employees/nonexistent")
         assert resp.status_code == 404
 
-    async def test_soft_delete_returns_updated_employee(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_soft_delete_returns_updated_employee(self, auth_client: httpx.AsyncClient):
         create_resp = await auth_client.post(
             "/employees", json={"name": "Temp", "email": "temp@example.com"}
         )
@@ -69,9 +65,7 @@ class TestEmployeeCRUD:
         get_resp = await auth_client.get(f"/employees/{emp_id}")
         assert svc_id in get_resp.json()["service_ids"]
 
-        unassign_resp = await auth_client.delete(
-            f"/employees/{emp_id}/services/{svc_id}"
-        )
+        unassign_resp = await auth_client.delete(f"/employees/{emp_id}/services/{svc_id}")
         assert unassign_resp.status_code == 204
 
         get_resp2 = await auth_client.get(f"/employees/{emp_id}")
@@ -126,9 +120,7 @@ class TestEmployeeLinked:
         employees = {e["id"]: e for e in list_resp.json()}
         assert employees[emp_id]["linked"] is False
 
-    async def test_linked_false_with_inactive_user(
-        self, auth_client: httpx.AsyncClient
-    ):
+    async def test_linked_false_with_inactive_user(self, auth_client: httpx.AsyncClient):
         from booking_agent.domain.auth.models import User, UserRole
         from booking_agent.domain.auth.service import hash_password
         from booking_agent.infrastructure.database import Database

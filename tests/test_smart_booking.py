@@ -89,14 +89,10 @@ class TestFindAvailableEmployees:
         slots = availability[0].slots
         # 14:00–14:30 is booked, so slots should be 09:00–14:00 and 14:30–17:00
         assert len(slots) == 2
-        slot_starts = [
-            s.start.astimezone(TZ).replace(minute=0, second=0).hour for s in slots
-        ]
+        slot_starts = [s.start.astimezone(TZ).replace(minute=0, second=0).hour for s in slots]
         assert 9 in slot_starts
         # No slot should start exactly at 14:00
-        exact_starts = [
-            (s.start.astimezone(TZ).hour, s.start.astimezone(TZ).minute) for s in slots
-        ]
+        exact_starts = [(s.start.astimezone(TZ).hour, s.start.astimezone(TZ).minute) for s in slots]
         assert (14, 0) not in exact_starts
 
 

@@ -17,9 +17,7 @@ from booking_agent.domain.appointments.dao import AppointmentDAO
 from booking_agent.domain.employees.dao import EmployeeDAO
 from booking_agent.domain.services.service import ServiceService
 
-router = APIRouter(
-    prefix="/services", tags=["services"], dependencies=[Depends(require_admin)]
-)
+router = APIRouter(prefix="/services", tags=["services"], dependencies=[Depends(require_admin)])
 
 
 @router.get("")

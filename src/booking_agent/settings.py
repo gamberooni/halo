@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from booking_agent.integrations.meta.settings import MetaSettings
+from booking_agent.integrations.storage.settings import StorageSettings
 
 if TYPE_CHECKING:
     from booking_agent.agent._models import AzureModelConfig, DeepSeekModelConfig
@@ -85,6 +86,7 @@ class Settings(BaseSettings):
     chat: ChatSettings = ChatSettings()
     guardrails: GuardrailSettings = GuardrailSettings()
     meta: MetaSettings | None = None
+    storage: StorageSettings | None = None
 
     @property
     def chat_model_config(self) -> AzureModelConfig | DeepSeekModelConfig:

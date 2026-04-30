@@ -1,19 +1,30 @@
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
-import { Button, Input } from "../../../components/ui";
+import { Button, Input, Badge, Dialog } from "../../../components/ui";
 
 interface Message { id: string; role: string; content: string; created_at: string; }
+
+interface ReplySnippet { id: string; title: string; category: string; content: string; }
 
 export default function TakeoverPanel({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [reply, setReply] = useState("");
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [snippets, setSnippets] = useState<ReplySnippet[]>([]);
 
   async function fetchMessages() {
     const res = await api.get(`/chat/conversations/${conversationId}/messages`);
     setMessages(res.data);
   }
 
-  useEffect(() => { fetchMessages(); const t = setInterval(fetchMessages, 3000); return () => clearInterval(t); }, [conversationId]);
+  async function fetchSnippets() {
+    try {
+      const res = await api.get<ReplySnippet[]>("/admin/templates/snippets", { params: { is_active: true } });
+      setSnippets(res.data);
+    } catch { /* snippet fetch is optional */ }
+  }
+
+  useEffect(() => { fetchMessages(); fetchSnippets(); const t = setInterval(fetchMessages, 3000); return () => clearInterval(t); }, [conversationId]);
 
   async function handleSend(e: FormEvent) {
     e.preventDefault();
@@ -68,7 +79,12 @@ export default function TakeoverPanel({ conversationId, onClose }: { conversatio
             value={reply}
             onChange={(e) => setReply(e.target.value)}
           />
-          <Button type="submit">Send Reply</Button>
+          <div className="flex gap-2">
+            <Button type="submit" className="flex-1">Send Reply</Button>
+            <Button type="button" variant="outline" onClick={() => setSnippetsOpen(true)}>
+              Snippets
+            </Button>
+          </div>
         </form>
         <Button variant="outline" className="mt-3" onClick={handleReturnToAgent}>
           Return to Agent
@@ -77,6 +93,29 @@ export default function TakeoverPanel({ conversationId, onClose }: { conversatio
           Mark Resolved
         </Button>
       </div>
+
+      <Dialog open={snippetsOpen} onClose={() => setSnippetsOpen(false)} title="Reply Snippets">
+        {snippets.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">No snippets available.</p>
+        ) : (
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {snippets.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="w-full text-left p-3 rounded-md border border-gray-200 hover:bg-gray-50 transition-colors"
+                onClick={() => { setReply(s.content); setSnippetsOpen(false); }}
+              >
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-medium text-sm">{s.title}</span>
+                  <Badge variant="secondary">{s.category}</Badge>
+                </div>
+                <p className="text-xs text-gray-500 truncate">{s.content}</p>
+              </button>
+            ))}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

@@ -25,9 +25,7 @@ class TestCustomerDAO:
     async def test_get_by_unknown_email_returns_none(self, customer_dao: CustomerDAO):
         assert await customer_dao.get_by_email("unknown@example.com") is None
 
-    async def test_list_all_excludes_inactive_by_default(
-        self, customer_dao: CustomerDAO
-    ):
+    async def test_list_all_excludes_inactive_by_default(self, customer_dao: CustomerDAO):
         active = Customer.new("Active", "active@example.com")
         inactive = Customer.new("Inactive", "inactive@example.com")
         await customer_dao.create(active)

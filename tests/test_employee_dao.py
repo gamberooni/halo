@@ -27,9 +27,7 @@ class TestEmployeeDAO:
         result = await employee_dao.get_by_email("nobody@example.com")
         assert result is None
 
-    async def test_list_all_excludes_inactive_by_default(
-        self, employee_dao: EmployeeDAO
-    ):
+    async def test_list_all_excludes_inactive_by_default(self, employee_dao: EmployeeDAO):
         active = Employee.new("Active", "active@example.com")
         inactive = Employee.new("Inactive", "inactive@example.com")
         await employee_dao.create(active)
@@ -103,9 +101,7 @@ class TestEmployeeDAO:
         service_ids = await employee_dao.list_services(emp.id)
         assert service_ids.count(svc.id) == 1
 
-    async def test_unassign_service(
-        self, employee_dao: EmployeeDAO, service_dao: ServiceDAO
-    ):
+    async def test_unassign_service(self, employee_dao: EmployeeDAO, service_dao: ServiceDAO):
         emp = Employee.new("Eve", "eve@example.com")
         svc = Service.new("Facial", duration_minutes=45)
         await employee_dao.create(emp)
@@ -115,9 +111,7 @@ class TestEmployeeDAO:
         service_ids = await employee_dao.list_services(emp.id)
         assert svc.id not in service_ids
 
-    async def test_list_capable_employees(
-        self, employee_dao: EmployeeDAO, service_dao: ServiceDAO
-    ):
+    async def test_list_capable_employees(self, employee_dao: EmployeeDAO, service_dao: ServiceDAO):
         e1 = Employee.new("Alice", "alice2@example.com")
         e2 = Employee.new("Bob", "bob2@example.com")
         svc = Service.new("Coloring", duration_minutes=90)

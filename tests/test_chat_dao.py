@@ -16,9 +16,7 @@ async def _create_customer(customer_dao: CustomerDAO) -> Customer:
     return await customer_dao.create(customer)
 
 
-async def test_conversation_create(
-    conv_dao: ConversationDAO, customer_dao: CustomerDAO
-):
+async def test_conversation_create(conv_dao: ConversationDAO, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv = Conversation.new(customer_id=customer.id)
     result = await conv_dao.create(conv)
@@ -27,9 +25,7 @@ async def test_conversation_create(
     assert result.status == ConversationStatus.ACTIVE
 
 
-async def test_conversation_get_by_id(
-    conv_dao: ConversationDAO, customer_dao: CustomerDAO
-):
+async def test_conversation_get_by_id(conv_dao: ConversationDAO, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv = Conversation.new(customer_id=customer.id)
     await conv_dao.create(conv)
@@ -42,9 +38,7 @@ async def test_conversation_get_by_id(
     assert not_found is None
 
 
-async def test_conversation_get_by_platform(
-    conv_dao: ConversationDAO, customer_dao: CustomerDAO
-):
+async def test_conversation_get_by_platform(conv_dao: ConversationDAO, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv = Conversation.new(
         customer_id=customer.id,
@@ -61,9 +55,7 @@ async def test_conversation_get_by_platform(
     assert not_found is None
 
 
-async def test_conversation_update_status(
-    conv_dao: ConversationDAO, customer_dao: CustomerDAO
-):
+async def test_conversation_update_status(conv_dao: ConversationDAO, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv = Conversation.new(customer_id=customer.id)
     await conv_dao.create(conv)
@@ -72,9 +64,7 @@ async def test_conversation_update_status(
     assert updated.status == ConversationStatus.PENDING_HUMAN
 
 
-async def test_conversation_list_by_status(
-    conv_dao: ConversationDAO, customer_dao: CustomerDAO
-):
+async def test_conversation_list_by_status(conv_dao: ConversationDAO, customer_dao: CustomerDAO):
     customer = await _create_customer(customer_dao)
     conv1 = Conversation.new(customer_id=customer.id)
     conv2 = Conversation.new(customer_id=customer.id)
@@ -98,9 +88,7 @@ async def test_message_create(
     conv = Conversation.new(customer_id=customer.id)
     await conv_dao.create(conv)
 
-    msg = Message.new(
-        conversation_id=conv.id, role=MessageRole.CUSTOMER, content="Hello"
-    )
+    msg = Message.new(conversation_id=conv.id, role=MessageRole.CUSTOMER, content="Hello")
     result = await msg_dao.create(msg)
     assert result.id == msg.id
     assert result.content == "Hello"

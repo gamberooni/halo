@@ -1,14 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.domain.availability.models import AvailabilityRule
+from booking_agent.domain.availability.models import (
+    AvailabilityRule,
+    EmployeeSchedule,
+    AvailabilityOverride,
+)
 from booking_agent.infrastructure.orm import AvailabilityRule as AvailabilityRuleORM
 from booking_agent.infrastructure.orm import AvailabilityRuleService
+from booking_agent.infrastructure.orm import EmployeeSchedule as EmployeeScheduleORM
+from booking_agent.infrastructure.orm import EmployeeScheduleService
+from booking_agent.infrastructure.orm import AvailabilityOverride as AvailabilityOverrideORM
 
 
 @dataclass
@@ -18,17 +26,14 @@ class AvailabilityRuleDAO:
     async def create(self, rule: AvailabilityRule) -> AvailabilityRule:
         self.session.add(rule.to_orm())
         for service_id in rule.service_ids:
-            self.session.add(
-                AvailabilityRuleService(rule_id=rule.id, service_id=service_id)
-            )
+            self.session.add(AvailabilityRuleService(rule_id=rule.id, service_id=service_id))
         try:
             await self.session.commit()
         except IntegrityError as e:
             await self.session.rollback()
             if "uq_availability_rules_employee_day_slot" in str(e.orig):
                 raise ValueError(
-                    "An availability rule already exists for this employee, "
-                    "day, and time slot."
+                    "An availability rule already exists for this employee, day, and time slot."
                 ) from e
             raise
         return rule
@@ -90,9 +95,7 @@ class AvailabilityRuleDAO:
         if not rule_ids:
             return {}
         result = await self.session.execute(
-            select(AvailabilityRuleService).where(
-                AvailabilityRuleService.rule_id.in_(rule_ids)
-            )
+            select(AvailabilityRuleService).where(AvailabilityRuleService.rule_id.in_(rule_ids))
         )
         service_map: dict[str, list[str]] = {}
         for row in result.scalars().all():
@@ -111,3 +114,142 @@ def _from_row(row: AvailabilityRuleORM, service_ids: list[str]) -> AvailabilityR
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def _schedule_from_row(row: EmployeeScheduleORM, service_ids: list[str]) -> EmployeeSchedule:
+    return EmployeeSchedule(
+        id=row.id,
+        employee_id=row.employee_id,
+        date=row.date,
+        start_time=row.start_time,
+        end_time=row.end_time,
+        service_ids=service_ids,
+        notes=row.notes,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _override_from_row(row: AvailabilityOverrideORM) -> AvailabilityOverride:
+    return AvailabilityOverride(
+        id=row.id,
+        employee_id=row.employee_id,
+        date=row.date,
+        is_day_off=row.is_day_off,
+        start_time=row.start_time,
+        end_time=row.end_time,
+        notes=row.notes,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+@dataclass
+class EmployeeScheduleDAO:
+    session: AsyncSession
+
+    async def create(self, schedule: EmployeeSchedule) -> EmployeeSchedule:
+        self.session.add(schedule.to_orm())
+        for service_id in schedule.service_ids:
+            self.session.add(
+                EmployeeScheduleService(schedule_id=schedule.id, service_id=service_id)
+            )
+        try:
+            await self.session.commit()
+        except IntegrityError as e:
+            await self.session.rollback()
+            raise ValueError(
+                "A schedule entry already exists for this employee, date, and time slot."
+            ) from e
+        return schedule
+
+    async def list_by_range(
+        self,
+        from_date: date,
+        to_date: date,
+        employee_id: str | None = None,
+    ) -> list[EmployeeSchedule]:
+        stmt = (
+            select(EmployeeScheduleORM)
+            .where(EmployeeScheduleORM.date >= from_date)
+            .where(EmployeeScheduleORM.date <= to_date)
+            .order_by(EmployeeScheduleORM.date, EmployeeScheduleORM.start_time)
+        )
+        if employee_id is not None:
+            stmt = stmt.where(EmployeeScheduleORM.employee_id == employee_id)
+        result = await self.session.execute(stmt)
+        rows = result.scalars().all()
+        service_map = await self._load_service_ids([r.id for r in rows])
+        return [_schedule_from_row(r, service_map.get(r.id, [])) for r in rows]
+
+    async def delete(self, schedule_id: str) -> bool:
+        row = await self.session.get(EmployeeScheduleORM, schedule_id)
+        if row is None:
+            return False
+        await self.session.delete(row)
+        await self.session.commit()
+        return True
+
+    async def _load_service_ids(self, schedule_ids: list[str]) -> dict[str, list[str]]:
+        if not schedule_ids:
+            return {}
+        result = await self.session.execute(
+            select(EmployeeScheduleService).where(
+                EmployeeScheduleService.schedule_id.in_(schedule_ids)
+            )
+        )
+        service_map: dict[str, list[str]] = {}
+        for row in result.scalars().all():
+            service_map.setdefault(row.schedule_id, []).append(row.service_id)
+        return service_map
+
+
+@dataclass
+class AvailabilityOverrideDAO:
+    session: AsyncSession
+
+    async def create(self, override: AvailabilityOverride) -> AvailabilityOverride:
+        self.session.add(override.to_orm())
+        try:
+            await self.session.commit()
+        except IntegrityError as e:
+            await self.session.rollback()
+            raise ValueError("An override already exists for this employee and date.") from e
+        return override
+
+    async def list_by_range(
+        self,
+        from_date: date,
+        to_date: date,
+        employee_id: str | None = None,
+    ) -> list[AvailabilityOverride]:
+        stmt = (
+            select(AvailabilityOverrideORM)
+            .where(AvailabilityOverrideORM.date >= from_date)
+            .where(AvailabilityOverrideORM.date <= to_date)
+            .order_by(AvailabilityOverrideORM.date, AvailabilityOverrideORM.employee_id)
+        )
+        if employee_id is not None:
+            stmt = stmt.where(AvailabilityOverrideORM.employee_id == employee_id)
+        result = await self.session.execute(stmt)
+        rows = result.scalars().all()
+        return [_override_from_row(r) for r in rows]
+
+    async def get_for_date(self, employee_id: str, date: date) -> AvailabilityOverride | None:
+        result = await self.session.execute(
+            select(AvailabilityOverrideORM)
+            .where(AvailabilityOverrideORM.employee_id == employee_id)
+            .where(AvailabilityOverrideORM.date == date)
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            return None
+        return _override_from_row(row)
+
+    async def delete(self, override_id: str) -> bool:
+        row = await self.session.get(AvailabilityOverrideORM, override_id)
+        if row is None:
+            return False
+        await self.session.delete(row)
+        await self.session.commit()
+        return True

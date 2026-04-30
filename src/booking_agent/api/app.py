@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -67,6 +68,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await db.close()
 
 
+def _init_dbos(app: FastAPI) -> None:
+    from booking_agent.domain.blasts import _dispatch  # noqa: F401
+    from dbos import DBOS, DBOSConfig
+
+    dbos_config = DBOSConfig()
+    dbos_config["name"] = "booking-agent"
+    dbos_config["application_database_url"] = settings.postgres.dsn
+    DBOS(config=dbos_config, fastapi=app)
+    logging.getLogger("dbos").info("DBOS initialized with DB at %s", settings.postgres.host)
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Booking Agent",
@@ -101,10 +113,16 @@ def create_app() -> FastAPI:
 
     app.include_router(templates.router)
 
+    from booking_agent.api.routes import blasts
+
+    app.include_router(blasts.router)
+
     if settings.meta is not None:
         from booking_agent.integrations.meta.webhook import create_meta_router
 
         app.include_router(create_meta_router())
+
+    _init_dbos(app)
 
     frontend_dist = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
 

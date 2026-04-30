@@ -64,9 +64,7 @@ class CustomerAIInsightsDAO:
 
     async def get_by_customer(self, customer_id: str) -> CustomerAIInsights | None:
         result = await self.session.execute(
-            select(CustomerAIInsightsORM).where(
-                CustomerAIInsightsORM.customer_id == customer_id
-            )
+            select(CustomerAIInsightsORM).where(CustomerAIInsightsORM.customer_id == customer_id)
         )
         row = result.scalar_one_or_none()
         return _insights_from_row(row) if row else None
@@ -111,9 +109,7 @@ class CustomerInsightsService:
 
         # visit frequency (last 3 months)
         now = datetime.now(UTC)
-        recent = [
-            a for a in appts if (now - a.start_time.replace(tzinfo=UTC)).days <= 90
-        ]
+        recent = [a for a in appts if (now - a.start_time.replace(tzinfo=UTC)).days <= 90]
         visit_frequency = f"{len(recent)} visits in the last 3 months ({total} total)"
 
         # preferred services
@@ -225,8 +221,7 @@ class CustomerInsightsService:
                     {
                         "role": "user",
                         "content": (
-                            f"Customer messages:\n{transcript}\n\n"
-                            "Return a JSON array only."
+                            f"Customer messages:\n{transcript}\n\nReturn a JSON array only."
                         ),
                     },
                 ],
@@ -236,11 +231,7 @@ class CustomerInsightsService:
             raw = response.choices[0].message.content or "[]"
             # Strip markdown code fences if present
             raw = (
-                raw.strip()
-                .removeprefix("```json")
-                .removeprefix("```")
-                .removesuffix("```")
-                .strip()
+                raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
             )
             pain_points = json.loads(raw)
             return pain_points if isinstance(pain_points, list) else []

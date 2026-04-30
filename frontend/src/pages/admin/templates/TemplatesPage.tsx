@@ -270,9 +270,6 @@ function ReplySnippetsTab() {
   // delete confirm
   const [deleteTarget, setDeleteTarget] = useState<ReplySnippet | null>(null);
 
-  // copy feedback
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
   async function fetchSnippets() {
     const params: Record<string, string | boolean> = {};
     if (showInactive) params.is_active = false;
@@ -344,12 +341,6 @@ function ReplySnippetsTab() {
     await api.delete(`/admin/templates/snippets/${deleteTarget.id}`);
     setDeleteTarget(null);
     await fetchSnippets();
-  }
-
-  async function handleCopy(s: ReplySnippet) {
-    await navigator.clipboard.writeText(s.content);
-    setCopiedId(s.id);
-    setTimeout(() => setCopiedId(null), 1500);
   }
 
   // textarea auto-resize ref
@@ -434,9 +425,6 @@ function ReplySnippetsTab() {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    <Button variant="ghost" className="text-xs h-7 px-2" onClick={() => handleCopy(s)}>
-                      {copiedId === s.id ? "Copied!" : "Copy"}
-                    </Button>
                     <Button variant="ghost" className="text-xs h-7 px-2" onClick={() => openEdit(s)}>
                       Edit
                     </Button>

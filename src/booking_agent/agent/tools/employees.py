@@ -26,10 +26,7 @@ async def create_employee(
         employee = await svc.create(name=name, email=email, phone=phone)
     except ValueError as e:
         return _friendly_error(e)
-    return (
-        f"Employee created: {employee.name}\n\n"
-        f"[INTERNAL DATA]\nemployee_id: {employee.id}"
-    )
+    return f"Employee created: {employee.name}\n\n[INTERNAL DATA]\nemployee_id: {employee.id}"
 
 
 async def list_employees(ctx: RunContext[BookingDeps]) -> str:

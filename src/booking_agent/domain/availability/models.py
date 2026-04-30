@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, UTC
-from typing import TYPE_CHECKING
+from datetime import date, datetime, UTC
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from booking_agent.infrastructure.orm import AvailabilityRule as AvailabilityRuleORM
+    from booking_agent.infrastructure.orm import EmployeeSchedule as EmployeeScheduleORM
+    from booking_agent.infrastructure.orm import AvailabilityOverride as AvailabilityOverrideORM
 
 
 class AvailabilityRule(BaseModel):
@@ -55,3 +57,118 @@ class AvailabilityRule(BaseModel):
 class TimeSlot(BaseModel):
     start: datetime
     end: datetime
+
+
+class EmployeeSchedule(BaseModel):
+    id: str
+    employee_id: str
+    date: date
+    start_time: str
+    end_time: str
+    service_ids: list[str] = []
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @classmethod
+    def new(
+        cls,
+        employee_id: str,
+        date: date,
+        start_time: str,
+        end_time: str,
+        service_ids: list[str] | None = None,
+        notes: str | None = None,
+    ) -> EmployeeSchedule:
+        if end_time <= start_time:
+            raise ValueError("end_time must be after start_time")
+        return cls(
+            id=str(uuid4()),
+            employee_id=employee_id,
+            date=date,
+            start_time=start_time,
+            end_time=end_time,
+            service_ids=service_ids or [],
+            notes=notes,
+        )
+
+    def to_orm(self) -> EmployeeScheduleORM:
+        from booking_agent.infrastructure.orm import (
+            EmployeeSchedule as EmployeeScheduleORM,
+        )
+
+        return EmployeeScheduleORM(
+            id=self.id,
+            employee_id=self.employee_id,
+            date=self.date,
+            start_time=self.start_time,
+            end_time=self.end_time,
+            notes=self.notes,
+        )
+
+
+class AvailabilityOverride(BaseModel):
+    id: str
+    employee_id: str
+    date: date
+    is_day_off: bool = False
+    start_time: str | None = None
+    end_time: str | None = None
+    notes: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @classmethod
+    def new(
+        cls,
+        employee_id: str,
+        date: date,
+        is_day_off: bool = False,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        notes: str | None = None,
+    ) -> AvailabilityOverride:
+        if not is_day_off:
+            if not start_time or not end_time:
+                raise ValueError("start_time and end_time are required when is_day_off=False")
+            if end_time <= start_time:
+                raise ValueError("end_time must be after start_time")
+        return cls(
+            id=str(uuid4()),
+            employee_id=employee_id,
+            date=date,
+            is_day_off=is_day_off,
+            start_time=start_time,
+            end_time=end_time,
+            notes=notes,
+        )
+
+    def to_orm(self) -> AvailabilityOverrideORM:
+        from booking_agent.infrastructure.orm import (
+            AvailabilityOverride as AvailabilityOverrideORM,
+        )
+
+        return AvailabilityOverrideORM(
+            id=self.id,
+            employee_id=self.employee_id,
+            date=self.date,
+            is_day_off=self.is_day_off,
+            start_time=self.start_time,
+            end_time=self.end_time,
+            notes=self.notes,
+        )
+
+
+CalendarBlockType = Literal["schedule", "rule", "override"]
+
+
+class CalendarBlock(BaseModel):
+    employee_id: str
+    date: date
+    start_time: str
+    end_time: str
+    type: CalendarBlockType
+    is_day_off: bool = False
+    notes: str | None = None
+    schedule_id: str | None = None
+    override_id: str | None = None

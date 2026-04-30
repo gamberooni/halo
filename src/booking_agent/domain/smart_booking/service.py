@@ -65,9 +65,7 @@ class SmartBookingService:
         available = await self.find_available_employees(service_id, start_time)
 
         for ea in available:
-            has_slot = any(
-                s.start <= start_time and s.end >= end_time for s in ea.slots
-            )
+            has_slot = any(s.start <= start_time and s.end >= end_time for s in ea.slots)
             if not has_slot:
                 continue
 
@@ -91,8 +89,7 @@ class SmartBookingService:
                 end_time=end_time,
             ),
             message=(
-                f"No employees are available for '{service.name}' "
-                f"at {start_time.strftime('%H:%M')}"
+                f"No employees are available for '{service.name}' at {start_time.strftime('%H:%M')}"
             ),
         )
 
@@ -112,9 +109,7 @@ class SmartBookingService:
 
         assigned = await self._employee_svc.list_services(employee_id)
         if service_id not in assigned:
-            raise ValueError(
-                f"Employee {employee_id} is not assigned to service {service_id}"
-            )
+            raise ValueError(f"Employee {employee_id} is not assigned to service {service_id}")
 
         end_time = start_time + timedelta(minutes=service.duration_minutes)
 

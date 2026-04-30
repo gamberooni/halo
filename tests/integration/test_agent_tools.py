@@ -8,7 +8,9 @@ from sqlalchemy import text
 from booking_agent.domain.services.service import ServiceService
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 
 
 @pytest_asyncio.fixture

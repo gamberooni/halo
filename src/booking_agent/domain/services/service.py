@@ -22,9 +22,7 @@ class ServiceService:
         description: str | None = None,
         duration_minutes: int = 60,
     ) -> Service:
-        service = Service.new(
-            name=name, description=description, duration_minutes=duration_minutes
-        )
+        service = Service.new(name=name, description=description, duration_minutes=duration_minutes)
         return await self._dao.create(service)
 
     async def get(self, service_id: str) -> Service:

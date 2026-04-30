@@ -20,7 +20,12 @@ from booking_agent.domain.chat.models import ConversationStatus, MessageRole, Pl
 from booking_agent.domain.chat.service import ChatService, messages_to_pydantic_ai
 from booking_agent.domain.customers.service import CustomerService
 from booking_agent.domain.smart_booking.service import SmartBookingService
-from booking_agent.integrations.meta._parser import MetaEvent, parse_webhook_event
+from booking_agent.integrations.meta._parser import (
+    MetaEvent,
+    MetaStatusEvent,
+    parse_webhook_event,
+    parse_status_events,
+)
 from booking_agent.integrations.meta._transcription import _describe_image, _transcribe_audio
 from booking_agent.integrations.meta.client import MetaClient, MetaClientError
 from booking_agent.settings import settings
@@ -68,9 +73,13 @@ def create_meta_router() -> APIRouter:
 
         body = json.loads(raw_body)
         events = parse_webhook_event(body)
+        status_events = parse_status_events(body)
 
         for event in events:
             background_tasks.add_task(_process_event, event, dict(request.app.state))
+
+        for status_event in status_events:
+            background_tasks.add_task(_process_status_event, status_event, dict(request.app.state))
 
         return {"status": "ok"}
 
@@ -167,6 +176,19 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
             role=MessageRole.CUSTOMER,
             content=message_text,
         )
+
+        handled = await _handle_opt_out_keyword(
+            message_text,
+            event.platform.value,
+            customer.id,
+            meta_client,
+            event,
+            token,
+            phone_number_id,
+        )
+        if handled:
+            await session.commit()
+            return
 
         guard_result = check_input(message_text, settings.guardrails)
         if guard_result.blocked:
@@ -309,3 +331,107 @@ async def _update_preferred_channel(
         await svc.set_preferred_channel_if_unset(customer_id, platform)
     except Exception:
         logger.exception("Failed to update preferred_channel for customer %s", customer_id)
+
+
+def _check_opt_out_keyword(text: str) -> bool:
+    keywords = {"STOP", "UNSUBSCRIBE", "BERHENTI", "OPT OUT"}
+    return text.strip().upper() in keywords
+
+
+def _check_resubscribe_keyword(text: str) -> bool:
+    keywords = {"START", "SUBSCRIBE", "LANGGAN"}
+    return text.strip().upper() in keywords
+
+
+async def _handle_opt_out_keyword(
+    message_text: str,
+    platform: str,
+    customer_id: str,
+    meta_client: MetaClient,
+    event: MetaEvent,
+    token: str,
+    phone_number_id: str | None,
+) -> bool:
+    from booking_agent.api.deps import _get_db_instance
+    from booking_agent.domain.blasts.dao import OptOutDAO
+    from booking_agent.domain.blasts.models import BlastOptOut
+
+    if _check_opt_out_keyword(message_text):
+        db = _get_db_instance()
+        async with db.session() as session:
+            dao = OptOutDAO(session)
+            existing = await dao.get(customer_id, platform)
+            if existing is None:
+                opt_out = BlastOptOut.new(customer_id=customer_id, platform=platform)
+                await dao.create(opt_out)
+                logger.info("Customer %s opted out of %s blasts", customer_id, platform)
+
+        reply = (
+            "You have been unsubscribed from broadcast messages on this channel. "
+            "Reply START to re-subscribe."
+        )
+        try:
+            await meta_client.send_text(
+                event.platform, event.sender_id, reply, token, phone_number_id
+            )
+        except MetaClientError:
+            logger.debug("Opt-out confirmation send failed (non-critical)")
+        return True
+
+    if _check_resubscribe_keyword(message_text):
+        db = _get_db_instance()
+        async with db.session() as session:
+            dao = OptOutDAO(session)
+            deleted = await dao.delete(customer_id, platform)
+            if deleted:
+                logger.info("Customer %s re-subscribed to %s blasts", customer_id, platform)
+
+        reply = (
+            "You have been re-subscribed to broadcast messages on this channel. "
+            "Reply STOP to unsubscribe."
+        )
+        try:
+            await meta_client.send_text(
+                event.platform, event.sender_id, reply, token, phone_number_id
+            )
+        except MetaClientError:
+            logger.debug("Re-subscribe confirmation send failed (non-critical)")
+        return True
+
+    return False
+
+
+async def _process_status_event(status_event: MetaStatusEvent, app_state: dict) -> None:
+    from booking_agent.api.deps import _get_db_instance
+    from booking_agent.domain.blasts.dao import BlastRecipientDAO
+
+    db = _get_db_instance()
+    async with db.session() as session:
+        dao = BlastRecipientDAO(session)
+        recipient = await dao.get_by_meta_message_id(status_event.message_id)
+
+        if recipient is not None:
+            delivery_status = status_event.status
+            delivered_at = None
+            read_at = None
+            ts = status_event.timestamp
+            if delivery_status == "delivered":
+                from datetime import datetime
+
+                delivered_at = datetime.fromisoformat(ts) if ts else None
+            elif delivery_status == "read":
+                from datetime import datetime
+
+                read_at = datetime.fromisoformat(ts) if ts else None
+
+            await dao.update_delivery(
+                recipient.id,
+                delivery_status=delivery_status,
+                delivered_at=delivered_at,
+                read_at=read_at,
+            )
+        else:
+            logger.debug(
+                "Status event for non-blast message_id=%s, ignoring",
+                status_event.message_id,
+            )

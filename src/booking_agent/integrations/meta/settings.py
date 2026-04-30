@@ -17,3 +17,8 @@ class MetaSettings(BaseModel):
     template_re_engagement: str = "re_engagement"
     template_language_code: str = "en_US"
     reminder_hours_before: int = 24
+    blast_messages_per_second: float = 20.0
+    whatsapp_burst_limit: int = 80
+    messenger_burst_limit: int = 200
+    instagram_burst_limit: int = 200
+    whatsapp_template_daily_limit: int = 1000

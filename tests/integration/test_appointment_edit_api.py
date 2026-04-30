@@ -37,7 +37,9 @@ from booking_agent.domain.employees.models import Employee
 from booking_agent.domain.services.models import Service
 from booking_agent.infrastructure.database import Database
 
-TEST_DSN = os.getenv("TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test")
+TEST_DSN = os.getenv(
+    "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
+)
 TZ = timezone(timedelta(hours=-4))
 
 

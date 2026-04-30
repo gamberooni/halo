@@ -12,9 +12,7 @@ from booking_agent.api.models.errors import ErrorDetail
 from booking_agent.domain.employees.dao import EmployeeDAO
 from booking_agent.domain.employees.service import EmployeeService
 
-router = APIRouter(
-    prefix="/employees", tags=["employees"], dependencies=[Depends(require_admin)]
-)
+router = APIRouter(prefix="/employees", tags=["employees"], dependencies=[Depends(require_admin)])
 
 
 @router.get("")
@@ -27,9 +25,7 @@ async def list_employees(
     for emp in employees:
         dao = EmployeeDAO(service.session)
         service_ids = await dao.list_services(emp.id)
-        results.append(
-            EmployeeOut.from_domain(emp, service_ids=service_ids, linked=emp.linked)
-        )
+        results.append(EmployeeOut.from_domain(emp, service_ids=service_ids, linked=emp.linked))
     return results
 
 
@@ -39,9 +35,7 @@ async def create_employee(
     service: EmployeeService = Depends(get_employee_service),
 ) -> EmployeeOut:
     try:
-        employee = await service.create(
-            name=body.name, email=body.email, phone=body.phone
-        )
+        employee = await service.create(name=body.name, email=body.email, phone=body.phone)
     except ValueError as e:
         raise HTTPException(
             status_code=409,
@@ -64,9 +58,7 @@ async def get_employee(
         ) from e
     dao = EmployeeDAO(service.session)
     service_ids = await dao.list_services(employee_id)
-    return EmployeeOut.from_domain(
-        employee, service_ids=service_ids, linked=employee.linked
-    )
+    return EmployeeOut.from_domain(employee, service_ids=service_ids, linked=employee.linked)
 
 
 @router.patch("/{employee_id}")

@@ -475,4 +475,3 @@ async def _seed_meta_configs(session) -> None:
             language_code=language_code,
         )
         click.echo(f"  added meta_template_config/{event_type}")
-

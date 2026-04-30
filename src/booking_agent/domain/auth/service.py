@@ -49,9 +49,7 @@ class AuthService:
         return user
 
     def create_access_token(self, user: User) -> str:
-        expire = datetime.now(UTC) + timedelta(
-            minutes=settings.auth.access_token_expire_minutes
-        )
+        expire = datetime.now(UTC) + timedelta(minutes=settings.auth.access_token_expire_minutes)
         payload = {
             "sub": user.id,
             "email": user.email,
@@ -60,23 +58,17 @@ class AuthService:
             "type": "access",
             "jti": str(uuid.uuid4()),
         }
-        return jwt.encode(
-            payload, settings.auth.secret_key, algorithm=settings.auth.algorithm
-        )
+        return jwt.encode(payload, settings.auth.secret_key, algorithm=settings.auth.algorithm)
 
     def create_refresh_token(self, user: User) -> str:
-        expire = datetime.now(UTC) + timedelta(
-            days=settings.auth.refresh_token_expire_days
-        )
+        expire = datetime.now(UTC) + timedelta(days=settings.auth.refresh_token_expire_days)
         payload = {
             "sub": user.id,
             "exp": expire,
             "type": "refresh",
             "jti": str(uuid.uuid4()),
         }
-        return jwt.encode(
-            payload, settings.auth.secret_key, algorithm=settings.auth.algorithm
-        )
+        return jwt.encode(payload, settings.auth.secret_key, algorithm=settings.auth.algorithm)
 
     async def blacklist_token(self, jti: str, expires_at: datetime) -> None:
         entry = TokenBlacklistORM(jti=jti, expires_at=expires_at)
@@ -138,9 +130,7 @@ class AuthService:
             raise ValueError("User not found")
         return user
 
-    async def change_password(
-        self, user: User, current_password: str, new_password: str
-    ) -> None:
+    async def change_password(self, user: User, current_password: str, new_password: str) -> None:
         if not verify_password(current_password, user.password_hash):
             raise ValueError("Current password is incorrect")
         user.password_hash = hash_password(new_password)
