@@ -46,7 +46,8 @@ _ALL_TABLES = (
     "employees, customers, services, conversations, messages, "
     "token_blacklist, users, "
     "meta_template_configs, reply_snippets, "
-    "blasts, blast_recipients, blast_opt_outs"
+    "blasts, blast_recipients, blast_opt_outs, "
+    "outlets, employee_outlets, business_closures, employee_leaves"
 )
 
 

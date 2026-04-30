@@ -151,11 +151,13 @@ class CalendarBlockOut(BaseModel):
     date: date
     start_time: str
     end_time: str
-    type: Literal["schedule", "rule", "override"]
+    type: Literal["schedule", "rule", "override", "leave", "closure"]
     is_day_off: bool = False
     notes: str | None = None
     schedule_id: str | None = None
     override_id: str | None = None
+    leave_id: str | None = None
+    closure_id: str | None = None
 
     @classmethod
     def from_domain(cls, block: CalendarBlock) -> CalendarBlockOut:
@@ -169,6 +171,8 @@ class CalendarBlockOut(BaseModel):
             notes=block.notes,
             schedule_id=block.schedule_id,
             override_id=block.override_id,
+            leave_id=block.leave_id,
+            closure_id=block.closure_id,
         )
 
 

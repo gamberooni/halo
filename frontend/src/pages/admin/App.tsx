@@ -15,6 +15,7 @@ import AvailabilityPage from "./availability/AvailabilityPage";
 import LiveQueuePage from "./live-queue/LiveQueuePage";
 import TemplatesPage from "./templates/TemplatesPage";
 import BlastsPage from "./blasts/BlastsPage";
+import OutletsPage from "./outlets/OutletsPage";
 import "../../index.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -35,6 +36,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="live-queue" element={<LiveQueuePage />} />
               <Route path="templates" element={<TemplatesPage />} />
               <Route path="blasts" element={<BlastsPage />} />
+              <Route path="outlets" element={<OutletsPage />} />
             </Route>
           </Routes>
         </BrowserRouter>

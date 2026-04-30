@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+
 from fastapi import APIRouter, Depends, HTTPException
 
-from booking_agent.api.deps import get_employee_service, require_admin
+from booking_agent.api.deps import get_employee_service, get_leave_service, require_admin
 from booking_agent.api.models.employees import (
     EmployeeCreate,
     EmployeeOut,
     EmployeeUpdate,
 )
+from booking_agent.api.models.leaves import LeaveCreate, LeaveOut
 from booking_agent.api.models.errors import ErrorDetail
 from booking_agent.domain.employees.dao import EmployeeDAO
 from booking_agent.domain.employees.service import EmployeeService
+from booking_agent.domain.leaves.models import LeaveType
+from booking_agent.domain.leaves.service import EmployeeLeaveService
 
 router = APIRouter(prefix="/employees", tags=["employees"], dependencies=[Depends(require_admin)])
 
@@ -133,3 +137,50 @@ async def unassign_service(
     service: EmployeeService = Depends(get_employee_service),
 ) -> None:
     await service.unassign_service(employee_id, service_id)
+
+
+@router.post("/{employee_id}/leave", status_code=201)
+async def create_leave(
+    employee_id: str,
+    body: LeaveCreate,
+    leave_service: EmployeeLeaveService = Depends(get_leave_service),
+) -> LeaveOut:
+    try:
+        leave = await leave_service.add_leave(
+            employee_id=employee_id,
+            from_date=body.from_date,
+            to_date=body.to_date,
+            leave_type=LeaveType(body.leave_type),
+            notes=body.notes,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=409,
+            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
+        ) from e
+    return LeaveOut.from_domain(leave)
+
+
+@router.get("/{employee_id}/leave")
+async def list_employee_leave(
+    employee_id: str,
+    leave_service: EmployeeLeaveService = Depends(get_leave_service),
+) -> list[LeaveOut]:
+    leaves = await leave_service.list_by_employee(employee_id)
+    return [LeaveOut.from_domain(lv) for lv in leaves]
+
+
+@router.delete("/{employee_id}/leave/{leave_id}", status_code=204)
+async def delete_employee_leave(
+    employee_id: str,
+    leave_id: str,
+    leave_service: EmployeeLeaveService = Depends(get_leave_service),
+) -> None:
+    deleted = await leave_service.delete(leave_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(
+                code="NOT_FOUND", message=f"Leave {leave_id} not found"
+            ).model_dump(),
+        )

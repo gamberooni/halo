@@ -187,6 +187,7 @@ async def get_calendar(
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
     employee_id: str | None = Query(None),
+    outlet_id: str | None = Query(None),
     service: AvailabilityService = Depends(get_availability_service),
 ) -> list[CalendarBlockOut]:
     if to_date < from_date:
@@ -204,5 +205,7 @@ async def get_calendar(
                 code="VALIDATION_ERROR", message="Calendar range must not exceed 42 days"
             ).model_dump(),
         )
-    blocks = await service.list_calendar_blocks(from_date, to_date, employee_id=employee_id)
+    blocks = await service.list_calendar_blocks(
+        from_date, to_date, employee_id=employee_id, outlet_id=outlet_id
+    )
     return [CalendarBlockOut.from_domain(b) for b in blocks]

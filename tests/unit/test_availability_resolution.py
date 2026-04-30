@@ -28,8 +28,11 @@ class TestCheckSlotsResolution:
         svc._rule_dao = AsyncMock()
         svc._schedule_dao = AsyncMock()
         svc._override_dao = AsyncMock()
+        svc._closure_dao = AsyncMock()
+        svc._leave_dao = AsyncMock()
         svc._appt_dao = AsyncMock()
         svc._appt_dao.list_confirmed_in_range = AsyncMock(return_value=[])
+        svc._leave_dao.is_on_leave = AsyncMock(return_value=False)
         return svc
 
     async def test_day_off_override_returns_empty(self, svc: AvailabilityService):

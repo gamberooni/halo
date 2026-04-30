@@ -159,7 +159,7 @@ class AvailabilityOverride(BaseModel):
         )
 
 
-CalendarBlockType = Literal["schedule", "rule", "override"]
+CalendarBlockType = Literal["schedule", "rule", "override", "leave", "closure"]
 
 
 class CalendarBlock(BaseModel):
@@ -172,3 +172,5 @@ class CalendarBlock(BaseModel):
     notes: str | None = None
     schedule_id: str | None = None
     override_id: str | None = None
+    leave_id: str | None = None
+    closure_id: str | None = None

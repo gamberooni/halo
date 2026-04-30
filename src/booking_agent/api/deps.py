@@ -11,8 +11,11 @@ from booking_agent.domain.auth.models import UserRole
 from booking_agent.domain.auth.service import AuthService
 from booking_agent.domain.availability.service import AvailabilityService
 from booking_agent.domain.chat.service import ChatService
+from booking_agent.domain.closures.service import BusinessClosureService
 from booking_agent.domain.customers.service import CustomerService
 from booking_agent.domain.employees.service import EmployeeService
+from booking_agent.domain.leaves.service import EmployeeLeaveService
+from booking_agent.domain.outlets.service import OutletService
 from booking_agent.domain.services.service import ServiceService
 from booking_agent.domain.smart_booking.service import SmartBookingService
 from booking_agent.infrastructure.database import Database
@@ -130,3 +133,21 @@ async def require_staff(
     if user.role not in (UserRole.ADMIN, UserRole.STAFF):
         raise HTTPException(status_code=403, detail="Staff access required")
     return user
+
+
+async def get_outlet_service(
+    session: AsyncSession = Depends(get_db),
+) -> OutletService:
+    return OutletService(session=session)
+
+
+async def get_closure_service(
+    session: AsyncSession = Depends(get_db),
+) -> BusinessClosureService:
+    return BusinessClosureService(session=session)
+
+
+async def get_leave_service(
+    session: AsyncSession = Depends(get_db),
+) -> EmployeeLeaveService:
+    return EmployeeLeaveService(session=session)

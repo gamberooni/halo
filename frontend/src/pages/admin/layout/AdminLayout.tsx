@@ -14,6 +14,7 @@ const navItems = [
   { to: "/admin/live-queue", label: "Live Queue" },
   { to: "/admin/templates", label: "Templates" },
   { to: "/admin/blasts", label: "Blasts" },
+  { to: "/admin/outlets", label: "Outlets" },
 ];
 
 export default function AdminLayout() {

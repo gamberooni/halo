@@ -19,6 +19,7 @@ from booking_agent.api.routes import appointments, availability
 from booking_agent.api.routes import admin_users, auth, chat
 from booking_agent.api.routes import customers, employees, services, smart_booking
 from booking_agent.api.routes import notifications
+from booking_agent.api.routes import outlets, leave
 from booking_agent.api.ws import chat as ws_chat
 from booking_agent.settings import settings
 
@@ -108,6 +109,8 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(notifications.router)
     app.include_router(admin_users.router)
+    app.include_router(outlets.router)
+    app.include_router(leave.router)
     app.include_router(ws_chat.router)
     from booking_agent.api.routes import templates
 

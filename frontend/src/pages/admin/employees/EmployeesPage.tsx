@@ -18,6 +18,28 @@ interface Service {
   name: string;
 }
 
+interface EmployeeLeave {
+  id: string;
+  employee_id: string;
+  from_date: string;
+  to_date: string;
+  leave_type: string;
+  notes: string | null;
+}
+
+const LEAVE_TYPE_OPTIONS = [
+  { value: "annual_leave", label: "Annual Leave" },
+  { value: "sick_leave", label: "Sick Leave" },
+  { value: "maternity_leave", label: "Maternity Leave" },
+  { value: "paternity_leave", label: "Paternity Leave" },
+  { value: "emergency_leave", label: "Emergency Leave" },
+  { value: "other", label: "Other" },
+];
+
+function leaveTypeLabel(type: string): string {
+  return LEAVE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
+}
+
 export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
@@ -29,6 +51,13 @@ export default function EmployeesPage() {
   const [assignedServiceIds, setAssignedServiceIds] = useState<Set<string>>(new Set());
   const [savingServices, setSavingServices] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Leave state
+  const [leaves, setLeaves] = useState<EmployeeLeave[]>([]);
+  const [leaveFromDate, setLeaveFromDate] = useState("");
+  const [leaveToDate, setLeaveToDate] = useState("");
+  const [leaveType, setLeaveType] = useState("annual_leave");
+  const [leaveNotes, setLeaveNotes] = useState("");
 
   const fuse = useMemo(
     () => new Fuse(employees, { keys: ["name", "email", "phone"], threshold: 0.3 }),
@@ -89,7 +118,36 @@ export default function EmployeesPage() {
     setEditEmployee(emp);
     setName(emp.name); setEmail(emp.email); setPhone(emp.phone || "");
     setAssignedServiceIds(new Set(emp.service_ids));
+    setLeaveFromDate(""); setLeaveToDate(""); setLeaveType("annual_leave"); setLeaveNotes("");
+    fetchLeaves(emp.id);
     setSheetOpen(true);
+  }
+
+  async function fetchLeaves(empId: string) {
+    try {
+      const res = await api.get<EmployeeLeave[]>(`/employees/${empId}/leave`);
+      setLeaves(res.data ?? []);
+    } catch {
+      setLeaves([]);
+    }
+  }
+
+  async function addLeave() {
+    if (!editEmployee || !leaveFromDate || !leaveToDate) return;
+    await api.post(`/employees/${editEmployee.id}/leave`, {
+      from_date: leaveFromDate,
+      to_date: leaveToDate,
+      leave_type: leaveType,
+      notes: leaveNotes || null,
+    });
+    setLeaveFromDate(""); setLeaveToDate(""); setLeaveType("annual_leave"); setLeaveNotes("");
+    fetchLeaves(editEmployee.id);
+  }
+
+  async function deleteLeave(leaveId: string) {
+    if (!editEmployee || !confirm("Delete this leave record?")) return;
+    await api.delete(`/employees/${editEmployee.id}/leave/${leaveId}`);
+    fetchLeaves(editEmployee.id);
   }
 
   function openCreate() {
@@ -227,6 +285,79 @@ export default function EmployeesPage() {
             >
               Deactivate
             </Button>
+          )}
+
+          {/* Leave Management (only when editing) */}
+          {editEmployee && (
+            <div className="border-t pt-4 mt-4">
+              <h3 className="text-sm font-semibold text-gray-500 mb-3">Leave Records</h3>
+
+              {/* Add Leave Form */}
+              <div className="space-y-2 mb-4 p-3 border rounded-md border-gray-200">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-0.5">From</label>
+                    <input
+                      type="date"
+                      className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                      value={leaveFromDate}
+                      onChange={(e) => setLeaveFromDate(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-0.5">To</label>
+                    <input
+                      type="date"
+                      className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                      value={leaveToDate}
+                      onChange={(e) => setLeaveToDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-500 mb-0.5">Type</label>
+                  <select
+                    className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                    value={leaveType}
+                    onChange={(e) => setLeaveType(e.target.value)}
+                  >
+                    {LEAVE_TYPE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-gray-500 mb-0.5">Notes (optional)</label>
+                  <Input
+                    value={leaveNotes}
+                    onChange={(e) => setLeaveNotes(e.target.value)}
+                    placeholder="Optional notes"
+                  />
+                </div>
+                <Button type="button" variant="outline" className="w-full text-sm" onClick={addLeave}>
+                  Add Leave
+                </Button>
+              </div>
+
+              {/* Leave List */}
+              {leaves.length === 0 ? (
+                <p className="text-sm text-gray-400">No leave records</p>
+              ) : (
+                <ul className="space-y-1">
+                  {leaves.map((lv) => (
+                    <li key={lv.id} className="flex items-center justify-between text-sm">
+                      <span>
+                        {lv.from_date} → {lv.to_date}{" "}
+                        <Badge variant="warning">{leaveTypeLabel(lv.leave_type)}</Badge>
+                      </span>
+                      <Button variant="ghost" onClick={() => deleteLeave(lv.id)}>
+                        ✕
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </form>
       </Sheet>

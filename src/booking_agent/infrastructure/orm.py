@@ -277,6 +277,64 @@ class Blast(BaseEntityMixin, Base):
     )
 
 
+class Outlet(BaseEntityMixin, Base):
+    __tablename__ = "outlets"
+    __table_args__ = (sa.UniqueConstraint("name", name="uq_outlets_name"),)
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    name: Mapped[str] = mapped_column(sa.String, nullable=False)
+    address: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    is_active: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.true())
+
+
+class EmployeeOutlet(Base):
+    """Junction table — no timestamps needed."""
+
+    __tablename__ = "employee_outlets"
+
+    employee_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("employees.id", ondelete="CASCADE"), primary_key=True
+    )
+    outlet_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("outlets.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class BusinessClosure(BaseEntityMixin, Base):
+    __tablename__ = "business_closures"
+    __table_args__ = (
+        sa.UniqueConstraint("outlet_id", "date", name="uq_business_closures_outlet_date"),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    outlet_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("outlets.id", ondelete="CASCADE"), nullable=False
+    )
+    date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    name: Mapped[str] = mapped_column(sa.String, nullable=False)
+    closure_type: Mapped[str] = mapped_column(sa.String, nullable=False)
+    notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+
+
+class EmployeeLeave(BaseEntityMixin, Base):
+    __tablename__ = "employee_leaves"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "to_date >= from_date",
+            name="ck_employee_leaves_to_date_gte_from_date",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    employee_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False
+    )
+    from_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    to_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    leave_type: Mapped[str] = mapped_column(sa.String, nullable=False)
+    notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+
+
 class BlastRecipient(Base):
     __tablename__ = "blast_recipients"
 

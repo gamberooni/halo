@@ -19,6 +19,10 @@ from booking_agent.domain.availability.models import (
     CalendarBlock,
     TimeSlot,
 )
+from booking_agent.domain.closures.dao import BusinessClosureDAO
+from booking_agent.domain.closures.models import BusinessClosure
+from booking_agent.domain.leaves.dao import EmployeeLeaveDAO
+from booking_agent.domain.leaves.models import EmployeeLeave
 
 _MAX_CALENDAR_RANGE_DAYS = 42
 
@@ -30,20 +34,34 @@ class AvailabilityService:
     _rule_dao: AvailabilityRuleDAO = field(init=False)
     _schedule_dao: EmployeeScheduleDAO = field(init=False)
     _override_dao: AvailabilityOverrideDAO = field(init=False)
+    _closure_dao: BusinessClosureDAO = field(init=False)
+    _leave_dao: EmployeeLeaveDAO = field(init=False)
 
     def __post_init__(self) -> None:
         self._appt_dao = AppointmentDAO(self.session)
         self._rule_dao = AvailabilityRuleDAO(self.session)
         self._schedule_dao = EmployeeScheduleDAO(self.session)
         self._override_dao = AvailabilityOverrideDAO(self.session)
+        self._closure_dao = BusinessClosureDAO(self.session)
+        self._leave_dao = EmployeeLeaveDAO(self.session)
 
     async def check_slots(
         self,
         date: datetime,
         employee_id: str | None = None,
         exclude_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> list[TimeSlot]:
+        if outlet_id is not None:
+            closure = await self._closure_dao.get_for_date(outlet_id, date.date())
+            if closure is not None:
+                return []
+
         if employee_id is not None:
+            on_leave = await self._leave_dao.is_on_leave(employee_id, date.date())
+            if on_leave:
+                return []
+
             override = await self._override_dao.get_for_date(employee_id, date.date())
             if override is not None:
                 if override.is_day_off:
@@ -193,6 +211,7 @@ class AvailabilityService:
         from_date: date,
         to_date: date,
         employee_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> list[CalendarBlock]:
         delta = (to_date - from_date).days
         if delta < 0 or delta > _MAX_CALENDAR_RANGE_DAYS:
@@ -214,6 +233,23 @@ class AvailabilityService:
         for s in schedules:
             schedule_by_emp_date.setdefault((s.employee_id, s.date), []).append(s)
 
+        # Prefetch closures for the outlet and date range
+        closure_map: dict[date, BusinessClosure] = {}
+        if outlet_id is not None:
+            closures = await self._closure_dao.list_by_range(outlet_id, from_date, to_date)
+            for c in closures:
+                closure_map[c.date] = c
+
+        # Prefetch leave records for the date range
+        leave_by_emp_date: dict[tuple[str, date], EmployeeLeave] = {}
+        leaves = await self._leave_dao.list_by_range(from_date, to_date, employee_id=employee_id)
+        for lv in leaves:
+            current = max(lv.from_date, from_date)
+            end = min(lv.to_date, to_date)
+            while current <= end:
+                leave_by_emp_date[(lv.employee_id, current)] = lv
+                current += timedelta(days=1)
+
         if employee_id is not None:
             employee_ids = [employee_id]
         else:
@@ -222,6 +258,8 @@ class AvailabilityService:
                 all_emp_ids.add(o.employee_id)
             for s in schedules:
                 all_emp_ids.add(s.employee_id)
+            for emp_id, _d in leave_by_emp_date:
+                all_emp_ids.add(emp_id)
             employee_ids = list(all_emp_ids)
 
         blocks: list[CalendarBlock] = []
@@ -231,7 +269,35 @@ class AvailabilityService:
             while current <= to_date:
                 key = (emp_id, current)
 
-                if key in override_map:
+                if current in closure_map:
+                    c = closure_map[current]
+                    blocks.append(
+                        CalendarBlock(
+                            employee_id=emp_id,
+                            date=current,
+                            start_time="00:00",
+                            end_time="00:00",
+                            type="closure",
+                            is_day_off=True,
+                            notes=c.name,
+                            closure_id=c.id,
+                        )
+                    )
+                elif key in leave_by_emp_date:
+                    lv = leave_by_emp_date[key]
+                    blocks.append(
+                        CalendarBlock(
+                            employee_id=emp_id,
+                            date=current,
+                            start_time="00:00",
+                            end_time="00:00",
+                            type="leave",
+                            is_day_off=True,
+                            notes=lv.leave_type.value,
+                            leave_id=lv.id,
+                        )
+                    )
+                elif key in override_map:
                     o = override_map[key]
                     blocks.append(
                         CalendarBlock(
