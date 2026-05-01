@@ -33,7 +33,6 @@ from booking_agent.domain.employees.service import EmployeeService
 from booking_agent.domain.services.models import Service
 from booking_agent.domain.services.service import ServiceService
 from booking_agent.domain.smart_booking.service import SmartBookingService
-from booking_agent.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +135,12 @@ async def list_appointments(
     current_user=Depends(require_staff),
 ) -> AppointmentListOut:
     effective_employee_id = employee_id
-    if current_user.role == UserRole.STAFF and not settings.auth.staff_see_all_appointments:
+    if current_user.role == UserRole.STAFF:
+        if current_user.employee_id is None:
+            raise HTTPException(
+                status_code=403,
+                detail="Staff account has no linked employee",
+            )
         effective_employee_id = current_user.employee_id
 
     appointments = await appointment_svc.list(

@@ -130,8 +130,25 @@ async def require_admin(
 async def require_staff(
     user=Depends(get_current_user),
 ):
-    if user.role not in (UserRole.ADMIN, UserRole.STAFF):
+    if user.role not in (UserRole.ADMIN, UserRole.OUTLET_ADMIN, UserRole.STAFF):
         raise HTTPException(status_code=403, detail="Staff access required")
+    return user
+
+
+async def require_outlet_admin_or_admin(
+    user=Depends(get_current_user),
+):
+    if user.role not in (UserRole.ADMIN, UserRole.OUTLET_ADMIN):
+        raise HTTPException(status_code=403, detail="Admin or outlet admin access required")
+    return user
+
+
+async def require_staff_scope(
+    user=Depends(get_current_user),
+):
+    if user.role == UserRole.STAFF:
+        if user.employee_id is None:
+            raise HTTPException(status_code=403, detail="No employee linked to account")
     return user
 
 

@@ -16,7 +16,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from booking_agent.agent import create_agent
 from booking_agent.api.limiter import limiter
 from booking_agent.api.routes import appointments, availability
-from booking_agent.api.routes import admin_users, auth, chat
+from booking_agent.api.routes import admin_users, app_config, auth, chat
 from booking_agent.api.routes import customers, employees, services, smart_booking
 from booking_agent.api.routes import notifications
 from booking_agent.api.routes import outlets, leave
@@ -101,6 +101,7 @@ def create_app() -> FastAPI:
 
     app.include_router(appointments.router)
     app.include_router(availability.router)
+    app.include_router(app_config.router)
     app.include_router(employees.router)
     app.include_router(customers.router)
     app.include_router(services.router)

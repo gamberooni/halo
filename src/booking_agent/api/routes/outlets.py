@@ -1,25 +1,44 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from booking_agent.api.deps import (
+    get_db,
     get_outlet_service,
     get_closure_service,
+    get_booking_service,
     require_admin,
+    require_outlet_admin_or_admin,
+    require_staff,
 )
 from booking_agent.api.models.closures import ClosureCreate, ClosureOut
 from booking_agent.api.models.errors import ErrorDetail
+from booking_agent.api.models.outlet_services import OutletServiceOut
 from booking_agent.api.models.outlets import OutletCreate, OutletOut, OutletUpdate
 from booking_agent.domain.closures.models import ClosureType
 from booking_agent.domain.closures.service import BusinessClosureService
+from booking_agent.domain.outlets.outlet_service_dao import OutletServiceDAO
 from booking_agent.domain.outlets.service import OutletService
+from booking_agent.infrastructure.orm import Service as ServiceORM
 
-router = APIRouter(prefix="/outlets", tags=["outlets"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/outlets", tags=["outlets"])
 
 
-@router.post("", status_code=201)
+@router.get("", dependencies=[Depends(require_staff)])
+async def list_outlets(
+    include_inactive: bool = False,
+    service: OutletService = Depends(get_outlet_service),
+) -> list[OutletOut]:
+    outlets = await service.list_all(include_inactive=include_inactive)
+    return [OutletOut.from_domain(o) for o in outlets]
+
+
+@router.post("", status_code=201, dependencies=[Depends(require_admin)])
 async def create_outlet(
     body: OutletCreate,
     service: OutletService = Depends(get_outlet_service),
@@ -34,16 +53,7 @@ async def create_outlet(
     return OutletOut.from_domain(outlet)
 
 
-@router.get("")
-async def list_outlets(
-    include_inactive: bool = False,
-    service: OutletService = Depends(get_outlet_service),
-) -> list[OutletOut]:
-    outlets = await service.list_all(include_inactive=include_inactive)
-    return [OutletOut.from_domain(o) for o in outlets]
-
-
-@router.get("/{outlet_id}")
+@router.get("/{outlet_id}", dependencies=[Depends(require_admin)])
 async def get_outlet(
     outlet_id: str,
     service: OutletService = Depends(get_outlet_service),
@@ -58,7 +68,7 @@ async def get_outlet(
     return OutletOut.from_domain(outlet)
 
 
-@router.patch("/{outlet_id}")
+@router.patch("/{outlet_id}", dependencies=[Depends(require_admin)])
 async def update_outlet(
     outlet_id: str,
     body: OutletUpdate,
@@ -76,7 +86,11 @@ async def update_outlet(
     return OutletOut.from_domain(outlet)
 
 
-@router.post("/{outlet_id}/employees/{employee_id}", status_code=204)
+@router.post(
+    "/{outlet_id}/employees/{employee_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 async def assign_employee(
     outlet_id: str,
     employee_id: str,
@@ -91,7 +105,11 @@ async def assign_employee(
         ) from e
 
 
-@router.delete("/{outlet_id}/employees/{employee_id}", status_code=204)
+@router.delete(
+    "/{outlet_id}/employees/{employee_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 async def unassign_employee(
     outlet_id: str,
     employee_id: str,
@@ -114,7 +132,7 @@ async def unassign_employee(
         )
 
 
-@router.get("/{outlet_id}/employees")
+@router.get("/{outlet_id}/employees", dependencies=[Depends(require_admin)])
 async def list_outlet_employees(
     outlet_id: str,
     service: OutletService = Depends(get_outlet_service),
@@ -122,7 +140,75 @@ async def list_outlet_employees(
     return await service.list_employee_ids(outlet_id)
 
 
-@router.post("/{outlet_id}/closures", status_code=201)
+@router.get("/{outlet_id}/customers")
+async def list_outlet_customers(
+    outlet_id: str,
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
+):
+    await _verify_outlet_access(outlet_id, current_user)
+
+    from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+    from booking_agent.infrastructure.orm import Appointment as AppointmentORM
+    from booking_agent.infrastructure.orm import Customer as CustomerORM
+
+    outlet_emp_result = await session.execute(
+        select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
+    )
+    outlet_employee_ids = list(outlet_emp_result.scalars().all())
+
+    if not outlet_employee_ids:
+        return []
+
+    cust_result = await session.execute(
+        select(CustomerORM)
+        .distinct()
+        .join(AppointmentORM, CustomerORM.id == AppointmentORM.customer_id)
+        .where(AppointmentORM.employee_id.in_(outlet_employee_ids))
+        .order_by(CustomerORM.name)
+    )
+    from booking_agent.api.models.customers import CustomerOut
+    from booking_agent.domain.customers.dao import _from_row as _customer_from_row
+
+    return [CustomerOut.from_domain(_customer_from_row(row)) for row in cust_result.scalars().all()]
+
+
+@router.get("/{outlet_id}/conversations")
+async def list_outlet_conversations(
+    outlet_id: str,
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
+):
+    await _verify_outlet_access(outlet_id, current_user)
+
+    from booking_agent.domain.chat.service import ChatService
+    from booking_agent.api.models.chat import ConversationOut
+    from booking_agent.domain.customers.dao import CustomerDAO
+    from booking_agent.infrastructure.orm import Outlet as OutletORM
+
+    chat_svc = ChatService(session=session)
+    conversations = await chat_svc.list_by_outlet(outlet_id)
+
+    outlet_row = await session.get(OutletORM, outlet_id)
+    outlet_name = outlet_row.name if outlet_row else None
+
+    customer_dao = CustomerDAO(session=session)
+    results = []
+    for conv in conversations:
+        customer = await customer_dao.get_by_id(conv.customer_id)
+        results.append(
+            ConversationOut.from_domain(
+                conv,
+                customer_name=customer.name if customer else None,
+                customer_email=customer.email if customer else None,
+                customer_phone=customer.phone if customer else None,
+                outlet_name=outlet_name,
+            )
+        )
+    return results
+
+
+@router.post("/{outlet_id}/closures", status_code=201, dependencies=[Depends(require_admin)])
 async def create_closure(
     outlet_id: str,
     body: ClosureCreate,
@@ -131,7 +217,8 @@ async def create_closure(
     try:
         closure = await closure_service.add_closure(
             outlet_id=outlet_id,
-            date=body.date,
+            from_date=body.from_date,
+            to_date=body.to_date,
             name=body.name,
             closure_type=ClosureType(body.closure_type),
             notes=body.notes,
@@ -144,7 +231,7 @@ async def create_closure(
     return ClosureOut.from_domain(closure)
 
 
-@router.get("/{outlet_id}/closures")
+@router.get("/{outlet_id}/closures", dependencies=[Depends(require_admin)])
 async def list_closures(
     outlet_id: str,
     from_date: date = Query(..., alias="from"),
@@ -155,7 +242,11 @@ async def list_closures(
     return [ClosureOut.from_domain(c) for c in closures]
 
 
-@router.delete("/{outlet_id}/closures/{closure_id}", status_code=204)
+@router.delete(
+    "/{outlet_id}/closures/{closure_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 async def delete_closure(
     outlet_id: str,
     closure_id: str,
@@ -169,3 +260,157 @@ async def delete_closure(
                 code="NOT_FOUND", message=f"Closure {closure_id} not found"
             ).model_dump(),
         )
+
+
+async def _verify_outlet_access(outlet_id: str, current_user) -> None:
+    if current_user.role == "outlet_admin":
+        if outlet_id not in current_user.outlet_ids:
+            raise HTTPException(
+                status_code=403,
+                detail=ErrorDetail(
+                    code="FORBIDDEN",
+                    message="You do not have access to this outlet",
+                ).model_dump(),
+            )
+
+
+@router.get("/{outlet_id}/appointments")
+async def list_outlet_appointments(
+    outlet_id: str,
+    start_date: datetime = Query(..., description="Start of date range"),
+    end_date: datetime = Query(..., description="End of date range"),
+    employee_id: str | None = Query(None, description="Filter by employee"),
+    appointment_svc=Depends(get_booking_service),
+    current_user=Depends(require_outlet_admin_or_admin),
+    session: AsyncSession = Depends(get_db),
+):
+    await _verify_outlet_access(outlet_id, current_user)
+
+    from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+
+    outlet_emp_result = await session.execute(
+        select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
+    )
+    outlet_employee_ids = list(outlet_emp_result.scalars().all())
+
+    emp_filter = outlet_employee_ids
+    if employee_id:
+        if employee_id not in outlet_employee_ids:
+            raise HTTPException(
+                status_code=400,
+                detail=ErrorDetail(
+                    code="BAD_REQUEST",
+                    message="Employee is not assigned to this outlet",
+                ).model_dump(),
+            )
+        emp_filter = [employee_id]
+
+    if not emp_filter:
+        return []
+
+    appointments = await appointment_svc.list(
+        start_date, end_date, employee_id=emp_filter[0] if len(emp_filter) == 1 else None
+    )
+    if len(emp_filter) > 1:
+        appointments = [a for a in appointments if a.employee_id in emp_filter]
+
+    from booking_agent.api.models.appointments import AppointmentListOut, AppointmentOut
+    from booking_agent.domain.employees.dao import EmployeeDAO
+    from booking_agent.domain.customers.dao import CustomerDAO
+
+    emp_dao = EmployeeDAO(session)
+    cust_dao = CustomerDAO(session)
+
+    items = []
+    for a in appointments:
+        emp = await emp_dao.get_by_id(a.employee_id) if a.employee_id else None
+        cust = await cust_dao.get_by_id(a.customer_id) if a.customer_id else None
+        items.append(
+            AppointmentOut.from_domain(
+                appointment=a,
+                employee_name=emp.name if emp else None,
+                customer_name=cust.name if cust else None,
+            )
+        )
+
+    return AppointmentListOut(appointments=items, total=len(items))
+
+
+@router.get(
+    "/{outlet_id}/services",
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
+async def list_outlet_services(
+    outlet_id: str,
+    session: AsyncSession = Depends(get_db),
+) -> list[OutletServiceOut]:
+    from booking_agent.infrastructure.orm import OutletService as OutletServiceORM
+
+    # Each outlet has its own explicit outlet_services rows (seeded on creation).
+    # Join directly — no fallback needed.
+    result = await session.execute(
+        select(
+            ServiceORM.id,
+            ServiceORM.name,
+            ServiceORM.description,
+            ServiceORM.duration_minutes,
+            OutletServiceORM.is_active,
+        )
+        .join(
+            OutletServiceORM,
+            (OutletServiceORM.outlet_id == outlet_id)
+            & (OutletServiceORM.service_id == ServiceORM.id),
+        )
+        .where(ServiceORM.is_active.is_(True))
+        .order_by(ServiceORM.name)
+    )
+    return [
+        OutletServiceOut(
+            id=row[0],
+            name=row[1],
+            description=row[2],
+            duration_minutes=row[3],
+            outlet_is_active=row[4],
+        )
+        for row in result.all()
+    ]
+
+
+@router.patch(
+    "/{outlet_id}/services/{service_id}",
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
+async def toggle_outlet_service(
+    outlet_id: str,
+    service_id: str,
+    body: dict,
+    session: AsyncSession = Depends(get_db),
+) -> OutletServiceOut:
+    svc = await session.get(ServiceORM, service_id)
+    if svc is None:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(
+                code="NOT_FOUND", message=f"Service {service_id} not found"
+            ).model_dump(),
+        )
+    if not svc.is_active:
+        raise HTTPException(
+            status_code=409,
+            detail=ErrorDetail(
+                code="CONFLICT",
+                message="Cannot activate a globally inactive service",
+            ).model_dump(),
+        )
+
+    is_active = body.get("is_active", True)
+    dao = OutletServiceDAO(session)
+    await dao.upsert(outlet_id, service_id, is_active)
+
+    return OutletServiceOut(
+        id=svc.id,
+        name=svc.name,
+        description=svc.description,
+        duration_minutes=svc.duration_minutes,
+        outlet_is_active=is_active,
+    )

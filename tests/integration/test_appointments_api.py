@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
 
 import httpx
 
@@ -197,13 +196,12 @@ class TestAppointmentVisibility:
 
         params = {"start_date": _iso(_dt(0)), "end_date": _iso(_dt(23, 59))}
 
-        with patch("booking_agent.api.routes.appointments.settings") as mock_settings:
-            mock_settings.auth.staff_see_all_appointments = False
-            resp = await auth_client.get(
-                "/appointments",
-                params=params,
-                headers={"Authorization": f"Bearer {staff_token}"},
-            )
+        # Staff always sees only their own appointments (staff_see_all is no longer a setting)
+        resp = await auth_client.get(
+            "/appointments",
+            params=params,
+            headers={"Authorization": f"Bearer {staff_token}"},
+        )
 
         body = resp.json()
         titles = [a["title"] for a in body["appointments"]]
@@ -237,7 +235,8 @@ class TestAppointmentVisibility:
 
         params = {"start_date": _iso(_dt(0)), "end_date": _iso(_dt(23, 59))}
 
-        # Default settings has staff_see_all_appointments=True
+        # Staff is always scoped to their own employee — "see all" flag is removed.
+        # This test verifies staff only ever sees their own appointments regardless.
         resp = await auth_client.get(
             "/appointments",
             params=params,
@@ -246,4 +245,4 @@ class TestAppointmentVisibility:
         body = resp.json()
         titles = [a["title"] for a in body["appointments"]]
         assert "Alice appt" in titles
-        assert "Bob appt" in titles
+        assert "Bob appt" not in titles

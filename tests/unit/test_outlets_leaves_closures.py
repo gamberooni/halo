@@ -32,12 +32,14 @@ class TestBusinessClosureNew:
     def test_public_holiday(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            date=date(2026, 12, 25),
+            from_date=date(2026, 12, 25),
+            to_date=date(2026, 12, 25),
             name="Christmas Day",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
         )
         assert closure.outlet_id == "outlet-1"
-        assert closure.date == date(2026, 12, 25)
+        assert closure.from_date == date(2026, 12, 25)
+        assert closure.to_date == date(2026, 12, 25)
         assert closure.name == "Christmas Day"
         assert closure.closure_type == ClosureType.PUBLIC_HOLIDAY
         assert closure.id
@@ -45,7 +47,8 @@ class TestBusinessClosureNew:
     def test_planned_closure(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            date=date(2026, 3, 10),
+            from_date=date(2026, 3, 10),
+            to_date=date(2026, 3, 10),
             name="Stock Take",
             closure_type=ClosureType.PLANNED_CLOSURE,
         )
@@ -54,7 +57,8 @@ class TestBusinessClosureNew:
     def test_with_notes(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            date=date(2026, 6, 1),
+            from_date=date(2026, 6, 1),
+            to_date=date(2026, 6, 3),
             name="Renovation",
             closure_type=ClosureType.PLANNED_CLOSURE,
             notes="Store renovation",
@@ -121,7 +125,8 @@ class TestCheckSlotsResolution:
         svc._closure_dao.get_for_date.return_value = BusinessClosure(
             id="c-1",
             outlet_id="outlet-1",
-            date=date(2026, 12, 25),
+            from_date=date(2026, 12, 25),
+            to_date=date(2026, 12, 25),
             name="Christmas Day",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
             created_at=datetime(2026, 1, 1),

@@ -3,28 +3,65 @@ import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Dialog } from "../../../components/ui";
 
 interface Message { id: string; role: string; content: string; created_at: string; }
-
 interface ReplySnippet { id: string; title: string; category: string; content: string; }
+interface Outlet { id: string; name: string; }
 
-export default function TakeoverPanel({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
+interface ConversationDetails {
+  id: string;
+  outlet_id: string | null;
+  outlet_name: string | null;
+  customer_name: string | null;
+  status: string;
+}
+
+export default function TakeoverPanel({
+  conversationId,
+  isAdmin = false,
+  outlets = [],
+  onClose,
+}: {
+  conversationId: string;
+  isAdmin?: boolean;
+  outlets?: Outlet[];
+  onClose: () => void;
+}) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [reply, setReply] = useState("");
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [snippets, setSnippets] = useState<ReplySnippet[]>([]);
+  const [conv, setConv] = useState<ConversationDetails | null>(null);
+  const [rerouteLoading, setRerouteLoading] = useState(false);
 
   async function fetchMessages() {
     const res = await api.get(`/chat/conversations/${conversationId}/messages`);
     setMessages(res.data);
   }
 
-  async function fetchSnippets() {
+  async function fetchConvDetails() {
     try {
-      const res = await api.get<ReplySnippet[]>("/admin/templates/snippets", { params: { is_active: true } });
-      setSnippets(res.data);
-    } catch { /* snippet fetch is optional */ }
+      // List all conversations and find this one to get outlet info
+      const res = await api.get("/chat/conversations");
+      const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
+      if (found) setConv(found);
+    } catch { /* non-critical */ }
   }
 
-  useEffect(() => { fetchMessages(); fetchSnippets(); const t = setInterval(fetchMessages, 3000); return () => clearInterval(t); }, [conversationId]);
+  async function fetchSnippets() {
+    try {
+      const res = await api.get<ReplySnippet[]>("/admin/templates/snippets", {
+        params: { is_active: true },
+      });
+      setSnippets(res.data);
+    } catch { /* optional */ }
+  }
+
+  useEffect(() => {
+    fetchMessages();
+    fetchSnippets();
+    fetchConvDetails();
+    const t = setInterval(fetchMessages, 3000);
+    return () => clearInterval(t);
+  }, [conversationId]);
 
   async function handleSend(e: FormEvent) {
     e.preventDefault();
@@ -45,6 +82,18 @@ export default function TakeoverPanel({ conversationId, onClose }: { conversatio
     onClose();
   }
 
+  async function handleReroute(newOutletId: string | null) {
+    setRerouteLoading(true);
+    try {
+      await api.patch(`/chat/conversations/${conversationId}/outlet`, {
+        outlet_id: newOutletId,
+      });
+      await fetchConvDetails();
+    } finally {
+      setRerouteLoading(false);
+    }
+  }
+
   const roleStyle = (role: string) => {
     switch (role) {
       case "customer": return "bg-blue-50 ml-8";
@@ -58,7 +107,36 @@ export default function TakeoverPanel({ conversationId, onClose }: { conversatio
     <div className="flex gap-4 h-[calc(100vh-12rem)]">
       <div className="flex-1 flex flex-col">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-semibold">Conversation</h2>
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-semibold">Conversation</h2>
+            {conv && (
+              <div className="flex items-center gap-2">
+                {conv.outlet_name ? (
+                  <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                    📍 {conv.outlet_name}
+                  </span>
+                ) : (
+                  <span className="text-xs text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                    Unassigned
+                  </span>
+                )}
+                {isAdmin && outlets.length > 0 && (
+                  <select
+                    disabled={rerouteLoading}
+                    value={conv.outlet_id ?? ""}
+                    onChange={(e) => handleReroute(e.target.value || null)}
+                    className="text-xs border border-gray-300 rounded px-2 py-0.5 focus:outline-none focus:ring-1 focus:ring-gray-400"
+                    title="Reassign to outlet"
+                  >
+                    <option value="">Unassigned</option>
+                    {outlets.map((o) => (
+                      <option key={o.id} value={o.id}>{o.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+          </div>
           <Button variant="outline" onClick={onClose}>Back to Queue</Button>
         </div>
         <div className="flex-1 overflow-y-auto space-y-3 bg-gray-50 rounded-lg p-4">

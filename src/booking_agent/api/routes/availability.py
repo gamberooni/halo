@@ -4,7 +4,10 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from booking_agent.api.deps import get_availability_service, require_admin
+from booking_agent.api.deps import (
+    get_availability_service,
+    require_outlet_admin_or_admin,
+)
 from booking_agent.api.models.availability import (
     AvailabilityRuleCreate,
     AvailabilityRuleOut,
@@ -18,10 +21,10 @@ from booking_agent.api.models.availability import (
 from booking_agent.api.models.errors import ErrorDetail
 from booking_agent.domain.availability.service import AvailabilityService
 
-router = APIRouter(tags=["availability"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["availability"])
 
 
-@router.get("/availability")
+@router.get("/availability", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def check_availability(
     date: datetime = Query(..., description="Date to check (ISO 8601)"),
     service: AvailabilityService = Depends(get_availability_service),
@@ -30,7 +33,7 @@ async def check_availability(
     return [SlotOut.from_domain(s) for s in slots]
 
 
-@router.get("/availability/rules")
+@router.get("/availability/rules", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_availability_rules(
     service: AvailabilityService = Depends(get_availability_service),
 ) -> list[AvailabilityRuleOut]:
@@ -38,7 +41,11 @@ async def list_availability_rules(
     return [AvailabilityRuleOut.from_domain(r) for r in rules]
 
 
-@router.post("/availability/rules", status_code=201)
+@router.post(
+    "/availability/rules",
+    status_code=201,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def create_availability_rule(
     body: AvailabilityRuleCreate,
     service: AvailabilityService = Depends(get_availability_service),
@@ -62,6 +69,7 @@ async def create_availability_rule(
 @router.delete(
     "/availability/rules/{rule_id}",
     status_code=204,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
     responses={404: {"model": ErrorDetail}},
 )
 async def delete_availability_rule(
@@ -78,7 +86,11 @@ async def delete_availability_rule(
         )
 
 
-@router.post("/availability/schedules", status_code=201)
+@router.post(
+    "/availability/schedules",
+    status_code=201,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def create_schedule(
     body: ScheduleCreate,
     service: AvailabilityService = Depends(get_availability_service),
@@ -100,7 +112,7 @@ async def create_schedule(
     return ScheduleOut.from_domain(schedule)
 
 
-@router.get("/availability/schedules")
+@router.get("/availability/schedules", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_schedules(
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
@@ -114,6 +126,7 @@ async def list_schedules(
 @router.delete(
     "/availability/schedules/{schedule_id}",
     status_code=204,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
     responses={404: {"model": ErrorDetail}},
 )
 async def delete_schedule(
@@ -130,7 +143,11 @@ async def delete_schedule(
         )
 
 
-@router.post("/availability/overrides", status_code=201)
+@router.post(
+    "/availability/overrides",
+    status_code=201,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def create_override(
     body: OverrideCreate,
     service: AvailabilityService = Depends(get_availability_service),
@@ -152,7 +169,7 @@ async def create_override(
     return OverrideOut.from_domain(override)
 
 
-@router.get("/availability/overrides")
+@router.get("/availability/overrides", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_overrides(
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
@@ -166,6 +183,7 @@ async def list_overrides(
 @router.delete(
     "/availability/overrides/{override_id}",
     status_code=204,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
     responses={404: {"model": ErrorDetail}},
 )
 async def delete_override(
@@ -182,7 +200,7 @@ async def delete_override(
         )
 
 
-@router.get("/availability/calendar")
+@router.get("/availability/calendar", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def get_calendar(
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),

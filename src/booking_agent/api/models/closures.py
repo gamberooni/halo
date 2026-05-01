@@ -8,7 +8,8 @@ from booking_agent.domain.closures.models import BusinessClosure, ClosureType
 
 
 class ClosureCreate(BaseModel):
-    date: date
+    from_date: date
+    to_date: date
     name: str
     closure_type: str
     notes: str | None = None
@@ -21,11 +22,18 @@ class ClosureCreate(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def validate_date_range(self) -> ClosureCreate:
+        if self.to_date < self.from_date:
+            raise ValueError("to_date must be on or after from_date")
+        return self
+
 
 class ClosureOut(BaseModel):
     id: str
     outlet_id: str
-    date: date
+    from_date: date
+    to_date: date
     name: str
     closure_type: str
     notes: str | None
@@ -37,7 +45,8 @@ class ClosureOut(BaseModel):
         return cls(
             id=closure.id,
             outlet_id=closure.outlet_id,
-            date=closure.date,
+            from_date=closure.from_date,
+            to_date=closure.to_date,
             name=closure.name,
             closure_type=closure.closure_type.value,
             notes=closure.notes,

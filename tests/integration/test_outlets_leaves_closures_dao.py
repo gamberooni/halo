@@ -91,7 +91,8 @@ class TestBusinessClosureDAO:
         dao = BusinessClosureDAO(session)
         closure = BusinessClosure.new(
             outlet_id=outlet_id,
-            date=date(2026, 12, 25),
+            from_date=date(2026, 12, 25),
+            to_date=date(2026, 12, 25),
             name="Christmas Day",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
         )
@@ -106,26 +107,31 @@ class TestBusinessClosureDAO:
         dao = BusinessClosureDAO(session)
         c1 = BusinessClosure.new(
             outlet_id=outlet_id,
-            date=date(2026, 12, 25),
+            from_date=date(2026, 12, 25),
+            to_date=date(2026, 12, 25),
             name="Christmas",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
         )
         await dao.create(c1)
+        # Second closure overlapping the same date — no unique constraint any more,
+        # but get_for_date returns the first one found; both can coexist.
         c2 = BusinessClosure.new(
             outlet_id=outlet_id,
-            date=date(2026, 12, 25),
+            from_date=date(2026, 12, 25),
+            to_date=date(2026, 12, 25),
             name="Boxing Day",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
         )
-        with pytest.raises(ValueError, match="already exists"):
-            await dao.create(c2)
+        result = await dao.create(c2)
+        assert result.id == c2.id
 
     async def test_list_by_range_respects_bounds(self, session: AsyncSession, outlet_id: str):
         dao = BusinessClosureDAO(session)
         await dao.create(
             BusinessClosure.new(
                 outlet_id=outlet_id,
-                date=date(2026, 12, 24),
+                from_date=date(2026, 12, 24),
+                to_date=date(2026, 12, 24),
                 name="Christmas Eve",
                 closure_type=ClosureType.PLANNED_CLOSURE,
             )
@@ -133,7 +139,8 @@ class TestBusinessClosureDAO:
         await dao.create(
             BusinessClosure.new(
                 outlet_id=outlet_id,
-                date=date(2026, 12, 25),
+                from_date=date(2026, 12, 25),
+                to_date=date(2026, 12, 25),
                 name="Christmas Day",
                 closure_type=ClosureType.PUBLIC_HOLIDAY,
             )
@@ -141,7 +148,8 @@ class TestBusinessClosureDAO:
         await dao.create(
             BusinessClosure.new(
                 outlet_id=outlet_id,
-                date=date(2027, 1, 1),
+                from_date=date(2027, 1, 1),
+                to_date=date(2027, 1, 1),
                 name="New Year",
                 closure_type=ClosureType.PUBLIC_HOLIDAY,
             )
@@ -149,7 +157,7 @@ class TestBusinessClosureDAO:
 
         results = await dao.list_by_range(outlet_id, date(2026, 12, 24), date(2026, 12, 25))
         assert len(results) == 2
-        dates = {r.date for r in results}
+        dates = {r.from_date for r in results}
         assert dates == {date(2026, 12, 24), date(2026, 12, 25)}
 
     async def test_get_for_date_returns_none(self, session: AsyncSession, outlet_id: str):

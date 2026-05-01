@@ -19,7 +19,8 @@ class ClosureType(StrEnum):
 class BusinessClosure(BaseModel):
     id: str
     outlet_id: str
-    date: date
+    from_date: date
+    to_date: date
     name: str
     closure_type: ClosureType
     notes: str | None = None
@@ -30,7 +31,8 @@ class BusinessClosure(BaseModel):
     def new(
         cls,
         outlet_id: str,
-        date: date,
+        from_date: date,
+        to_date: date,
         name: str,
         closure_type: ClosureType,
         notes: str | None = None,
@@ -38,7 +40,8 @@ class BusinessClosure(BaseModel):
         return cls(
             id=str(uuid4()),
             outlet_id=outlet_id,
-            date=date,
+            from_date=from_date,
+            to_date=to_date,
             name=name,
             closure_type=closure_type,
             notes=notes,
@@ -50,7 +53,8 @@ class BusinessClosure(BaseModel):
         return BusinessClosureORM(
             id=self.id,
             outlet_id=self.outlet_id,
-            date=self.date,
+            from_date=self.from_date,
+            to_date=self.to_date,
             name=self.name,
             closure_type=self.closure_type.value,
             notes=self.notes,

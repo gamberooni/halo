@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from booking_agent.domain.outlets.models import Outlet
 from booking_agent.infrastructure.orm import Outlet as OutletORM
 from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+from booking_agent.infrastructure.orm import OutletService as OutletServiceORM
+from booking_agent.infrastructure.orm import Service as ServiceORM
 
 
 def _outlet_from_row(row: OutletORM) -> Outlet:
@@ -30,11 +32,50 @@ class OutletDAO:
     async def create(self, outlet: Outlet) -> Outlet:
         self.session.add(outlet.to_orm())
         try:
-            await self.session.commit()
+            await self.session.flush()
         except IntegrityError as e:
             await self.session.rollback()
             raise ValueError(f"Outlet with name '{outlet.name}' already exists") from e
+
+        # Seed outlet_services: copy all active global services into this outlet's set
+        active_services = await self.session.execute(
+            select(ServiceORM.id).where(ServiceORM.is_active.is_(True))
+        )
+        for (service_id,) in active_services.all():
+            self.session.add(
+                OutletServiceORM(
+                    outlet_id=outlet.id,
+                    service_id=service_id,
+                    is_active=True,
+                )
+            )
+        await self.session.commit()
         return outlet
+
+    async def seed_services_for_outlet(self, outlet_id: str) -> int:
+        """Populate outlet_services for an outlet that has no rows yet.
+        Only inserts rows for services not already present. Returns count inserted."""
+        active_services = await self.session.execute(
+            select(ServiceORM.id).where(ServiceORM.is_active.is_(True))
+        )
+        existing = await self.session.execute(
+            select(OutletServiceORM.service_id).where(OutletServiceORM.outlet_id == outlet_id)
+        )
+        existing_ids = {row[0] for row in existing.all()}
+        inserted = 0
+        for (service_id,) in active_services.all():
+            if service_id not in existing_ids:
+                self.session.add(
+                    OutletServiceORM(
+                        outlet_id=outlet_id,
+                        service_id=service_id,
+                        is_active=True,
+                    )
+                )
+                inserted += 1
+        if inserted:
+            await self.session.commit()
+        return inserted
 
     async def list_all(self, include_inactive: bool = False) -> list[Outlet]:
         stmt = select(OutletORM).order_by(OutletORM.name)

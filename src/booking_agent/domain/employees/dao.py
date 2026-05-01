@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from booking_agent.domain.employees.models import Employee
 from booking_agent.infrastructure.orm import Employee as EmployeeORM
+from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
 from booking_agent.infrastructure.orm import EmployeeService as EmployeeServiceORM
 from booking_agent.infrastructure.orm import User as UserORM
 
@@ -40,12 +41,17 @@ class EmployeeDAO:
         emp_row, linked = row
         emp = _from_row(emp_row)
         emp.linked = bool(linked)
+        emp.outlet_ids = await self.list_outlets(employee_id)
         return emp
 
     async def get_by_email(self, email: str) -> Employee | None:
         result = await self.session.execute(select(EmployeeORM).where(EmployeeORM.email == email))
         row = result.scalar_one_or_none()
-        return _from_row(row) if row else None
+        if row is None:
+            return None
+        emp = _from_row(row)
+        emp.outlet_ids = await self.list_outlets(emp.id)
+        return emp
 
     async def list_all(self, include_inactive: bool = False) -> list[Employee]:
         linked_subq = (
@@ -61,10 +67,25 @@ class EmployeeDAO:
             stmt = stmt.where(EmployeeORM.is_active.is_(True))
         result = await self.session.execute(stmt)
         employees = []
+        all_ids: list[str] = []
         for emp_row, linked in result.all():
             emp = _from_row(emp_row)
             emp.linked = bool(linked)
             employees.append(emp)
+            all_ids.append(emp.id)
+
+        if all_ids:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id.in_(all_ids)
+                )
+            )
+            outlet_map: dict[str, list[str]] = {}
+            for eid, oid in outlets_result.all():
+                outlet_map.setdefault(eid, []).append(oid)
+            for emp in employees:
+                emp.outlet_ids = outlet_map.get(emp.id, [])
+
         return employees
 
     async def update(self, employee: Employee) -> Employee:
@@ -121,7 +142,38 @@ class EmployeeDAO:
             .where(EmployeeORM.is_active.is_(True))
             .order_by(EmployeeORM.name)
         )
-        return [_from_row(r) for r in result.scalars().all()]
+        employees = [_from_row(r) for r in result.scalars().all()]
+        all_ids = [emp.id for emp in employees]
+        if all_ids:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id.in_(all_ids)
+                )
+            )
+            outlet_map: dict[str, list[str]] = {}
+            for eid, oid in outlets_result.all():
+                outlet_map.setdefault(eid, []).append(oid)
+            for emp in employees:
+                emp.outlet_ids = outlet_map.get(emp.id, [])
+        return employees
+
+    async def list_outlets(self, employee_id: str) -> list[str]:
+        result = await self.session.execute(
+            select(EmployeeOutletORM.outlet_id).where(EmployeeOutletORM.employee_id == employee_id)
+        )
+        return list(result.scalars().all())
+
+    async def assign_outlet(self, employee_id: str, outlet_id: str) -> None:
+        existing = await self.session.get(EmployeeOutletORM, (employee_id, outlet_id))
+        if existing is None:
+            self.session.add(EmployeeOutletORM(employee_id=employee_id, outlet_id=outlet_id))
+            await self.session.commit()
+
+    async def unassign_outlet(self, employee_id: str, outlet_id: str) -> None:
+        row = await self.session.get(EmployeeOutletORM, (employee_id, outlet_id))
+        if row is not None:
+            await self.session.delete(row)
+            await self.session.commit()
 
 
 def _from_row(row: EmployeeORM) -> Employee:

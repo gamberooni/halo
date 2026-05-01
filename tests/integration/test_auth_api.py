@@ -298,8 +298,18 @@ class TestRequireStaff:
     async def test_appointments_requires_staff(self, client: httpx.AsyncClient):
         db = Database(TEST_DSN)
         db.connect()
+        # Create an employee to link to the staff user (staff scope requires employee_id)
+        from booking_agent.domain.employees.dao import EmployeeDAO
+        from booking_agent.domain.employees.models import Employee
+
+        emp_id: str
+        async with db.session() as session:
+            emp_dao = EmployeeDAO(session)
+            emp = Employee.new(name="Staff Worker", email="staffworker@test.com")
+            await emp_dao.create(emp)
+            emp_id = emp.id
         await _make_user(db, email="admin@example.com", role=UserRole.ADMIN)
-        await _make_user(db, email="staff@example.com", role=UserRole.STAFF)
+        await _make_user(db, email="staff@example.com", role=UserRole.STAFF, employee_id=emp_id)
         await db.close()
 
         params = {

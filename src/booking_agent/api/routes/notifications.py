@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from booking_agent.api.deps import require_staff
-from booking_agent.domain.auth.models import User
+from booking_agent.domain.auth.models import User, UserRole
 
 router = APIRouter(prefix="/admin", tags=["notifications"])
 
@@ -21,6 +21,21 @@ async def notifications_stream(
     sse_queues: list = request.app.state.sse_queues
     sse_queues.append(queue)
 
+    user_role = user.role
+    user_outlet_ids = set(user.outlet_ids)
+
+    def _should_deliver(data: dict) -> bool:
+        """Decide whether this SSE event should be sent to this user."""
+        if user_role == UserRole.ADMIN:
+            # Admin receives all escalations
+            return True
+        event_outlet_id = data.get("outlet_id")
+        if event_outlet_id is None:
+            # Unassigned conversations go to admin only
+            return False
+        # outlet_admin / staff receive only events for their outlets
+        return event_outlet_id in user_outlet_ids
+
     async def event_generator():
         try:
             while True:
@@ -28,7 +43,8 @@ async def notifications_stream(
                     break
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=30.0)
-                    yield f"event: {data['type']}\ndata: {json.dumps(data)}\n\n"
+                    if _should_deliver(data):
+                        yield f"event: {data['type']}\ndata: {json.dumps(data)}\n\n"
                 except TimeoutError:
                     yield "event: ping\ndata: {}\n\n"
         finally:

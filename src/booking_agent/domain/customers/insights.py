@@ -14,6 +14,8 @@ from booking_agent.domain.customers.models import CustomerAIInsights
 from booking_agent.infrastructure.orm import Appointment as AppointmentORM
 from booking_agent.infrastructure.orm import CustomerAIInsights as CustomerAIInsightsORM
 from booking_agent.infrastructure.orm import Employee as EmployeeORM
+from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+from booking_agent.infrastructure.orm import Outlet as OutletORM
 from booking_agent.infrastructure.orm import Message as MessageORM
 from booking_agent.infrastructure.orm import Service as ServiceORM
 from booking_agent.infrastructure.orm import Conversation as ConversationORM
@@ -25,6 +27,7 @@ _INSIGHT_KEYS = [
     "visit_frequency",
     "preferred_services",
     "preferred_employee",
+    "preferred_outlet",
     "preferred_time_slots",
     "cancellation_rate",
     "pain_points",
@@ -138,6 +141,29 @@ class CustomerInsightsService:
                 f"{emp.name if emp else top_emp_id} ({top_count} of {total} visits)"
             )
 
+        # preferred outlet — find outlet(s) where the customer visits most
+        preferred_outlet = "No outlet data"
+        if emp_ids:
+            outlet_counter: Counter = Counter()
+            for appt in appts:
+                if not appt.employee_id:
+                    continue
+                outlet_rows = await self.session.execute(
+                    select(EmployeeOutletORM.outlet_id).where(
+                        EmployeeOutletORM.employee_id == appt.employee_id
+                    )
+                )
+                for (outlet_id,) in outlet_rows.all():
+                    outlet_counter[outlet_id] += 1
+            if outlet_counter:
+                top_outlet_id, top_outlet_count = outlet_counter.most_common(1)[0]
+                outlet_result = await self.session.execute(
+                    select(OutletORM).where(OutletORM.id == top_outlet_id)
+                )
+                outlet = outlet_result.scalar_one_or_none()
+                outlet_name = outlet.name if outlet else top_outlet_id
+                preferred_outlet = f"{outlet_name} ({top_outlet_count} of {total} visits)"
+
         # preferred time slots
         hours = [a.start_time.hour for a in appts]
         preferred_time_slots = "No data"
@@ -165,6 +191,7 @@ class CustomerInsightsService:
             "visit_frequency": visit_frequency,
             "preferred_services": preferred_services,
             "preferred_employee": preferred_employee,
+            "preferred_outlet": preferred_outlet,
             "preferred_time_slots": preferred_time_slots,
             "cancellation_rate": cancellation_rate,
             "booking_lead_time": booking_lead_time,

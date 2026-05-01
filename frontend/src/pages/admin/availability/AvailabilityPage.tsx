@@ -27,10 +27,11 @@ interface Service {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TABS = ["Rules", "Calendar"] as const;
 
-export default function AvailabilityPage() {
+export default function AvailabilityPage({ outletId }: { outletId?: string } = {}) {
   const [activeTab, setActiveTab] = useState<string>("Rules");
   const [rules, setRules] = useState<Rule[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employeesLoaded, setEmployeesLoaded] = useState(false);
   const [allServices, setAllServices] = useState<Service[]>([]);
 
   // Add-rule form state
@@ -51,14 +52,35 @@ export default function AvailabilityPage() {
 
   async function fetchRules() {
     const res = await api.get("/availability/rules");
-    setRules(Array.isArray(res.data) ? res.data : []);
+    let allRules: Rule[] = Array.isArray(res.data) ? res.data : [];
+
+    // In outlet view: show only global rules + rules for this outlet's employees
+    if (outletId && employees.length > 0) {
+      const outletEmployeeIds = new Set(employees.map((e) => e.id));
+      allRules = allRules.filter(
+        (r) => r.employee_id === null || outletEmployeeIds.has(r.employee_id)
+      );
+    }
+
+    setRules(allRules);
   }
 
   useEffect(() => {
-    fetchRules();
-    api.get("/employees", { params: { include_inactive: false } }).then((r) => setEmployees(r.data));
+    setEmployeesLoaded(false);
+    const empParams: Record<string, string | boolean> = { include_inactive: false };
+    if (outletId) empParams.outlet_id = outletId;
+    api.get("/employees", { params: empParams }).then((r) => {
+      setEmployees(r.data);
+      setEmployeesLoaded(true);
+    });
     api.get("/services").then((r) => setAllServices(r.data));
-  }, []);
+  }, [outletId]);
+
+  // Fetch rules after employees are loaded so outlet filtering can use their IDs
+  useEffect(() => {
+    if (outletId && !employeesLoaded) return;
+    fetchRules();
+  }, [outletId, employeesLoaded]);
 
   // ── Add form helpers ──────────────────────────────────────────────────────
 
@@ -208,7 +230,7 @@ export default function AvailabilityPage() {
         </div>
       </div>
 
-      {activeTab === "Calendar" && <ScheduleCalendar />}
+      {activeTab === "Calendar" && <ScheduleCalendar outletId={outletId} />}
 
       {activeTab === "Rules" && (
         <>

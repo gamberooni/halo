@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useCallback, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { RequireRole } from "../../../lib/auth";
 import {
@@ -6,6 +6,7 @@ import {
   Input,
   Badge,
   Sheet,
+  Dialog,
   Table,
   TableHeader,
   TableBody,
@@ -31,6 +32,107 @@ interface Employee {
   linked: boolean;
 }
 
+const ROLE_OPTIONS = [
+  { value: "staff",        label: "Staff" },
+  { value: "outlet_admin", label: "Outlet Admin" },
+  { value: "admin",        label: "Admin" },
+];
+
+const ROLE_VARIANTS: Record<string, "default" | "secondary" | "warning"> = {
+  admin:        "default",
+  outlet_admin: "warning",
+  staff:        "secondary",
+};
+
+function generatePassword(): string {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
+  return Array.from(
+    { length: 14 },
+    () => chars[Math.floor(Math.random() * chars.length)]
+  ).join("");
+}
+
+async function copyToClipboard(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // fallback for older browsers
+    const el = document.createElement("textarea");
+    el.value = text;
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand("copy");
+    document.body.removeChild(el);
+  }
+}
+
+function PasswordField({
+  value,
+  onChange,
+  placeholder = "Password",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [show, setShow] = useState(false);
+
+  function handleGenerate() {
+    onChange(generatePassword());
+    setShow(true);
+  }
+
+  async function handleCopy() {
+    if (!value) return;
+    await copyToClipboard(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Input
+            type={show ? "text" : "password"}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            required
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          className="h-10 px-2.5 rounded-md border border-gray-300 text-xs text-gray-600 hover:bg-gray-50"
+          title={show ? "Hide password" : "Show password"}
+        >
+          {show ? "Hide" : "Show"}
+        </button>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={handleGenerate}
+          className="h-8 px-3 rounded-md border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Generate password
+        </button>
+        {value && (
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="h-8 px-3 rounded-md border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            {copied ? "Copied!" : "Copy"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -49,28 +151,28 @@ export default function UsersPage() {
   const [editEmployeeId, setEditEmployeeId] = useState("");
   const [editError, setEditError] = useState("");
 
-  // Reset password sheet
-  const [resetSheetOpen, setResetSheetOpen] = useState(false);
+  // Reset password flow — 3 stages: "confirm" → "result" → closed
+  type ResetStage = "confirm" | "result";
   const [resetUser, setResetUser] = useState<User | null>(null);
-  const [newPassword, setNewPassword] = useState("");
+  const [resetStage, setResetStage] = useState<ResetStage>("confirm");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetCopied, setResetCopied] = useState(false);
 
-  async function fetchUsers() {
+  const fetchUsers = useCallback(async () => {
     const res = await api.get("/admin/users");
     setUsers(res.data);
-  }
+  }, []);
 
-  async function fetchEmployees() {
+  const fetchEmployees = useCallback(async () => {
     const res = await api.get("/employees", { params: { include_inactive: false } });
     setEmployees(res.data);
-  }
+  }, []);
 
   useEffect(() => {
     fetchUsers();
     fetchEmployees();
   }, []);
 
-  // Employees available for linking: active and either not yet linked,
-  // or already linked to the user being edited
   function availableEmployeesFor(currentEmpId: string | null): Employee[] {
     return employees.filter(
       (e) => e.is_active && (!e.linked || e.id === currentEmpId)
@@ -86,10 +188,7 @@ export default function UsersPage() {
       employee_id: employeeId || null,
     });
     setSheetOpen(false);
-    setEmail("");
-    setPassword("");
-    setRole("staff");
-    setEmployeeId("");
+    setEmail(""); setPassword(""); setRole("staff"); setEmployeeId("");
     fetchUsers();
     fetchEmployees();
   }
@@ -109,7 +208,6 @@ export default function UsersPage() {
     try {
       const payload: Record<string, unknown> = {};
       if (editRole !== selectedUser.role) payload.role = editRole;
-      // Send employee_id update: empty string means unlink (send null)
       const newEmpId = editEmployeeId || null;
       if (newEmpId !== selectedUser.employee_id) payload.employee_id = newEmpId;
       if (Object.keys(payload).length === 0) {
@@ -128,21 +226,34 @@ export default function UsersPage() {
   }
 
   async function handleDeactivate(userId: string) {
+    if (!confirm("Deactivate this user? They will no longer be able to log in.")) return;
     await api.delete(`/admin/users/${userId}`);
     fetchUsers();
     fetchEmployees();
   }
 
-  async function handleResetPassword(e: FormEvent) {
-    e.preventDefault();
+  function openResetConfirm(user: User) {
+    setResetUser(user);
+    setResetStage("confirm");
+    setResetPassword("");
+    setResetCopied(false);
+  }
+
+  async function handleConfirmReset() {
     if (!resetUser) return;
+    const pwd = generatePassword();
     await api.post(`/admin/users/${resetUser.id}/reset-password`, {
-      new_password: newPassword,
+      new_password: pwd,
     });
-    setResetSheetOpen(false);
-    setNewPassword("");
-    setResetUser(null);
+    setResetPassword(pwd);
+    setResetStage("result");
     fetchUsers();
+  }
+
+  async function handleCopyResetPassword() {
+    await copyToClipboard(resetPassword);
+    setResetCopied(true);
+    setTimeout(() => setResetCopied(false), 2000);
   }
 
   return (
@@ -152,10 +263,7 @@ export default function UsersPage() {
           <h1 className="text-2xl font-bold">User Management</h1>
           <Button
             onClick={() => {
-              setEmail("");
-              setPassword("");
-              setRole("staff");
-              setEmployeeId("");
+              setEmail(""); setPassword(""); setRole("staff"); setEmployeeId("");
               setSheetOpen(true);
             }}
           >
@@ -179,15 +287,15 @@ export default function UsersPage() {
               <TableRow key={u.id} className={!u.is_active ? "opacity-50" : ""}>
                 <TableCell className="font-medium">{u.email}</TableCell>
                 <TableCell>
-                  <Badge variant={u.role === "admin" ? "default" : "secondary"}>
-                    {u.role}
+                  <Badge variant={ROLE_VARIANTS[u.role] ?? "secondary"}>
+                    {ROLE_OPTIONS.find((r) => r.value === u.role)?.label ?? u.role}
                   </Badge>
                 </TableCell>
                 <TableCell>
                   {u.employee_name ? (
                     <Badge variant="success">{u.employee_name}</Badge>
                   ) : (
-                    <span className="text-gray-400">-</span>
+                    <span className="text-gray-400">—</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -196,30 +304,20 @@ export default function UsersPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  {u.must_change_password && (
+                  {u.must_change_password ? (
                     <Badge variant="destructive">Must Change</Badge>
+                  ) : (
+                    <span className="text-gray-400">—</span>
                   )}
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-2">
-                    <Button variant="ghost" onClick={() => openEdit(u)}>
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setResetUser(u);
-                        setNewPassword("");
-                        setResetSheetOpen(true);
-                      }}
-                    >
+                    <Button variant="ghost" onClick={() => openEdit(u)}>Edit</Button>
+                    <Button variant="ghost" onClick={() => openResetConfirm(u)}>
                       Reset Password
                     </Button>
                     {u.is_active && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => handleDeactivate(u.id)}
-                      >
+                      <Button variant="destructive" onClick={() => handleDeactivate(u.id)}>
                         Deactivate
                       </Button>
                     )}
@@ -231,11 +329,7 @@ export default function UsersPage() {
         </Table>
 
         {/* Create user sheet */}
-        <Sheet
-          open={sheetOpen}
-          onClose={() => setSheetOpen(false)}
-          title="Add User"
-        >
+        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Add User">
           <form onSubmit={handleCreate} className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-1">Email</label>
@@ -248,12 +342,7 @@ export default function UsersPage() {
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Password</label>
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+              <PasswordField value={password} onChange={setPassword} />
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Role</label>
@@ -262,31 +351,48 @@ export default function UsersPage() {
                 onChange={(e) => setRole(e.target.value)}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               >
-                <option value="staff">Staff</option>
-                <option value="admin">Admin</option>
+                {ROLE_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">
-                Linked Employee <span className="text-gray-400 font-normal">(optional)</span>
+                Linked Employee{" "}
+                {role === "outlet_admin" && (
+                  <span className="text-red-500">*</span>
+                )}
+                {role !== "outlet_admin" && (
+                  <span className="text-gray-400 font-normal">(optional)</span>
+                )}
               </label>
               <select
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
+                required={role === "outlet_admin"}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               >
                 <option value="">None</option>
                 {availableEmployeesFor(null).map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name}
-                  </option>
+                  <option key={emp.id} value={emp.id}>{emp.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 mt-1">
-                Linking a staff account to an employee restricts their appointment view to their own schedule.
-              </p>
+              {role === "outlet_admin" && !employeeId && (
+                <p className="text-xs text-amber-600 mt-1">
+                  Outlet Admin must be linked to an employee — outlet access is derived from their employee record.
+                </p>
+              )}
+              {role === "staff" && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Linking a staff account restricts their appointment view to their own schedule.
+                </p>
+              )}
             </div>
-            <Button type="submit" className="w-full">
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={role === "outlet_admin" && !employeeId}
+            >
               Create
             </Button>
           </form>
@@ -309,57 +415,112 @@ export default function UsersPage() {
                 onChange={(e) => setEditRole(e.target.value)}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               >
-                <option value="staff">Staff</option>
-                <option value="admin">Admin</option>
+                {ROLE_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>{r.label}</option>
+                ))}
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Linked Employee</label>
+              <label className="block text-sm font-medium mb-1">
+                Linked Employee{" "}
+                {editRole === "outlet_admin" ? (
+                  <span className="text-red-500">*</span>
+                ) : (
+                  <span className="text-gray-400 font-normal">(optional)</span>
+                )}
+              </label>
               <select
                 value={editEmployeeId}
                 onChange={(e) => setEditEmployeeId(e.target.value)}
+                required={editRole === "outlet_admin"}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
               >
                 <option value="">None (unlinked)</option>
                 {availableEmployeesFor(selectedUser?.employee_id ?? null).map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name}
-                  </option>
+                  <option key={emp.id} value={emp.id}>{emp.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 mt-1">
-                Only active, unlinked employees are shown. Select "None" to unlink.
-              </p>
+              {editRole === "outlet_admin" && !editEmployeeId && (
+                <p className="text-xs text-amber-600 mt-1">
+                  Outlet Admin must be linked to an employee.
+                </p>
+              )}
             </div>
-            <Button type="submit" className="w-full">
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={editRole === "outlet_admin" && !editEmployeeId}
+            >
               Save Changes
             </Button>
           </form>
         </Sheet>
 
-        {/* Reset password sheet */}
-        <Sheet
-          open={resetSheetOpen}
-          onClose={() => setResetSheetOpen(false)}
-          title={`Reset Password: ${resetUser?.email ?? ""}`}
-        >
-          <form onSubmit={handleResetPassword} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                New Password
-              </label>
-              <Input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-              />
+        {/* Reset password — confirmation dialog */}
+        {resetUser && resetStage === "confirm" && (
+          <Dialog
+            open={true}
+            onClose={() => setResetUser(null)}
+            title="Reset Password"
+          >
+            <div className="space-y-4">
+              <p className="text-sm text-gray-700">
+                Are you sure you want to reset the password for{" "}
+                <span className="font-semibold">{resetUser.email}</span>?
+              </p>
+              <p className="text-sm text-gray-500">
+                A new password will be generated automatically. The user will be required to change it on next login.
+              </p>
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" onClick={() => setResetUser(null)}>
+                  Cancel
+                </Button>
+                <Button variant="destructive" onClick={handleConfirmReset}>
+                  Reset Password
+                </Button>
+              </div>
             </div>
-            <Button type="submit" className="w-full">
-              Reset Password
-            </Button>
-          </form>
-        </Sheet>
+          </Dialog>
+        )}
+
+        {/* Reset password — result dialog */}
+        {resetUser && resetStage === "result" && (
+          <Dialog
+            open={true}
+            onClose={() => { setResetUser(null); setResetPassword(""); }}
+            title="Password Reset"
+          >
+            <div className="space-y-4">
+              <p className="text-sm text-gray-700">
+                Password for <span className="font-semibold">{resetUser.email}</span> has been reset.
+              </p>
+              <div className="rounded-md bg-amber-50 border border-amber-200 p-3">
+                <p className="text-xs text-amber-700 font-medium mb-2">
+                  This password will not be shown again. Copy it now.
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-sm font-mono bg-white border border-amber-200 rounded px-3 py-2 select-all break-all">
+                    {resetPassword}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyResetPassword}
+                    className="shrink-0 h-9 px-3 rounded-md border border-amber-300 bg-amber-100 text-xs font-medium text-amber-800 hover:bg-amber-200"
+                  >
+                    {resetCopied ? "Copied!" : "Copy"}
+                  </button>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => { setResetUser(null); setResetPassword(""); }}
+                >
+                  Done
+                </Button>
+              </div>
+            </div>
+          </Dialog>
+        )}
       </div>
     </RequireRole>
   );

@@ -11,9 +11,15 @@ interface Employee {
   is_active: boolean;
   linked: boolean;
   service_ids: string[];
+  outlet_ids: string[];
 }
 
 interface Service {
+  id: string;
+  name: string;
+}
+
+interface Outlet {
   id: string;
   name: string;
 }
@@ -40,15 +46,25 @@ function leaveTypeLabel(type: string): string {
   return LEAVE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
 }
 
-export default function EmployeesPage() {
+export default function EmployeesPage({
+  outletId,
+  hideOutletColumn = false,
+  hideOutletAssignment = false,
+}: {
+  outletId?: string;
+  hideOutletColumn?: boolean;
+  hideOutletAssignment?: boolean;
+} = {}) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
+  const [allOutlets, setAllOutlets] = useState<Outlet[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [assignedServiceIds, setAssignedServiceIds] = useState<Set<string>>(new Set());
+  const [assignedOutletIds, setAssignedOutletIds] = useState<Set<string>>(new Set());
   const [savingServices, setSavingServices] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -66,7 +82,9 @@ export default function EmployeesPage() {
   const displayedEmployees = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : employees;
 
   async function fetchEmployees() {
-    const res = await api.get("/employees", { params: { include_inactive: true } });
+    const params: Record<string, string> = { include_inactive: "true" };
+    if (outletId) params.outlet_id = outletId;
+    const res = await api.get("/employees", { params });
     setEmployees(res.data);
   }
 
@@ -75,10 +93,16 @@ export default function EmployeesPage() {
     setAllServices(res.data);
   }
 
+  async function fetchOutlets() {
+    const res = await api.get("/outlets", { params: { include_inactive: "false" } });
+    setAllOutlets(res.data);
+  }
+
   useEffect(() => {
     fetchEmployees();
     fetchServices();
-  }, []);
+    fetchOutlets();
+  }, [outletId]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -94,13 +118,21 @@ export default function EmployeesPage() {
     if (empId) {
       setSavingServices(true);
       try {
-        const existing = new Set(editEmployee?.service_ids ?? []);
-        const desired = assignedServiceIds;
-        const toAdd = [...desired].filter((id) => !existing.has(id));
-        const toRemove = [...existing].filter((id) => !desired.has(id));
+        const existingSvc = new Set(editEmployee?.service_ids ?? []);
+        const desiredSvc = assignedServiceIds;
+        const svcToAdd = [...desiredSvc].filter((id) => !existingSvc.has(id));
+        const svcToRemove = [...existingSvc].filter((id) => !desiredSvc.has(id));
+
+        const existingOut = new Set(editEmployee?.outlet_ids ?? []);
+        const desiredOut = assignedOutletIds;
+        const outToAdd = [...desiredOut].filter((id) => !existingOut.has(id));
+        const outToRemove = [...existingOut].filter((id) => !desiredOut.has(id));
+
         await Promise.all([
-          ...toAdd.map((sid) => api.post(`/employees/${empId}/services/${sid}`)),
-          ...toRemove.map((sid) => api.delete(`/employees/${empId}/services/${sid}`)),
+          ...svcToAdd.map((sid) => api.post(`/employees/${empId}/services/${sid}`)),
+          ...svcToRemove.map((sid) => api.delete(`/employees/${empId}/services/${sid}`)),
+          ...outToAdd.map((oid) => api.post(`/employees/${empId}/outlets/${oid}`)),
+          ...outToRemove.map((oid) => api.delete(`/employees/${empId}/outlets/${oid}`)),
         ]);
       } finally {
         setSavingServices(false);
@@ -111,6 +143,7 @@ export default function EmployeesPage() {
     setEditEmployee(null);
     setName(""); setEmail(""); setPhone("");
     setAssignedServiceIds(new Set());
+    setAssignedOutletIds(new Set());
     fetchEmployees();
   }
 
@@ -118,6 +151,7 @@ export default function EmployeesPage() {
     setEditEmployee(emp);
     setName(emp.name); setEmail(emp.email); setPhone(emp.phone || "");
     setAssignedServiceIds(new Set(emp.service_ids));
+    setAssignedOutletIds(new Set(emp.outlet_ids));
     setLeaveFromDate(""); setLeaveToDate(""); setLeaveType("annual_leave"); setLeaveNotes("");
     fetchLeaves(emp.id);
     setSheetOpen(true);
@@ -154,6 +188,7 @@ export default function EmployeesPage() {
     setEditEmployee(null);
     setName(""); setEmail(""); setPhone("");
     setAssignedServiceIds(new Set());
+    setAssignedOutletIds(new Set());
     setSheetOpen(true);
   }
 
@@ -199,6 +234,7 @@ export default function EmployeesPage() {
             <TableHead>Status</TableHead>
             <TableHead>Linked</TableHead>
             <TableHead>Services</TableHead>
+            {!hideOutletColumn && <TableHead>Outlets</TableHead>}
             <TableHead>Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -221,6 +257,17 @@ export default function EmployeesPage() {
                 )}
               </TableCell>
               <TableCell>{emp.service_ids.length} assigned</TableCell>
+              {!hideOutletColumn && (
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {emp.outlet_ids.map((oid) => (
+                      <Badge key={oid} variant="secondary">
+                        {allOutlets.find((o) => o.id === oid)?.name ?? oid}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+              )}
               <TableCell>
                 <div className="flex gap-2">
                   <Button variant="ghost" onClick={() => openEdit(emp)}>Edit</Button>
@@ -269,6 +316,35 @@ export default function EmployeesPage() {
               ))}
             </div>
           </div>
+
+          {!hideOutletAssignment && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Outlet Assignments</label>
+              <div className="space-y-2 max-h-48 overflow-y-auto rounded-md border border-gray-200 p-2">
+                {allOutlets.length === 0 && (
+                  <p className="text-sm text-gray-400 px-1">No outlets available</p>
+                )}
+                {allOutlets.map((outlet) => (
+                  <label key={outlet.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                    <input
+                      type="checkbox"
+                      checked={assignedOutletIds.has(outlet.id)}
+                      onChange={() => {
+                        setAssignedOutletIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(outlet.id)) next.delete(outlet.id);
+                          else next.add(outlet.id);
+                          return next;
+                        });
+                      }}
+                      className="h-4 w-4 rounded border-gray-300 text-gray-900"
+                    />
+                    <span className="text-sm">{outlet.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
 
           <Button type="submit" className="w-full" disabled={savingServices}>
             {editEmployee ? "Update" : "Create"}

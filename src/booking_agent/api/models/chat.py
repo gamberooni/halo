@@ -25,6 +25,8 @@ class ConversationOut(BaseModel):
     platform_conversation_id: str | None
     status: str
     handover_summary: str | None
+    outlet_id: str | None = None
+    outlet_name: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -35,6 +37,7 @@ class ConversationOut(BaseModel):
         customer_name: str | None = None,
         customer_email: str | None = None,
         customer_phone: str | None = None,
+        outlet_name: str | None = None,
     ) -> ConversationOut:
         return cls(
             id=conv.id,
@@ -46,6 +49,8 @@ class ConversationOut(BaseModel):
             platform_conversation_id=conv.platform_conversation_id,
             status=conv.status,
             handover_summary=conv.handover_summary,
+            outlet_id=conv.outlet_id,
+            outlet_name=outlet_name,
             created_at=conv.created_at,
             updated_at=conv.updated_at,
         )
@@ -77,3 +82,7 @@ class ChatMessageRequest(BaseModel):
 class ChatMessageResponse(BaseModel):
     message: MessageOut
     reply: MessageOut
+
+
+class ConversationRerouteRequest(BaseModel):
+    outlet_id: str | None = None

@@ -57,7 +57,15 @@ function toLocalTimeString(iso: string): string {
   return `${hh}:${min}`;
 }
 
-export default function AppointmentsPage() {
+export default function AppointmentsPage({
+  employeeId,
+  outletId,
+  hideEmployeeFilter = false,
+}: {
+  employeeId?: string;
+  outletId?: string;
+  hideEmployeeFilter?: boolean;
+} = {}) {
   const [allAppts, setAllAppts] = useState<Appointment[]>([]);
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
   const [showBooking, setShowBooking] = useState(false);
@@ -87,22 +95,30 @@ export default function AppointmentsPage() {
   const [editError, setEditError] = useState("");
   const [editLoading, setEditLoading] = useState(false);
 
+  // Fetch employees/customers/services scoped to the outlet if provided
   useEffect(() => {
-    api.get("/employees").then((r) => setEmployees(r.data));
-    api.get("/customers").then((r) => setCustomers(r.data));
+    const empParams: Record<string, string> = {};
+    if (outletId) empParams.outlet_id = outletId;
+    if (employeeId) empParams.employee_id = employeeId;
+    api.get("/employees", { params: empParams }).then((r) => setEmployees(r.data));
+    const custUrl = outletId ? `/outlets/${outletId}/customers` : "/customers";
+    api.get(custUrl).then((r) => setCustomers(r.data));
     api.get("/services").then((r) => setServices(r.data));
-  }, []);
+  }, [outletId, employeeId]);
 
   async function fetchAppointments() {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const end = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString();
-    const res = await api.get("/appointments", { params: { start_date: start, end_date: end } });
+    const params: Record<string, string> = { start_date: start, end_date: end };
+    if (employeeId) params.employee_id = employeeId;
+    const url = outletId ? `/outlets/${outletId}/appointments` : "/appointments";
+    const res = await api.get(url, { params });
     const appts: Appointment[] = res.data.appointments || res.data;
     setAllAppts(Array.isArray(appts) ? appts : []);
   }
 
-  useEffect(() => { fetchAppointments(); }, []);
+  useEffect(() => { fetchAppointments(); }, [outletId, employeeId]);
 
   useEffect(() => {
     const selectId = searchParams.get("select");
@@ -306,12 +322,14 @@ export default function AppointmentsPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <MultiSelectFilter
-          label="Employees"
-          items={employees}
-          selected={filterEmployees}
-          onChange={setFilterEmployees}
-        />
+        {!hideEmployeeFilter && (
+          <MultiSelectFilter
+            label="Employees"
+            items={employees}
+            selected={filterEmployees}
+            onChange={setFilterEmployees}
+          />
+        )}
         <MultiSelectFilter
           label="Customers"
           items={customers}

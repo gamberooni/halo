@@ -12,7 +12,7 @@ The system SHALL provide an `OutletContext` (React context) that stores `selecte
 - **THEN** `selectedOutletId` is `"o1"`
 
 ### Requirement: Outlet appointments page shows only the selected outlet's appointments
-The outlet appointments page at `/outlet/appointments` SHALL render `AppointmentsPage` with `outlet_id = selectedOutletId` passed as a filter to all appointment API calls. Creating, editing, and cancelling appointments SHALL be available (not read-only).
+The outlet appointments page at `/outlet/appointments` SHALL render `AppointmentsPage` fetching from `GET /outlets/{outlet_id}/appointments`. Creating, editing, and cancelling appointments SHALL be available (not read-only).
 
 #### Scenario: Appointments filtered to selected outlet
 - **WHEN** `selectedOutletId = "o1"` and the appointments page loads
@@ -23,7 +23,7 @@ The outlet appointments page at `/outlet/appointments` SHALL render `Appointment
 - **THEN** only employees belonging to the selected outlet are available in the employee selector
 
 ### Requirement: Outlet employees page shows only the selected outlet's employees
-The outlet employees page at `/outlet/employees` SHALL render `EmployeesPage` filtered to `outlet_id = selectedOutletId`. The "Outlets" column SHALL be hidden (redundant in the outlet context). The outlet admin SHALL be able to view employee details and leave records but SHALL NOT be able to change outlet assignments.
+The outlet employees page at `/outlet/employees` SHALL render `EmployeesPage` fetching from `GET /outlets/{outlet_id}/employees`. The "Outlets" column SHALL be hidden (redundant in the outlet context). The outlet admin SHALL be able to view employee details and leave records but SHALL NOT be able to change outlet assignments.
 
 #### Scenario: Only outlet employees shown
 - **WHEN** the outlet employees page loads with `selectedOutletId = "o1"`
@@ -45,7 +45,7 @@ The outlet services page at `/outlet/services` SHALL fetch services from `GET /o
 - **THEN** the outlet toggle is disabled and the row is visually greyed out
 
 ### Requirement: Outlet customers page shows only the selected outlet's customers
-The outlet customers page at `/outlet/customers` SHALL filter customers by `outlet_id = selectedOutletId`. The full customer detail sheet (AI insights, notes, chat history, preferred channel) SHALL remain available.
+The outlet customers page at `/outlet/customers` SHALL fetch from `GET /outlets/{outlet_id}/customers`. The full customer detail sheet (AI insights, notes, chat history, preferred channel) SHALL remain available.
 
 #### Scenario: Customers filtered to outlet
 - **WHEN** the outlet customers page loads
@@ -59,8 +59,8 @@ The outlet availability page at `/outlet/availability` SHALL render `Availabilit
 - **THEN** the employee filter dropdown only lists employees assigned to the selected outlet
 
 ### Requirement: Outlet live queue page shows only the selected outlet's queue
-The outlet live queue page at `/outlet/live-queue` SHALL filter conversations by `outlet_id = selectedOutletId`. The takeover panel SHALL remain fully functional.
+The outlet live queue page at `/outlet/live-queue` SHALL fetch conversations from `GET /outlets/{outlet_id}/conversations`. The takeover panel SHALL remain fully functional.
 
 #### Scenario: Live queue filtered to outlet
 - **WHEN** the outlet live queue page loads with `selectedOutletId = "o1"`
-- **THEN** only conversations associated with outlet `"o1"` are displayed
+- **THEN** only conversations associated with outlet `"o1"` are displayed, fetched from `GET /outlets/o1/conversations`

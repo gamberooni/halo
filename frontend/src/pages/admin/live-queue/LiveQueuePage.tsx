@@ -3,6 +3,7 @@ import Fuse from "fuse.js";
 import api from "../../../api/axios-instance";
 import { Badge, Button, Input } from "../../../components/ui";
 import TakeoverPanel from "./TakeoverPanel";
+import { useAuth } from "../../../lib/auth";
 
 interface Conversation {
   id: string;
@@ -13,7 +14,14 @@ interface Conversation {
   platform: string;
   status: string;
   handover_summary: string | null;
+  outlet_id: string | null;
+  outlet_name: string | null;
   updated_at: string;
+}
+
+interface Outlet {
+  id: string;
+  name: string;
 }
 
 const STATUS_FILTERS = [
@@ -51,11 +59,16 @@ const statusLabel = (s: string) => {
   }
 };
 
-export default function LiveQueuePage() {
+export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) {
+  const { user } = useAuth();
+  const isGlobalAdmin = user?.role === "admin" && !outletId;
+
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [search, setSearch] = useState("");
   const [activeStatuses, setActiveStatuses] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [routingId, setRoutingId] = useState<string | null>(null);
 
   async function fetchConversations() {
     try {
@@ -63,7 +76,10 @@ export default function LiveQueuePage() {
       if (activeStatuses.size > 0 && activeStatuses.size < ALL_STATUS_KEYS.length) {
         params.status = Array.from(activeStatuses).join(",");
       }
-      const res = await api.get("/chat/conversations", { params });
+      const url = outletId
+        ? `/outlets/${outletId}/conversations`
+        : "/chat/conversations";
+      const res = await api.get(url, { params });
       setConversations(Array.isArray(res.data) ? res.data : []);
     } catch {
       setConversations([]);
@@ -74,7 +90,29 @@ export default function LiveQueuePage() {
     fetchConversations();
     const t = setInterval(fetchConversations, 10000);
     return () => clearInterval(t);
-  }, [activeStatuses]);
+  }, [activeStatuses, outletId]);
+
+  // Fetch outlet list for the routing dropdown (admin view only)
+  useEffect(() => {
+    if (!isGlobalAdmin) return;
+    api.get("/outlets", { params: { include_inactive: false } })
+      .then((r) => setOutlets(r.data ?? []))
+      .catch(() => {});
+  }, [isGlobalAdmin]);
+
+  async function handleRoute(conversationId: string, newOutletId: string | null) {
+    setRoutingId(conversationId);
+    try {
+      await api.patch(`/chat/conversations/${conversationId}/outlet`, {
+        outlet_id: newOutletId,
+      });
+      await fetchConversations();
+    } catch {
+      // silently ignore
+    } finally {
+      setRoutingId(null);
+    }
+  }
 
   function toggleStatus(key: string) {
     setActiveStatuses((prev) => {
@@ -101,6 +139,8 @@ export default function LiveQueuePage() {
     return (
       <TakeoverPanel
         conversationId={selectedId}
+        isAdmin={isGlobalAdmin}
+        outlets={outlets}
         onClose={() => { setSelectedId(null); fetchConversations(); }}
       />
     );
@@ -138,39 +178,76 @@ export default function LiveQueuePage() {
         {displayed.length === 0 && (
           <p className="text-gray-500 text-sm">No conversations found.</p>
         )}
-        {displayed.map((c) => (
-          <div key={c.id} className="bg-white rounded-lg border border-gray-200 p-4">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <Badge variant={statusVariant(c.status)}>
-                  {statusLabel(c.status)}
-                </Badge>
-                <span className="text-xs text-gray-400">
-                  {PLATFORM_LABELS[c.platform] ?? c.platform}
-                </span>
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium text-gray-900">
-                    {c.customer_name ?? "Unknown"}
+        {displayed.map((c) => {
+          const isUnassigned = isGlobalAdmin && !c.outlet_id;
+          return (
+            <div
+              key={c.id}
+              className={`bg-white rounded-lg border p-4 ${
+                isUnassigned
+                  ? "border-amber-400 ring-1 ring-amber-200"
+                  : "border-gray-200"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2 min-w-0">
+                  <Badge variant={statusVariant(c.status)}>
+                    {statusLabel(c.status)}
+                  </Badge>
+                  <span className="text-xs text-gray-400 mt-0.5">
+                    {PLATFORM_LABELS[c.platform] ?? c.platform}
                   </span>
-                  {c.customer_email && (
-                    <span className="text-xs text-gray-500">{c.customer_email}</span>
-                  )}
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-medium text-gray-900 truncate">
+                      {c.customer_name ?? "Unknown"}
+                    </span>
+                    {c.customer_email && (
+                      <span className="text-xs text-gray-500 truncate">{c.customer_email}</span>
+                    )}
+                  </div>
                 </div>
+                <Button onClick={() => setSelectedId(c.id)} className="shrink-0">
+                  {c.status === "pending_human" ? "Take Over" : "View"}
+                </Button>
               </div>
-              <Button onClick={() => setSelectedId(c.id)}>
-                {c.status === "pending_human" ? "Take Over" : c.status === "resolved" ? "View" : "View"}
-              </Button>
-            </div>
-            {c.handover_summary && (
-              <div className="text-sm space-y-1">
-                <p><span className="font-medium">Reason:</span> {c.handover_summary}</p>
-                <p className="text-gray-500 text-xs">
-                  {new Date(c.updated_at).toLocaleTimeString()}
+
+              {/* Outlet row */}
+              <div className="mt-2 flex items-center gap-2">
+                {isUnassigned ? (
+                  <span className="text-xs font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                    Unassigned — needs routing
+                  </span>
+                ) : c.outlet_name ? (
+                  <span className="text-xs text-gray-500">
+                    📍 {c.outlet_name}
+                  </span>
+                ) : null}
+
+                {/* Routing dropdown — admin global view only */}
+                {isGlobalAdmin && (
+                  <select
+                    disabled={routingId === c.id}
+                    value={c.outlet_id ?? ""}
+                    onChange={(e) => handleRoute(c.id, e.target.value || null)}
+                    className="ml-auto text-xs border border-gray-300 rounded px-2 py-0.5 focus:outline-none focus:ring-1 focus:ring-gray-400"
+                    title="Route to outlet"
+                  >
+                    <option value="">Unassigned</option>
+                    {outlets.map((o) => (
+                      <option key={o.id} value={o.id}>{o.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {c.handover_summary && (
+                <p className="text-xs text-gray-500 mt-2 line-clamp-2">
+                  <span className="font-medium">Reason:</span> {c.handover_summary}
                 </p>
-              </div>
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

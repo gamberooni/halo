@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.api.deps import get_chat_service, get_db, require_staff
+from booking_agent.api.deps import get_chat_service, get_db, require_staff, require_admin
 from booking_agent.api._escalation import handle_escalation
 from booking_agent.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
 from booking_agent.api.models.chat import (
@@ -12,12 +12,14 @@ from booking_agent.api.models.chat import (
     ChatMessageResponse,
     ConversationCreateRequest,
     ConversationOut,
+    ConversationRerouteRequest,
     MessageOut,
 )
 from booking_agent.domain.auth.models import User
 from booking_agent.domain.chat.models import ConversationStatus, MessageRole, Platform
 from booking_agent.domain.chat.service import ChatService
 from booking_agent.domain.customers.dao import CustomerDAO
+from booking_agent.infrastructure.orm import Outlet as OutletORM
 from booking_agent.settings import settings as _settings
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -40,6 +42,17 @@ async def list_conversations(
         conversations = await chat_svc.list_by_statuses_filtered(statuses)
     else:
         conversations = await chat_svc.list_all()
+
+    # Resolve outlet names in a single batch query
+    outlet_ids = {c.outlet_id for c in conversations if c.outlet_id}
+    outlet_map: dict[str, str] = {}
+    if outlet_ids:
+        from sqlalchemy import select
+
+        res = await session.execute(select(OutletORM).where(OutletORM.id.in_(outlet_ids)))
+        for o in res.scalars().all():
+            outlet_map[o.id] = o.name
+
     customer_dao = CustomerDAO(session=session)
     results = []
     for conv in conversations:
@@ -50,6 +63,7 @@ async def list_conversations(
                 customer_name=customer.name if customer else None,
                 customer_email=customer.email if customer else None,
                 customer_phone=customer.phone if customer else None,
+                outlet_name=outlet_map.get(conv.outlet_id) if conv.outlet_id else None,
             )
         )
     return results
@@ -66,6 +80,29 @@ async def create_conversation(
         platform_conversation_id=body.platform_conversation_id,
     )
     return ConversationOut.from_domain(conversation)
+
+
+@router.patch(
+    "/conversations/{conversation_id}/outlet",
+    dependencies=[Depends(require_admin)],
+)
+async def reroute_conversation(
+    conversation_id: str,
+    body: ConversationRerouteRequest,
+    chat_svc: ChatService = Depends(get_chat_service),
+    session: AsyncSession = Depends(get_db),
+) -> ConversationOut:
+    try:
+        conversation = await chat_svc.set_outlet(conversation_id, body.outlet_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    outlet_name: str | None = None
+    if conversation.outlet_id:
+        outlet_row = await session.get(OutletORM, conversation.outlet_id)
+        outlet_name = outlet_row.name if outlet_row else None
+
+    return ConversationOut.from_domain(conversation, outlet_name=outlet_name)
 
 
 @router.post("/message")
@@ -144,6 +181,24 @@ async def send_message(
         reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
         await handle_escalation(body.conversation_id, reason, chat_svc, request.app.state)
         reply_text = "I've connected you with our team. A staff member will be with you shortly."
+
+    # Detect if the customer explicitly mentioned a known outlet by name.
+    # If so, reroute the conversation to that outlet (if different) and
+    # prepend a routing acknowledgement to the reply.
+    from booking_agent.domain.chat.service import detect_outlet_in_message
+    from booking_agent.infrastructure.orm import Outlet as OutletORM
+
+    detected_outlet_id = await detect_outlet_in_message(body.content, chat_svc.session)
+    if detected_outlet_id is not None and detected_outlet_id != conversation.outlet_id:
+        await chat_svc.set_outlet(body.conversation_id, detected_outlet_id)
+        # Resolve the outlet name for the acknowledgement
+        outlet_row = await chat_svc.session.get(OutletORM, detected_outlet_id)
+        outlet_name = outlet_row.name if outlet_row else "the requested branch"
+        ack = (
+            f"I see you're enquiring about our {outlet_name} branch — "
+            f"I'll route you to their team. "
+        )
+        reply_text = ack + reply_text
 
     assistant_msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,

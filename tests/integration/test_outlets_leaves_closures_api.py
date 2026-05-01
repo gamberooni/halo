@@ -96,7 +96,8 @@ class TestClosureAPI:
         resp = await auth_client.post(
             f"/outlets/{outlet_id}/closures",
             json={
-                "date": "2026-12-25",
+                "from_date": "2026-12-25",
+                "to_date": "2026-12-25",
                 "name": "Christmas Day",
                 "closure_type": "public_holiday",
             },
@@ -105,18 +106,29 @@ class TestClosureAPI:
         data = resp.json()
         assert data["name"] == "Christmas Day"
         assert data["closure_type"] == "public_holiday"
+        assert data["from_date"] == "2026-12-25"
+        assert data["to_date"] == "2026-12-25"
 
-    async def test_duplicate_date_409(self, auth_client: httpx.AsyncClient):
+    async def test_overlapping_dates_allowed(self, auth_client: httpx.AsyncClient):
         r = await auth_client.post("/outlets", json={"name": "Out2"})
         outlet_id = r.json()["id"]
-        payload = {
-            "date": "2026-12-25",
+        payload1 = {
+            "from_date": "2026-12-24",
+            "to_date": "2026-12-26",
             "name": "Christmas",
             "closure_type": "public_holiday",
         }
-        await auth_client.post(f"/outlets/{outlet_id}/closures", json=payload)
-        resp = await auth_client.post(f"/outlets/{outlet_id}/closures", json=payload)
-        assert resp.status_code == 409
+        r1 = await auth_client.post(f"/outlets/{outlet_id}/closures", json=payload1)
+        assert r1.status_code == 201
+        # Second closure overlapping same range is allowed (no unique constraint)
+        payload2 = {
+            "from_date": "2026-12-25",
+            "to_date": "2026-12-27",
+            "name": "Extended Holiday",
+            "closure_type": "planned_closure",
+        }
+        r2 = await auth_client.post(f"/outlets/{outlet_id}/closures", json=payload2)
+        assert r2.status_code == 201
 
     async def test_list_by_range(self, auth_client: httpx.AsyncClient):
         r = await auth_client.post("/outlets", json={"name": "Out3"})
@@ -124,7 +136,8 @@ class TestClosureAPI:
         await auth_client.post(
             f"/outlets/{outlet_id}/closures",
             json={
-                "date": "2026-12-24",
+                "from_date": "2026-12-24",
+                "to_date": "2026-12-24",
                 "name": "Christmas Eve",
                 "closure_type": "planned_closure",
             },
@@ -132,7 +145,8 @@ class TestClosureAPI:
         await auth_client.post(
             f"/outlets/{outlet_id}/closures",
             json={
-                "date": "2026-12-25",
+                "from_date": "2026-12-25",
+                "to_date": "2026-12-25",
                 "name": "Christmas Day",
                 "closure_type": "public_holiday",
             },
@@ -294,7 +308,8 @@ class TestCalendarOutletFilter:
         await auth_client.post(
             f"/outlets/{outlet_id}/closures",
             json={
-                "date": "2026-06-15",
+                "from_date": "2026-06-15",
+                "to_date": "2026-06-15",
                 "name": "Holiday",
                 "closure_type": "public_holiday",
             },
@@ -324,7 +339,8 @@ class TestCalendarOutletFilter:
         await auth_client.post(
             f"/outlets/{outlet_id}/closures",
             json={
-                "date": "2026-06-15",
+                "from_date": "2026-06-15",
+                "to_date": "2026-06-15",
                 "name": "Holiday2",
                 "closure_type": "public_holiday",
             },

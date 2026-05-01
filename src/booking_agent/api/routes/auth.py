@@ -58,6 +58,7 @@ async def login(
                 role=user.role,
                 employee_id=user.employee_id,
                 employee_name=user.employee_name,
+                outlet_ids=user.outlet_ids,
             ),
         ).model_dump_json(),
         media_type="application/json",
@@ -115,6 +116,20 @@ async def logout(
     response = Response(status_code=204)
     response.delete_cookie(key="refresh_token")
     return response
+
+
+@router.get("/me")
+async def get_me(
+    user: User = Depends(get_current_user),
+) -> UserBasicOut:
+    return UserBasicOut(
+        id=user.id,
+        email=user.email,
+        role=user.role,
+        employee_id=user.employee_id,
+        employee_name=user.employee_name,
+        outlet_ids=user.outlet_ids,
+    )
 
 
 @router.post("/change-password", status_code=204)

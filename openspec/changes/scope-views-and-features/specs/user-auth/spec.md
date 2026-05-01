@@ -36,15 +36,23 @@ The system SHALL expose `GET /auth/me` (Bearer token required). It SHALL call `g
 - **THEN** HTTP 401 is returned
 
 ### Requirement: outlet_admin role enforced at protected route level
-The `get_current_user` dependency SHALL accept `outlet_admin` as a valid role. A new `require_outlet_admin_or_admin` dependency SHALL raise `HTTPException(403)` if the user's role is `staff`. Outlet-scoped API endpoints (appointments, employees, customers, live queue filtered by outlet) SHALL use this dependency.
+The `get_current_user` dependency SHALL accept `outlet_admin` as a valid role. A new `require_outlet_admin_or_admin` dependency SHALL raise `HTTPException(403)` if the user's role is `staff`. Outlet-scoped API routes (`GET /outlets/{outlet_id}/appointments`, `GET /outlets/{outlet_id}/employees`, `GET /outlets/{outlet_id}/customers`, `GET /outlets/{outlet_id}/conversations`) SHALL use this dependency and SHALL additionally verify that the `outlet_id` path parameter is in the caller's `outlet_ids`; if not, HTTP 403 is returned.
 
-#### Scenario: outlet_admin can access outlet-scoped endpoints
-- **WHEN** an `outlet_admin` user calls `GET /appointments?outlet_id=o1`
-- **THEN** the request is processed (HTTP 200)
+#### Scenario: outlet_admin can access their own outlet's appointments
+- **WHEN** an `outlet_admin` with `outlet_ids = ["o1"]` calls `GET /outlets/o1/appointments`
+- **THEN** the request is processed (HTTP 200) and only appointments for outlet `"o1"` are returned
 
-#### Scenario: staff cannot access outlet-scoped management endpoints
-- **WHEN** a `staff` user calls `GET /appointments` on a management endpoint requiring outlet_admin role
+#### Scenario: outlet_admin cannot access a different outlet's appointments
+- **WHEN** an `outlet_admin` with `outlet_ids = ["o1"]` calls `GET /outlets/o2/appointments`
 - **THEN** HTTP 403 is returned
+
+#### Scenario: staff cannot access outlet-scoped routes
+- **WHEN** a `staff` user calls `GET /outlets/o1/appointments`
+- **THEN** HTTP 403 is returned
+
+#### Scenario: admin can access any outlet's appointments
+- **WHEN** an `admin` calls `GET /outlets/o1/appointments`
+- **THEN** the request is processed (HTTP 200)
 
 ### Requirement: UsersPage wired into admin router
 The `UsersPage` component SHALL be added to the admin router at `/admin/users` and SHALL appear in the sidebar nav for `admin` users only. The create/edit user form SHALL include `outlet_admin` as a role option. When `role = outlet_admin` is selected, the employee selector SHALL be marked as required (outlet scope is derived from `employee_id → employee_outlets`).

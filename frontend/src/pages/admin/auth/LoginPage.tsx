@@ -16,8 +16,25 @@ export default function LoginPage() {
     setError("");
     try {
       const res = await api.post("/auth/login", { email, password });
-      setToken(res.data.access_token);
-      navigate("/admin");
+      const user = res.data.user;
+      setToken(res.data.access_token, user);
+      if (user) {
+        if (user.role === "admin") {
+          navigate("/admin");
+        } else if (user.role === "outlet_admin") {
+          if (user.outlet_ids.length === 1) {
+            navigate("/outlet/appointments");
+          } else {
+            navigate("/outlet/select");
+          }
+        } else if (user.role === "staff") {
+          navigate("/staff/appointments");
+        } else {
+          navigate("/admin");
+        }
+      } else {
+        navigate("/admin");
+      }
     } catch {
       setError("Invalid email or password");
     }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
+import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 
@@ -17,21 +18,8 @@ interface Employee {
   name: string;
 }
 
-interface Closure {
-  id: string;
-  outlet_id: string;
-  date: string;
-  name: string;
-  closure_type: string;
-  notes: string | null;
-}
-
-const CLOSURE_TYPE_OPTIONS = [
-  { value: "public_holiday", label: "Public Holiday" },
-  { value: "planned_closure", label: "Planned Closure" },
-];
-
 export default function OutletsPage() {
+  const navigate = useNavigate();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -43,18 +31,7 @@ export default function OutletsPage() {
   // Detail state
   const [detailOutlet, setDetailOutlet] = useState<Outlet | null>(null);
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<Set<string>>(new Set());
-  const [closures, setClosures] = useState<Closure[]>([]);
   const [unassignedEmployees, setUnassignedEmployees] = useState<Employee[]>([]);
-
-  // Closure form state
-  const [closureDate, setClosureDate] = useState("");
-  const [closureName, setClosureName] = useState("");
-  const [closureType, setClosureType] = useState("public_holiday");
-  const [closureNotes, setClosureNotes] = useState("");
-
-  // Closure list date range
-  const [closureFrom, setClosureFrom] = useState("");
-  const [closureTo, setClosureTo] = useState("");
 
   const fuse = useMemo(
     () => new Fuse(outlets, { keys: ["name", "address"], threshold: 0.3 }),
@@ -108,25 +85,16 @@ export default function OutletsPage() {
     fetchOutlets();
   }
 
-  // Detail management
   async function openDetail(outlet: Outlet) {
     setDetailOutlet(outlet);
     try {
-      const [empRes, closuresRes] = await Promise.all([
-        api.get<string[]>(`/outlets/${outlet.id}/employees`),
-        api.get<Closure[]>(`/outlets/${outlet.id}/closures`, {
-          params: { from: "2020-01-01", to: "2099-12-31" },
-        }),
-      ]);
+      const empRes = await api.get<string[]>(`/outlets/${outlet.id}/employees`);
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
-      const unassigned = employees.filter((e) => !assigned.has(e.id));
-      setUnassignedEmployees(unassigned);
-      setClosures(closuresRes.data ?? []);
+      setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
     } catch {
       setAssignedEmployeeIds(new Set());
       setUnassignedEmployees([]);
-      setClosures([]);
     }
   }
 
@@ -151,33 +119,6 @@ export default function OutletsPage() {
     setAssignedEmployeeIds(next);
     const emp = employees.find((e) => e.id === employeeId);
     if (emp) setUnassignedEmployees([...unassignedEmployees, emp].sort((a, b) => a.name.localeCompare(b.name)));
-  }
-
-  async function addClosure(e: FormEvent) {
-    e.preventDefault();
-    if (!detailOutlet || !closureDate || !closureName) return;
-    await api.post(`/outlets/${detailOutlet.id}/closures`, {
-      date: closureDate,
-      name: closureName,
-      closure_type: closureType,
-      notes: closureNotes || null,
-    });
-    setClosureDate("");
-    setClosureName("");
-    setClosureType("public_holiday");
-    setClosureNotes("");
-    try {
-      const res = await api.get<Closure[]>(`/outlets/${detailOutlet.id}/closures`, {
-        params: { from: "2020-01-01", to: "2099-12-31" },
-      });
-      setClosures(res.data ?? []);
-    } catch { /* keep existing closures on error */ }
-  }
-
-  async function deleteClosure(closureId: string) {
-    if (!detailOutlet || !confirm("Delete this closure?")) return;
-    await api.delete(`/outlets/${detailOutlet.id}/closures/${closureId}`);
-    setClosures(closures.filter((c) => c.id !== closureId));
   }
 
   const selectClass =
@@ -221,6 +162,15 @@ export default function OutletsPage() {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-2">
+                    <Button
+                      variant="default"
+                      onClick={() => {
+                        sessionStorage.setItem("admin_outlet_override", outlet.id);
+                        navigate("/outlet/appointments");
+                      }}
+                    >
+                      Enter outlet view →
+                    </Button>
                     <Button variant="ghost" onClick={() => openDetail(outlet)}>Manage</Button>
                     <Button variant="ghost" onClick={() => openEdit(outlet)}>Edit</Button>
                     <Button variant="ghost" onClick={() => toggleActive(outlet)}>
@@ -271,7 +221,7 @@ export default function OutletsPage() {
               <h3 className="text-sm font-semibold text-gray-500 mb-2">
                 Assigned Employees ({assignedEmployeeIds.size})
               </h3>
-              {[...assignedEmployeeIds].length === 0 ? (
+              {assignedEmployeeIds.size === 0 ? (
                 <p className="text-sm text-gray-400">No employees assigned</p>
               ) : (
                 <ul className="space-y-1">
@@ -293,9 +243,7 @@ export default function OutletsPage() {
                 <h3 className="text-sm font-semibold text-gray-500 mb-2">Assign Employee</h3>
                 <select
                   className={selectClass + " w-full"}
-                  onChange={(e) => {
-                    if (e.target.value) assignEmployee(e.target.value);
-                  }}
+                  onChange={(e) => { if (e.target.value) assignEmployee(e.target.value); }}
                   value=""
                 >
                   <option value="">Select an employee...</option>
@@ -306,74 +254,15 @@ export default function OutletsPage() {
               </div>
             )}
 
-            {/* Closures */}
-            <div>
-              <h3 className="text-sm font-semibold text-gray-500 mb-2">Closures</h3>
-
-              {/* Add closure form */}
-              <form onSubmit={addClosure} className="space-y-2 mb-4 p-3 border rounded-md border-gray-200">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-0.5">Date</label>
-                    <input
-                      type="date"
-                      className={selectClass + " w-full"}
-                      value={closureDate}
-                      onChange={(e) => setClosureDate(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-0.5">Type</label>
-                    <select
-                      className={selectClass + " w-full"}
-                      value={closureType}
-                      onChange={(e) => setClosureType(e.target.value)}
-                    >
-                      {CLOSURE_TYPE_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs text-gray-500 mb-0.5">Name</label>
-                  <Input
-                    value={closureName}
-                    onChange={(e) => setClosureName(e.target.value)}
-                    placeholder="e.g. Christmas Day"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-gray-500 mb-0.5">Notes (optional)</label>
-                  <Input
-                    value={closureNotes}
-                    onChange={(e) => setClosureNotes(e.target.value)}
-                    placeholder="Optional notes"
-                  />
-                </div>
-                <Button type="submit" variant="outline" className="w-full text-sm">Add Closure</Button>
-              </form>
-
-              {/* Closure list */}
-              {closures.length === 0 ? (
-                <p className="text-sm text-gray-400">No closures</p>
-              ) : (
-                <ul className="space-y-1">
-                  {closures.map((c) => (
-                    <li key={c.id} className="flex items-center justify-between text-sm">
-                      <span>
-                        <span className="text-gray-700">{c.date}</span> — {c.name}{" "}
-                        <Badge variant="secondary">{c.closure_type}</Badge>
-                      </span>
-                      <Button variant="ghost" onClick={() => deleteClosure(c.id)}>
-                        ✕
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
+            {/* Closures — managed from dedicated page */}
+            <div className="rounded-md border border-gray-200 p-3 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Closures</p>
+                <p className="text-xs text-gray-500 mt-0.5">Manage this outlet's closures from the Closures page.</p>
+              </div>
+              <Button variant="outline" onClick={() => { closeDetail(); navigate("/admin/closures"); }}>
+                Go to Closures →
+              </Button>
             </div>
           </div>
         </Sheet>

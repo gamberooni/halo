@@ -125,16 +125,36 @@ This change introduces three-tier role-based access, two DB migrations, three ne
 
 ---
 
-### D10 — Backend: `outlet_id` query param added to existing list endpoints
+### D10 — Backend: dedicated outlet-scoped routes under `/outlets/{outlet_id}/`
 
-**Decision:** Rather than new outlet-scoped route prefixes (e.g. `/outlets/{id}/appointments`), the existing endpoints gain an optional `outlet_id` query param: `GET /appointments?outlet_id=`, `GET /employees?outlet_id=`, `GET /customers?outlet_id=`, `GET /chat/conversations?outlet_id=`.
+**Decision:** Outlet-scoped list operations are exposed as dedicated routes nested under the existing `/outlets` router:
 
-**Rationale:** Keeps the URL space flat and consistent. The admin calling without `outlet_id` gets all records (existing behaviour). The outlet-scoped frontend passes the context outlet ID. Auth enforcement: `outlet_admin` calling without `outlet_id` receives data scoped to their own outlets (the service layer intersects the requested outlet with the caller's `outlet_ids`).
+```
+GET /outlets/{outlet_id}/appointments
+GET /outlets/{outlet_id}/employees
+GET /outlets/{outlet_id}/customers
+GET /outlets/{outlet_id}/conversations    (live queue)
+```
 
-**Auth scoping rule for `outlet_admin`:**
-- If `outlet_id` is provided and is in the caller's `outlet_ids` → filter to that outlet
-- If `outlet_id` is provided and is NOT in the caller's `outlet_ids` → HTTP 403
-- If `outlet_id` is omitted → implicitly filter to all of the caller's outlets (union)
+The existing flat endpoints (`GET /appointments`, `GET /employees`, `GET /customers`, `GET /chat/conversations`) remain unchanged for `admin` use and do **not** gain an `outlet_id` query param.
+
+**Rationale:** Dedicated routes make the access contract explicit and unambiguous — the resource hierarchy (`outlet → appointments`) is encoded in the URL rather than a query parameter that could be omitted. It is also consistent with `GET /outlets/{id}/services` and `GET /outlets/{id}/closures` which are already part of this change.
+
+**Auth enforcement on outlet-scoped routes:**
+- `admin` role → always permitted, returns data filtered to that outlet
+- `outlet_admin` role → permitted only if `outlet_id` is in the caller's `outlet_ids`; otherwise HTTP 403
+- `staff` role → HTTP 403 (staff use the flat `/appointments` endpoint scoped by employee)
+- Missing / invalid outlet → HTTP 404
+
+The `outlet_id` parameter is never optional on these routes. The frontend always provides the `selectedOutletId` from `OutletContext`.
+
+### D11 — Backend: `require_staff_scope` dependency enforces server-side employee scoping
+
+**Decision:** A `require_staff_scope` FastAPI dependency is added in this change (not deferred). When a `staff` user calls `GET /appointments`, the dependency intercepts the request and enforces `employee_id = current_user.employee_id` in the query regardless of what the client sends. Attempting to fetch another employee's appointments returns HTTP 403.
+
+**Rationale:** Client-side filtering is insufficient for a security boundary — a staff user could manually craft a request with a different `employee_id`. Server-side enforcement is the correct layer. The dependency is lightweight: check `user.role == staff`, override `employee_id` param with `user.employee_id`, raise 403 if `user.employee_id` is null.
+
+**Scope:** Applied only to `GET /appointments`. Staff do not access any other list endpoints directly.
 
 ## Risks / Trade-offs
 
@@ -153,8 +173,8 @@ This change introduces three-tier role-based access, two DB migrations, three ne
 **[Risk] Multi-day calendar merge logic in the frontend may produce incorrect spans if the API returns blocks out of order**
 → Mitigation: The merge function sorts by `date` within each group before scanning for runs. The API already sorts by `(date, employee_id, start_time)` but the frontend sort is defensive.
 
-**[Risk] `staff` role users currently have no server-side appointment scoping — the spec notes this is not yet enforced at the query layer**
-→ Mitigation: The `/staff/*` frontend view filters by `employee_id` client-side. True server-side enforcement (a `require_staff` dependency that intersects `employee_id`) is noted as a follow-up; it is out of scope for this change to avoid expanding the backend diff.
+**[Risk] `require_staff_scope` dependency silently overrides a client-supplied `employee_id` param rather than rejecting it**
+→ Mitigation: The dependency replaces (not rejects) the param so that legitimate staff clients that pass their own employee_id still work correctly. A mismatch between the passed value and the user's employee_id is logged for auditing.
 
 ## Migration Plan
 
@@ -173,8 +193,9 @@ This change introduces three-tier role-based access, two DB migrations, three ne
 
 ## Open Questions
 
-1. **`outlet_admin` scoping on `GET /appointments` without `outlet_id`** — should it return all appointments across all their outlets, or require an explicit `outlet_id`? The current design returns a union of all their outlets' appointments when no `outlet_id` is provided. This is consistent with the outlet switcher UX but may return more data than expected.
+*(None — all design questions resolved.)*
 
-2. **Outlet select screen (`/outlet/select`)** — should this be a full page or a modal overlay on the outlet view? Currently designed as a dedicated route; could be simplified to an in-layout modal if the outlet switcher is always visible.
-
-3. **`staff` appointment scoping at the server** — the current design relies on the frontend to pass `employee_id` for staff users. Should we add a `require_staff_scope` FastAPI dependency that enforces this server-side? Recommended for a follow-up hardening change.
+**Previously open, now decided:**
+1. `outlet_admin` scoping on list endpoints → dedicated routes under `/outlets/{outlet_id}/`; `outlet_id` is never optional for outlet_admin callers (D10).
+2. Outlet select screen → dedicated `/outlet/select` route (not a modal) per D9.
+3. `staff` appointment scoping at the server → `require_staff_scope` dependency implemented in this change (D11).

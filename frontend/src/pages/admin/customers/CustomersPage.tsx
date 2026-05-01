@@ -56,15 +56,16 @@ const CHAT_PLATFORM_LABELS: Record<string, string> = {
 };
 
 const INSIGHT_CATEGORIES: InsightCategory[] = [
-  { key: "visit_frequency", icon: "📅", label: "Visit frequency" },
+  { key: "visit_frequency",    icon: "📅", label: "Visit frequency" },
   { key: "preferred_services", icon: "💆", label: "Preferred services" },
   { key: "preferred_employee", icon: "👤", label: "Preferred employee" },
+  { key: "preferred_outlet",   icon: "📍", label: "Preferred outlet" },
   { key: "preferred_time_slots", icon: "🕐", label: "Preferred time" },
-  { key: "cancellation_rate", icon: "❌", label: "Cancellation rate" },
-  { key: "pain_points", icon: "⚠️", label: "Pain points" },
-  { key: "booking_lead_time", icon: "📋", label: "Booking lead time" },
-  { key: "no_show_count", icon: "🚫", label: "No-show count" },
-  { key: "lifetime_value", icon: "💰", label: "Lifetime value" },
+  { key: "cancellation_rate",  icon: "❌", label: "Cancellation rate" },
+  { key: "pain_points",        icon: "⚠️", label: "Pain points" },
+  { key: "booking_lead_time",  icon: "📋", label: "Booking lead time" },
+  { key: "no_show_count",      icon: "🚫", label: "No-show count" },
+  { key: "lifetime_value",     icon: "💰", label: "Lifetime value" },
 ];
 
 const statusVariant = (s: string) => {
@@ -524,7 +525,7 @@ function PreferredChannelSection({
   );
 }
 
-export default function CustomersPage() {
+export default function CustomersPage({ outletId }: { outletId?: string } = {}) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -537,11 +538,13 @@ export default function CustomersPage() {
   const displayedCustomers = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : customers;
 
   async function fetchCustomers() {
-    const res = await api.get("/customers", { params: { include_inactive: true } });
+    const url = outletId ? `/outlets/${outletId}/customers` : "/customers";
+    const params = outletId ? {} : { include_inactive: true };
+    const res = await api.get(url, { params });
     setCustomers(res.data);
   }
 
-  useEffect(() => { fetchCustomers(); }, []);
+  useEffect(() => { fetchCustomers(); }, [outletId]);
 
   async function toggleActive(cust: Customer, e: React.MouseEvent) {
     e.stopPropagation();

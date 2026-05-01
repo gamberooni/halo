@@ -173,6 +173,9 @@ class Conversation(BaseEntityMixin, Base):
     platform_conversation_id: Mapped[str | None] = mapped_column(sa.String, nullable=True)
     status: Mapped[str] = mapped_column(sa.String, nullable=False, server_default="active")
     handover_summary: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    outlet_id: Mapped[str | None] = mapped_column(
+        sa.String, sa.ForeignKey("outlets.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class Message(Base):
@@ -302,18 +305,28 @@ class EmployeeOutlet(Base):
 
 class BusinessClosure(BaseEntityMixin, Base):
     __tablename__ = "business_closures"
-    __table_args__ = (
-        sa.UniqueConstraint("outlet_id", "date", name="uq_business_closures_outlet_date"),
-    )
 
     id: Mapped[str] = mapped_column(sa.String, primary_key=True)
     outlet_id: Mapped[str] = mapped_column(
         sa.String, sa.ForeignKey("outlets.id", ondelete="CASCADE"), nullable=False
     )
-    date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    from_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    to_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
     name: Mapped[str] = mapped_column(sa.String, nullable=False)
     closure_type: Mapped[str] = mapped_column(sa.String, nullable=False)
     notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+
+
+class OutletService(Base):
+    __tablename__ = "outlet_services"
+
+    outlet_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("outlets.id", ondelete="CASCADE"), primary_key=True
+    )
+    service_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("services.id", ondelete="CASCADE"), primary_key=True
+    )
+    is_active: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.true())
 
 
 class EmployeeLeave(BaseEntityMixin, Base):

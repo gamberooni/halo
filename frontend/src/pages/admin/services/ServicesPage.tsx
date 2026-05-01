@@ -28,7 +28,7 @@ interface ServiceImpact {
   appointments: ImpactAppointment[];
 }
 
-export default function ServicesPage() {
+export default function ServicesPage({ outletId: _outletId }: { outletId?: string } = {}) {
   const [services, setServices] = useState<Service[]>([]);
   const [showInactive, setShowInactive] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);

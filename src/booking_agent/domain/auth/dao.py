@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from booking_agent.domain.auth._password import hash_password
 from booking_agent.domain.auth.models import User, UserRole
 from booking_agent.infrastructure.orm import Employee as EmployeeORM
+from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
 from booking_agent.infrastructure.orm import User as UserORM
 
 
@@ -49,12 +50,35 @@ class UserDAO:
         user_row, employee_name = row
         user = _from_row(user_row)
         user.employee_name = employee_name
+        if user.employee_id:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id == user.employee_id
+                )
+            )
+            user.outlet_ids = [oid for (oid,) in outlets_result.all()]
         return user
 
     async def get_by_email(self, email: str) -> User | None:
-        result = await self.session.execute(select(UserORM).where(UserORM.email == email))
-        row = result.scalar_one_or_none()
-        return _from_row(row) if row else None
+        result = await self.session.execute(
+            select(UserORM, EmployeeORM.name)
+            .outerjoin(EmployeeORM, UserORM.employee_id == EmployeeORM.id)
+            .where(UserORM.email == email)
+        )
+        row = result.one_or_none()
+        if row is None:
+            return None
+        user_row, employee_name = row
+        user = _from_row(user_row)
+        user.employee_name = employee_name
+        if user.employee_id:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id == user.employee_id
+                )
+            )
+            user.outlet_ids = [oid for (oid,) in outlets_result.all()]
+        return user
 
     async def list_all(self) -> list[User]:
         result = await self.session.execute(
@@ -62,11 +86,29 @@ class UserDAO:
             .outerjoin(EmployeeORM, UserORM.employee_id == EmployeeORM.id)
             .order_by(UserORM.created_at)
         )
+        rows = result.all()
         users = []
-        for user_row, employee_name in result.all():
+        employee_ids_to_fetch: set[str] = set()
+        for user_row, employee_name in rows:
             user = _from_row(user_row)
             user.employee_name = employee_name
+            if user.employee_id:
+                employee_ids_to_fetch.add(user.employee_id)
             users.append(user)
+
+        if employee_ids_to_fetch:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id.in_(employee_ids_to_fetch)
+                )
+            )
+            outlet_map: dict[str, list[str]] = {}
+            for eid, oid in outlets_result.all():
+                outlet_map.setdefault(eid, []).append(oid)
+            for user in users:
+                if user.employee_id and user.employee_id in outlet_map:
+                    user.outlet_ids = outlet_map[user.employee_id]
+
         return users
 
     async def update(self, user: User) -> User:

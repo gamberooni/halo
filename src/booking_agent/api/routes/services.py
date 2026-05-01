@@ -33,12 +33,28 @@ async def list_services(
 async def create_service(
     body: ServiceCreate,
     service: ServiceService = Depends(get_service_service),
+    session: AsyncSession = Depends(get_db),
 ) -> ServiceOut:
     svc = await service.create(
         name=body.name,
         description=body.description,
         duration_minutes=body.duration_minutes,
     )
+    # Add this new service to every existing outlet's service list (active by default)
+    from booking_agent.domain.outlets.dao import OutletDAO
+    from booking_agent.infrastructure.orm import OutletService as OutletServiceORM
+
+    outlet_dao = OutletDAO(session)
+    outlets = await outlet_dao.list_all(include_inactive=True)
+    for outlet in outlets:
+        session.add(
+            OutletServiceORM(
+                outlet_id=outlet.id,
+                service_id=svc.id,
+                is_active=True,
+            )
+        )
+    await session.commit()
     return ServiceOut.from_domain(svc)
 
 

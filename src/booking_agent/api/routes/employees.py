@@ -3,7 +3,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from booking_agent.api.deps import get_employee_service, get_leave_service, require_admin
+from booking_agent.api.deps import (
+    get_employee_service,
+    get_leave_service,
+    require_admin,
+    require_outlet_admin_or_admin,
+)
 from booking_agent.api.models.employees import (
     EmployeeCreate,
     EmployeeOut,
@@ -16,12 +21,13 @@ from booking_agent.domain.employees.service import EmployeeService
 from booking_agent.domain.leaves.models import LeaveType
 from booking_agent.domain.leaves.service import EmployeeLeaveService
 
-router = APIRouter(prefix="/employees", tags=["employees"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/employees", tags=["employees"])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_employees(
     include_inactive: bool = False,
+    outlet_id: str | None = None,
     service: EmployeeService = Depends(get_employee_service),
 ) -> list[EmployeeOut]:
     employees = await service.list(include_inactive=include_inactive)
@@ -29,11 +35,14 @@ async def list_employees(
     for emp in employees:
         dao = EmployeeDAO(service.session)
         service_ids = await dao.list_services(emp.id)
+        emp.outlet_ids = await dao.list_outlets(emp.id)
+        if outlet_id and outlet_id not in emp.outlet_ids:
+            continue
         results.append(EmployeeOut.from_domain(emp, service_ids=service_ids, linked=emp.linked))
     return results
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_admin)])
 async def create_employee(
     body: EmployeeCreate,
     service: EmployeeService = Depends(get_employee_service),
@@ -48,7 +57,7 @@ async def create_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.get("/{employee_id}")
+@router.get("/{employee_id}", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def get_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
@@ -65,7 +74,7 @@ async def get_employee(
     return EmployeeOut.from_domain(employee, service_ids=service_ids, linked=employee.linked)
 
 
-@router.patch("/{employee_id}")
+@router.patch("/{employee_id}", dependencies=[Depends(require_admin)])
 async def update_employee(
     employee_id: str,
     body: EmployeeUpdate,
@@ -83,7 +92,7 @@ async def update_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.delete("/{employee_id}")
+@router.delete("/{employee_id}", dependencies=[Depends(require_admin)])
 async def deactivate_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
@@ -99,7 +108,7 @@ async def deactivate_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.post("/{employee_id}/reactivate")
+@router.post("/{employee_id}/reactivate", dependencies=[Depends(require_admin)])
 async def reactivate_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
@@ -115,7 +124,11 @@ async def reactivate_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.post("/{employee_id}/services/{service_id}", status_code=204)
+@router.post(
+    "/{employee_id}/services/{service_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 async def assign_service(
     employee_id: str,
     service_id: str,
@@ -130,7 +143,11 @@ async def assign_service(
         ) from e
 
 
-@router.delete("/{employee_id}/services/{service_id}", status_code=204)
+@router.delete(
+    "/{employee_id}/services/{service_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
 async def unassign_service(
     employee_id: str,
     service_id: str,
@@ -139,7 +156,39 @@ async def unassign_service(
     await service.unassign_service(employee_id, service_id)
 
 
-@router.post("/{employee_id}/leave", status_code=201)
+@router.post(
+    "/{employee_id}/outlets/{outlet_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
+async def assign_outlet(
+    employee_id: str,
+    outlet_id: str,
+    service: EmployeeService = Depends(get_employee_service),
+) -> None:
+    dao = EmployeeDAO(service.session)
+    await dao.assign_outlet(employee_id, outlet_id)
+
+
+@router.delete(
+    "/{employee_id}/outlets/{outlet_id}",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
+async def unassign_outlet(
+    employee_id: str,
+    outlet_id: str,
+    service: EmployeeService = Depends(get_employee_service),
+) -> None:
+    dao = EmployeeDAO(service.session)
+    await dao.unassign_outlet(employee_id, outlet_id)
+
+
+@router.post(
+    "/{employee_id}/leave",
+    status_code=201,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def create_leave(
     employee_id: str,
     body: LeaveCreate,
@@ -161,7 +210,7 @@ async def create_leave(
     return LeaveOut.from_domain(leave)
 
 
-@router.get("/{employee_id}/leave")
+@router.get("/{employee_id}/leave", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_employee_leave(
     employee_id: str,
     leave_service: EmployeeLeaveService = Depends(get_leave_service),
@@ -170,7 +219,11 @@ async def list_employee_leave(
     return [LeaveOut.from_domain(lv) for lv in leaves]
 
 
-@router.delete("/{employee_id}/leave/{leave_id}", status_code=204)
+@router.delete(
+    "/{employee_id}/leave/{leave_id}",
+    status_code=204,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def delete_employee_leave(
     employee_id: str,
     leave_id: str,

@@ -9,6 +9,7 @@ from pydantic_ai.messages import (
     TextPart,
     UserPromptPart,
 )
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from booking_agent.domain.chat.dao import ConversationDAO, MessageDAO
@@ -19,6 +20,43 @@ from booking_agent.domain.chat.models import (
     MessageRole,
     Platform,
 )
+
+
+async def _resolve_outlet_for_customer(customer_id: str, session: AsyncSession) -> str | None:
+    """Return the outlet_id from the customer's most recent confirmed appointment."""
+    from booking_agent.infrastructure.orm import Appointment as AppointmentORM
+    from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+
+    result = await session.execute(
+        select(AppointmentORM)
+        .where(AppointmentORM.customer_id == customer_id)
+        .where(AppointmentORM.status == "confirmed")
+        .order_by(AppointmentORM.start_time.desc())
+        .limit(1)
+    )
+    appt = result.scalar_one_or_none()
+    if appt is None or appt.employee_id is None:
+        return None
+    outlet_result = await session.execute(
+        select(EmployeeOutletORM.outlet_id)
+        .where(EmployeeOutletORM.employee_id == appt.employee_id)
+        .limit(1)
+    )
+    row = outlet_result.one_or_none()
+    return row[0] if row else None
+
+
+async def detect_outlet_in_message(content: str, session: AsyncSession) -> str | None:
+    """Return an outlet_id if the message explicitly names a known outlet."""
+    from booking_agent.infrastructure.orm import Outlet as OutletORM
+
+    result = await session.execute(select(OutletORM).where(OutletORM.is_active.is_(True)))
+    outlets = result.scalars().all()
+    content_lower = content.lower()
+    for outlet in outlets:
+        if outlet.name.lower() in content_lower:
+            return outlet.id
+    return None
 
 
 @dataclass
@@ -41,12 +79,20 @@ class ChatService:
             existing = await self._conv_dao.get_by_platform(platform, platform_conversation_id)
             if existing is not None:
                 return existing
+        outlet_id = await _resolve_outlet_for_customer(customer_id, self.session)
         conversation = Conversation.new(
             customer_id=customer_id,
             platform=Platform(platform),
             platform_conversation_id=platform_conversation_id,
+            outlet_id=outlet_id,
         )
         return await self._conv_dao.create(conversation)
+
+    async def set_outlet(self, conversation_id: str, outlet_id: str | None) -> Conversation:
+        return await self._conv_dao.set_outlet(conversation_id, outlet_id)
+
+    async def list_by_outlet(self, outlet_id: str) -> list[Conversation]:
+        return await self._conv_dao.list_by_outlet(outlet_id)
 
     async def add_message(
         self,

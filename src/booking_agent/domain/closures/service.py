@@ -20,7 +20,8 @@ class BusinessClosureService:
     async def add_closure(
         self,
         outlet_id: str,
-        date: date,
+        from_date: date,
+        to_date: date,
         name: str,
         closure_type: ClosureType,
         notes: str | None = None,
@@ -33,7 +34,8 @@ class BusinessClosureService:
             raise ValueError(f"Outlet {outlet_id} not found")
         closure = BusinessClosure.new(
             outlet_id=outlet_id,
-            date=date,
+            from_date=from_date,
+            to_date=to_date,
             name=name,
             closure_type=closure_type,
             notes=notes,

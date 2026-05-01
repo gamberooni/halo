@@ -85,6 +85,23 @@ class ConversationDAO:
         rows = result.scalars().all()
         return [_conversation_from_row(r) for r in rows]
 
+    async def set_outlet(self, conversation_id: str, outlet_id: str | None) -> Conversation:
+        row = await self.session.get(ConversationORM, conversation_id)
+        if row is None:
+            raise ValueError(f"Conversation {conversation_id} not found")
+        row.outlet_id = outlet_id
+        await self.session.commit()
+        await self.session.refresh(row)
+        return _conversation_from_row(row)
+
+    async def list_by_outlet(self, outlet_id: str) -> list[Conversation]:
+        result = await self.session.execute(
+            select(ConversationORM)
+            .where(ConversationORM.outlet_id == outlet_id)
+            .order_by(ConversationORM.updated_at.desc())
+        )
+        return [_conversation_from_row(r) for r in result.scalars().all()]
+
     async def update_status(self, conversation_id: str, status: ConversationStatus) -> Conversation:
         row = await self.session.get(ConversationORM, conversation_id)
         if row is None:
@@ -131,6 +148,7 @@ def _conversation_from_row(row: ConversationORM) -> Conversation:
         platform_conversation_id=row.platform_conversation_id,
         status=ConversationStatus(row.status),
         handover_summary=row.handover_summary,
+        outlet_id=row.outlet_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )

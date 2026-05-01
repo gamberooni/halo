@@ -48,22 +48,104 @@ function getEmployeeColor(index: number): string {
   return EMPLOYEE_COLORS[index % EMPLOYEE_COLORS.length];
 }
 
-export default function ScheduleCalendar() {
+interface MergedBlock {
+  employee_id: string;
+  type: CalendarBlock["type"];
+  start_date: string;
+  end_date: string;
+  notes: string | null;
+  leave_id: string | null;
+  closure_id: string | null;
+  override_id: string | null;
+  schedule_id: string | null;
+  is_day_off: boolean;
+}
+
+function mergeCalendarBlocks(blocks: CalendarBlock[]): {
+  workingBlocks: CalendarBlock[];
+  mergedDayOffs: MergedBlock[];
+} {
+  const workingBlocks: CalendarBlock[] = [];
+  const dayOffBlocks: CalendarBlock[] = [];
+
+  for (const b of blocks) {
+    if ((b.type === "schedule" || b.type === "rule") && !b.is_day_off) {
+      workingBlocks.push(b);
+    } else {
+      dayOffBlocks.push(b);
+    }
+  }
+
+  function groupKey(b: CalendarBlock): string {
+    const entityId = b.leave_id ?? b.closure_id ?? b.notes ?? "";
+    return `${b.employee_id}::${b.type}::${entityId}`;
+  }
+
+  dayOffBlocks.sort((a, b) => {
+    const ka = groupKey(a);
+    const kb = groupKey(b);
+    if (ka !== kb) return ka < kb ? -1 : 1;
+    return a.date < b.date ? -1 : 1;
+  });
+
+  const merged: MergedBlock[] = [];
+  let i = 0;
+  while (i < dayOffBlocks.length) {
+    const current = dayOffBlocks[i];
+    const key = groupKey(current);
+    let runEnd = current.date;
+    let j = i + 1;
+    while (j < dayOffBlocks.length && groupKey(dayOffBlocks[j]) === key) {
+      const nextDate = new Date(runEnd);
+      nextDate.setDate(nextDate.getDate() + 1);
+      const nextDateStr = nextDate.toISOString().slice(0, 10);
+      if (dayOffBlocks[j].date === nextDateStr) {
+        runEnd = dayOffBlocks[j].date;
+        j++;
+      } else {
+        break;
+      }
+    }
+    const endDate = new Date(runEnd);
+    endDate.setDate(endDate.getDate() + 1);
+    merged.push({
+      employee_id: current.employee_id,
+      type: current.type,
+      start_date: current.date,
+      end_date: endDate.toISOString().slice(0, 10),
+      notes: current.notes,
+      leave_id: current.leave_id,
+      closure_id: current.closure_id,
+      override_id: current.override_id,
+      schedule_id: current.schedule_id,
+      is_day_off: current.is_day_off,
+    });
+    i = j;
+  }
+
+  return { workingBlocks, mergedDayOffs: merged };
+}
+
+export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?: string } = {}) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
-  const [selectedOutletId, setSelectedOutletId] = useState<string>("");
+  // When an outletId is passed from the parent, lock the outlet filter to it
+  const [selectedOutletId, setSelectedOutletId] = useState<string>(outletIdProp ?? "");
   const [blocks, setBlocks] = useState<CalendarBlock[]>([]);
   const calendarRef = useRef<FullCalendar>(null);
 
   useEffect(() => {
-    api.get("/employees", { params: { include_inactive: false } }).then((r) => {
+    const empParams: Record<string, string | boolean> = { include_inactive: false };
+    if (outletIdProp) empParams.outlet_id = outletIdProp;
+    api.get("/employees", { params: empParams }).then((r) => {
       setEmployees(r.data ?? []);
     });
     api.get("/outlets", { params: { include_inactive: false } }).then((r) => {
       setOutlets(r.data ?? []);
     });
-  }, []);
+    if (outletIdProp) setSelectedOutletId(outletIdProp);
+  }, [outletIdProp]);
 
   function buildEmployeeMap() {
     return Object.fromEntries(employees.map((e) => [e.id, e]));
@@ -112,8 +194,9 @@ export default function ScheduleCalendar() {
     return map;
   }, [employees]);
 
-  const events = blocks
-    .filter((b) => !b.is_day_off)
+  const { workingBlocks, mergedDayOffs } = mergeCalendarBlocks(blocks);
+
+  const events = workingBlocks
     .map((b) => {
       const date = b.date;
       const title = `${getEmployeeTitle(b.employee_id)} — ${b.start_time}-${b.end_time}`;
@@ -150,15 +233,14 @@ export default function ScheduleCalendar() {
       };
     });
 
-  const dayOffEvents = blocks
-    .filter((b) => b.is_day_off || b.type === "closure" || b.type === "leave")
-    .map((b) => {
+  const dayOffEvents = mergedDayOffs.map((b) => {
       if (b.type === "closure") {
         const closureName = b.notes || "Outlet Closed";
         return {
-          id: b.closure_id ?? `cl-${b.employee_id}-${b.date}`,
+          id: b.closure_id ?? `cl-${b.employee_id}-${b.start_date}`,
           title: `Closed: ${closureName}`,
-          start: b.date,
+          start: b.start_date,
+          end: b.end_date !== b.start_date ? b.end_date : undefined,
           allDay: true,
           backgroundColor: "#fecaca",
           borderColor: "#ef4444",
@@ -174,9 +256,10 @@ export default function ScheduleCalendar() {
       if (b.type === "leave") {
         const leaveType = LEAVE_TYPE_LABELS[b.notes ?? ""] ?? "Leave";
         return {
-          id: b.leave_id ?? `lv-${b.employee_id}-${b.date}`,
+          id: b.leave_id ?? `lv-${b.employee_id}-${b.start_date}`,
           title: `${getEmployeeTitle(b.employee_id)} — ${leaveType}`,
-          start: b.date,
+          start: b.start_date,
+          end: b.end_date !== b.start_date ? b.end_date : undefined,
           allDay: true,
           backgroundColor: "#fde68a",
           borderColor: "#d97706",
@@ -189,9 +272,10 @@ export default function ScheduleCalendar() {
       }
 
       return {
-        id: b.override_id ?? `do-${b.employee_id}-${b.date}`,
+        id: b.override_id ?? `do-${b.employee_id}-${b.start_date}`,
         title: `\u26A0 OFF: ${getEmployeeTitle(b.employee_id)}`,
-        start: b.date,
+        start: b.start_date,
+        end: b.end_date !== b.start_date ? b.end_date : undefined,
         allDay: true,
         backgroundColor: "#fecaca",
         borderColor: "#f87171",
@@ -241,11 +325,11 @@ export default function ScheduleCalendar() {
   }
 
   function handleEventClick(info: EventClickArg) {
-    const block = info.event.extendedProps.block as CalendarBlock;
+    const block = info.event.extendedProps.block as MergedBlock | CalendarBlock;
 
     if (block.type === "closure") {
       alert(
-        `Closure: ${block.notes || "Outlet Closed"}\nDate: ${block.date}\n\nClosures are managed from the Outlets page.`,
+        `Closure: ${block.notes || "Outlet Closed"}\nDate: ${"start_date" in block ? block.start_date + " to " + block.end_date : (block as CalendarBlock).date}\n\nClosures are managed from the Closures page.`,
       );
       return;
     }
@@ -253,38 +337,43 @@ export default function ScheduleCalendar() {
     if (block.type === "leave") {
       const leaveType = LEAVE_TYPE_LABELS[block.notes ?? ""] ?? "Leave";
       if (confirm(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\nDate: ${block.date}\nStatus: ${leaveType}\n\nDelete this leave record?`,
+        `Employee: ${getEmployeeTitle(block.employee_id)}\n` +
+        `Date: ${"start_date" in block ? block.start_date + " to " + block.end_date : (block as CalendarBlock).date}\n` +
+        `Status: ${leaveType}\n\nDelete this leave record?`,
       )) {
-        handleDeleteLeave(block);
+        handleDeleteLeave(block as CalendarBlock);
       }
       return;
     }
 
     if (block.is_day_off) {
       alert(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\nDate: ${block.date}\nStatus: Day Off\nNotes: ${block.notes ?? "\u2014"}`,
+        `Employee: ${getEmployeeTitle(block.employee_id)}\n` +
+        `Date: ${"start_date" in block ? block.start_date + " to " + block.end_date : (block as CalendarBlock).date}\n` +
+        `Status: Day Off\nNotes: ${block.notes ?? "\u2014"}`,
       );
       return;
     }
 
+    const b = block as CalendarBlock;
     const typeLabel =
-      block.type === "override" ? "Override" : block.type === "schedule" ? "Schedule" : "Rule";
+      b.type === "override" ? "Override" : b.type === "schedule" ? "Schedule" : "Rule";
 
-    if (block.type === "override") {
+    if (b.type === "override") {
       if (confirm(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\nDate: ${block.date}\nTime: ${block.start_time}-${block.end_time}\nType: ${typeLabel}\nNotes: ${block.notes ?? "—"}\n\nDelete this override?`,
+        `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this override?`,
       )) {
-        handleDeleteOverride(block);
+        handleDeleteOverride(b);
       }
-    } else if (block.type === "schedule") {
+    } else if (b.type === "schedule") {
       if (confirm(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\nDate: ${block.date}\nTime: ${block.start_time}-${block.end_time}\nType: ${typeLabel}\nNotes: ${block.notes ?? "—"}\n\nDelete this schedule?`,
+        `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this schedule?`,
       )) {
-        handleDeleteSchedule(block);
+        handleDeleteSchedule(b);
       }
     } else {
       alert(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\nDate: ${block.date}\nTime: ${block.start_time}-${block.end_time}\nType: ${typeLabel}\nNotes: ${block.notes ?? "—"}`,
+        `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}`,
       );
     }
   }

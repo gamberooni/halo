@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 class UserRole(str, Enum):
     ADMIN = "admin"
+    OUTLET_ADMIN = "outlet_admin"
     STAFF = "staff"
 
 
@@ -25,6 +26,7 @@ class User(BaseModel):
     is_active: bool = True
     must_change_password: bool = False
     employee_name: str | None = None
+    outlet_ids: list[str] = []
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

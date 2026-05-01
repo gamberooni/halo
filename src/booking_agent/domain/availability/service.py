@@ -238,7 +238,11 @@ class AvailabilityService:
         if outlet_id is not None:
             closures = await self._closure_dao.list_by_range(outlet_id, from_date, to_date)
             for c in closures:
-                closure_map[c.date] = c
+                current_date = max(c.from_date, from_date)
+                end = min(c.to_date, to_date)
+                while current_date <= end:
+                    closure_map[current_date] = c
+                    current_date += timedelta(days=1)
 
         # Prefetch leave records for the date range
         leave_by_emp_date: dict[tuple[str, date], EmployeeLeave] = {}

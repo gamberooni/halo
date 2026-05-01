@@ -40,6 +40,7 @@ class Conversation(BaseModel):
     platform_conversation_id: str | None = None
     status: ConversationStatus = ConversationStatus.ACTIVE
     handover_summary: str | None = None
+    outlet_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -49,12 +50,14 @@ class Conversation(BaseModel):
         customer_id: str,
         platform: Platform = Platform.WEB,
         platform_conversation_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> Conversation:
         return cls(
             id=str(uuid4()),
             customer_id=customer_id,
             platform=platform,
             platform_conversation_id=platform_conversation_id,
+            outlet_id=outlet_id,
         )
 
     def to_orm(self) -> ConversationORM:
@@ -67,6 +70,7 @@ class Conversation(BaseModel):
             platform_conversation_id=self.platform_conversation_id,
             status=self.status,
             handover_summary=self.handover_summary,
+            outlet_id=self.outlet_id,
         )
 
 

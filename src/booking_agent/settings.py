@@ -76,6 +76,7 @@ class Settings(BaseSettings):
 
     timezone: str = "Asia/Kuala_Lumpur"
     shop_name: str = "Glow Spa"
+    app_env: str = "prod"  # "dev" | "prod"
     ws_max_message_bytes: int = 4096
     ws_max_calls_per_minute: int = 20
     llm_provider: str = "azure_openai"

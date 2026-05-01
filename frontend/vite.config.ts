@@ -15,6 +15,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      "/app": "http://localhost:8000",
       "/auth": "http://localhost:8000",
       "/chat": "http://localhost:8000",
       "/appointments": "http://localhost:8000",
@@ -23,6 +24,9 @@ export default defineConfig({
       "/customers": "http://localhost:8000",
       "/availability": "http://localhost:8000",
       "/bookings": "http://localhost:8000",
+      "/outlets": "http://localhost:8000",
+      "/blasts": "http://localhost:8000",
+      "/leave": "http://localhost:8000",
       "/admin": "http://localhost:8000",
       "/ws": { target: "ws://localhost:8000", ws: true },
     },

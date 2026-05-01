@@ -26,6 +26,7 @@ class EmployeeOut(BaseModel):
     phone: str | None
     is_active: bool
     service_ids: list[str] = []
+    outlet_ids: list[str] = []
     linked: bool = False
     created_at: datetime
     updated_at: datetime
@@ -35,6 +36,7 @@ class EmployeeOut(BaseModel):
         cls,
         employee: Employee,
         service_ids: list[str] | None = None,
+        outlet_ids: list[str] | None = None,
         linked: bool = False,
     ) -> EmployeeOut:
         return cls(
@@ -44,6 +46,7 @@ class EmployeeOut(BaseModel):
             phone=employee.phone,
             is_active=employee.is_active,
             service_ids=service_ids or [],
+            outlet_ids=outlet_ids or employee.outlet_ids,
             linked=linked,
             created_at=employee.created_at,
             updated_at=employee.updated_at,

@@ -19,11 +19,13 @@ async def handle_escalation(
         "type": "escalation",
         "conversation_id": conversation_id,
         "customer_id": conversation.customer_id,
+        "outlet_id": conversation.outlet_id,  # None = unassigned, admin-only
         "reason": reason,
     }
     summary_text = conversation.handover_summary
     if summary_text:
         event_data["summary"] = summary_text
+
     for q in sse_queues:
         try:
             q.put_nowait(event_data)
