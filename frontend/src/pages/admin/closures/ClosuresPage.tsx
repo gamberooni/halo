@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import api from "../../../api/axios-instance";
-import { Button, Card, CardHeader, CardTitle, CardContent, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet } from "../../../components/ui";
+import { Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet } from "../../../components/ui";
 
 interface Outlet {
   id: string;
@@ -10,11 +10,34 @@ interface Outlet {
 interface Closure {
   id: string;
   outlet_id: string;
-  from_date: string;
-  to_date: string;
+  from_datetime: string;
+  to_datetime: string;
   name: string;
   closure_type: string;
   notes: string | null;
+}
+
+function formatDatetime(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleString(undefined, {
+    year: "numeric", month: "short", day: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+}
+
+// Convert ISO datetime string to datetime-local input value (YYYY-MM-DDTHH:MM)
+function toDatetimeLocal(iso: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Convert datetime-local value to ISO string (assume local time, send with Z offset)
+function fromDatetimeLocal(val: string): string {
+  if (!val) return "";
+  return new Date(val).toISOString();
 }
 
 export default function ClosuresPage() {
@@ -25,8 +48,8 @@ export default function ClosuresPage() {
   const [editingClosure, setEditingClosure] = useState<Closure | null>(null);
   const [form, setForm] = useState({
     outlet_id: "",
-    from_date: "",
-    to_date: "",
+    from_datetime: "",
+    to_datetime: "",
     name: "",
     closure_type: "planned_closure",
     notes: "",
@@ -71,8 +94,8 @@ export default function ClosuresPage() {
     setEditingClosure(null);
     setForm({
       outlet_id: selectedOutletId || (outlets[0]?.id ?? ""),
-      from_date: "",
-      to_date: "",
+      from_datetime: "",
+      to_datetime: "",
       name: "",
       closure_type: "planned_closure",
       notes: "",
@@ -85,8 +108,8 @@ export default function ClosuresPage() {
     setEditingClosure(c);
     setForm({
       outlet_id: c.outlet_id,
-      from_date: c.from_date,
-      to_date: c.to_date,
+      from_datetime: toDatetimeLocal(c.from_datetime),
+      to_datetime: toDatetimeLocal(c.to_datetime),
       name: c.name,
       closure_type: c.closure_type,
       notes: c.notes ?? "",
@@ -97,12 +120,12 @@ export default function ClosuresPage() {
 
   async function handleSubmit() {
     setFormError("");
-    if (!form.outlet_id || !form.name || !form.from_date || !form.to_date) {
+    if (!form.outlet_id || !form.name || !form.from_datetime || !form.to_datetime) {
       setFormError("Please fill all required fields");
       return;
     }
-    if (form.to_date < form.from_date) {
-      setFormError("End date must be on or after start date");
+    if (form.to_datetime <= form.from_datetime) {
+      setFormError("End date/time must be after start date/time");
       return;
     }
     try {
@@ -110,8 +133,8 @@ export default function ClosuresPage() {
         await api.delete(`/outlets/${editingClosure.outlet_id}/closures/${editingClosure.id}`);
       }
       await api.post(`/outlets/${form.outlet_id}/closures`, {
-        from_date: form.from_date,
-        to_date: form.to_date,
+        from_datetime: fromDatetimeLocal(form.from_datetime),
+        to_datetime: fromDatetimeLocal(form.to_datetime),
         name: form.name,
         closure_type: form.closure_type,
         notes: form.notes || null,
@@ -164,8 +187,8 @@ export default function ClosuresPage() {
             <TableRow key={c.id}>
               <TableCell>{getOutletName(c.outlet_id)}</TableCell>
               <TableCell>{c.name}</TableCell>
-              <TableCell>{c.from_date}</TableCell>
-              <TableCell>{c.to_date}</TableCell>
+              <TableCell>{formatDatetime(c.from_datetime)}</TableCell>
+              <TableCell>{formatDatetime(c.to_datetime)}</TableCell>
               <TableCell>
                 <Badge variant={c.closure_type === "public_holiday" ? "destructive" : "default"}>
                   {c.closure_type === "public_holiday" ? "Public Holiday" : "Planned Closure"}
@@ -211,22 +234,25 @@ export default function ClosuresPage() {
               <div className="flex-1">
                 <label className="block text-sm font-medium mb-1">From</label>
                 <input
-                  type="date"
+                  type="datetime-local"
                   className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
-                  value={form.from_date}
-                  onChange={(e) => setForm({ ...form, from_date: e.target.value })}
+                  value={form.from_datetime}
+                  onChange={(e) => setForm({ ...form, from_datetime: e.target.value })}
                 />
               </div>
               <div className="flex-1">
                 <label className="block text-sm font-medium mb-1">To</label>
                 <input
-                  type="date"
+                  type="datetime-local"
                   className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
-                  value={form.to_date}
-                  onChange={(e) => setForm({ ...form, to_date: e.target.value })}
+                  value={form.to_datetime}
+                  onChange={(e) => setForm({ ...form, to_datetime: e.target.value })}
                 />
               </div>
             </div>
+            <p className="text-xs text-gray-500">
+              For a full-day closure set From to 00:00 and To to 23:59. For a half-day set specific hours, e.g. 00:00–13:00.
+            </p>
             <div>
               <label className="block text-sm font-medium mb-1">Type</label>
               <select

@@ -100,14 +100,23 @@ class TestGetMessages:
         db = Database(TEST_DSN)
         db.connect()
         customer = await _create_customer(db)
+        user, _ = await _create_user(db)
 
         async with db.session() as session:
             dao = ConversationDAO(session=session)
             conv = Conversation.new(customer_id=customer.id)
             await dao.create(conv)
+
+            from booking_agent.domain.auth.service import AuthService
+
+            auth_svc = AuthService(session=session)
+            token = auth_svc.create_access_token(user)
         await db.close()
 
-        resp = await client.get(f"/chat/conversations/{conv.id}/messages")
+        resp = await client.get(
+            f"/chat/conversations/{conv.id}/messages",
+            headers={"Authorization": f"Bearer {token}"},
+        )
         assert resp.status_code == 200
         assert resp.json() == []
 

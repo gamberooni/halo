@@ -41,6 +41,8 @@ class AppointmentService:
         employee_id: str | None = None,
         customer_id: str | None = None,
         service_id: str | None = None,
+        outlet_id: str | None = None,
+        pending_confirmation: bool = False,
         dry_run: bool = False,
     ) -> Appointment | ConflictError:
         conflicting = await self._dao.list_confirmed_in_range(
@@ -65,7 +67,11 @@ class AppointmentService:
             employee_id=employee_id,
             customer_id=customer_id,
             service_id=service_id,
+            outlet_id=outlet_id,
         )
+
+        if pending_confirmation:
+            appointment.status = AppointmentStatus.PENDING_CONFIRMATION
 
         if dry_run:
             appointment.status = AppointmentStatus.CONFIRMED
@@ -77,6 +83,15 @@ class AppointmentService:
             asyncio.create_task(_notify_booking_confirmation(result))
 
         return result
+
+    async def confirm(self, appointment_id: str) -> Appointment:
+        appointment = await self._dao.get_by_id(appointment_id)
+        if appointment is None:
+            raise ValueError(f"Appointment {appointment_id} not found")
+        if appointment.status == AppointmentStatus.CANCELLED:
+            raise ValueError(f"Appointment {appointment_id} is cancelled and cannot be confirmed")
+        appointment.status = AppointmentStatus.CONFIRMED
+        return await self._dao.update(appointment)
 
     async def cancel(
         self,
@@ -194,6 +209,7 @@ class AppointmentService:
             employee_id=effective_employee_id,
             customer_id=existing.customer_id,
             service_id=(service_id if service_id is not None else existing.service_id),
+            outlet_id=existing.outlet_id,
             reminder_sent=(False if start_time is not None else existing.reminder_sent),
             created_at=existing.created_at,
         )
@@ -210,6 +226,7 @@ class AppointmentService:
         employee_id: str | None = None,
         customer_id: str | None = None,
         service_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> list[Appointment]:
         return await self._dao.list_by_date_range(
             start,
@@ -217,6 +234,7 @@ class AppointmentService:
             employee_id=employee_id,
             customer_id=customer_id,
             service_id=service_id,
+            outlet_id=outlet_id,
         )
 
 

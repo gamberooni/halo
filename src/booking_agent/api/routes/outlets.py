@@ -144,13 +144,29 @@ async def list_outlet_employees(
 async def list_outlet_customers(
     outlet_id: str,
     session: AsyncSession = Depends(get_db),
-    current_user=Depends(require_outlet_admin_or_admin),
+    current_user=Depends(require_staff),
 ):
     await _verify_outlet_access(outlet_id, current_user)
 
     from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
     from booking_agent.infrastructure.orm import Appointment as AppointmentORM
     from booking_agent.infrastructure.orm import Customer as CustomerORM
+
+    # For staff: scope to only customers who have had appointments with *this* employee
+    if current_user.role == "staff" and current_user.employee_id:
+        cust_result = await session.execute(
+            select(CustomerORM)
+            .distinct()
+            .join(AppointmentORM, CustomerORM.id == AppointmentORM.customer_id)
+            .where(AppointmentORM.employee_id == current_user.employee_id)
+            .order_by(CustomerORM.name)
+        )
+        from booking_agent.api.models.customers import CustomerOut
+        from booking_agent.domain.customers.dao import _from_row as _customer_from_row
+
+        return [
+            CustomerOut.from_domain(_customer_from_row(row)) for row in cust_result.scalars().all()
+        ]
 
     outlet_emp_result = await session.execute(
         select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
@@ -176,18 +192,24 @@ async def list_outlet_customers(
 @router.get("/{outlet_id}/conversations")
 async def list_outlet_conversations(
     outlet_id: str,
+    status: str | None = Query(None, description="Comma-separated conversation statuses"),
     session: AsyncSession = Depends(get_db),
     current_user=Depends(require_outlet_admin_or_admin),
 ):
     await _verify_outlet_access(outlet_id, current_user)
 
     from booking_agent.domain.chat.service import ChatService
+    from booking_agent.domain.chat.models import ConversationStatus
     from booking_agent.api.models.chat import ConversationOut
     from booking_agent.domain.customers.dao import CustomerDAO
     from booking_agent.infrastructure.orm import Outlet as OutletORM
 
     chat_svc = ChatService(session=session)
-    conversations = await chat_svc.list_by_outlet(outlet_id)
+    if status is not None:
+        statuses = [ConversationStatus(s.strip()) for s in status.split(",")]
+        conversations = await chat_svc.list_by_outlet_and_statuses(outlet_id, statuses)
+    else:
+        conversations = await chat_svc.list_by_outlet(outlet_id)
 
     outlet_row = await session.get(OutletORM, outlet_id)
     outlet_name = outlet_row.name if outlet_row else None
@@ -217,8 +239,8 @@ async def create_closure(
     try:
         closure = await closure_service.add_closure(
             outlet_id=outlet_id,
-            from_date=body.from_date,
-            to_date=body.to_date,
+            from_datetime=body.from_datetime,
+            to_datetime=body.to_datetime,
             name=body.name,
             closure_type=ClosureType(body.closure_type),
             notes=body.notes,
@@ -263,7 +285,7 @@ async def delete_closure(
 
 
 async def _verify_outlet_access(outlet_id: str, current_user) -> None:
-    if current_user.role == "outlet_admin":
+    if current_user.role in ("outlet_admin", "staff"):
         if outlet_id not in current_user.outlet_ids:
             raise HTTPException(
                 status_code=403,
@@ -281,10 +303,34 @@ async def list_outlet_appointments(
     end_date: datetime = Query(..., description="End of date range"),
     employee_id: str | None = Query(None, description="Filter by employee"),
     appointment_svc=Depends(get_booking_service),
-    current_user=Depends(require_outlet_admin_or_admin),
+    current_user=Depends(require_staff),
     session: AsyncSession = Depends(get_db),
 ):
-    await _verify_outlet_access(outlet_id, current_user)
+    if current_user.role == "admin" or current_user.role == "outlet_admin":
+        await _verify_outlet_access(outlet_id, current_user)
+    elif current_user.role == "staff":
+        if current_user.employee_id is None:
+            raise HTTPException(
+                status_code=403,
+                detail=ErrorDetail(
+                    code="FORBIDDEN",
+                    message="Staff account has no linked employee",
+                ).model_dump(),
+            )
+        from booking_agent.infrastructure.orm import EmployeeOutlet as _EORM
+
+        result = await session.execute(
+            select(_EORM.outlet_id).where(_EORM.employee_id == current_user.employee_id)
+        )
+        staff_outlet_ids = {row[0] for row in result.all()}
+        if outlet_id not in staff_outlet_ids:
+            raise HTTPException(
+                status_code=403,
+                detail=ErrorDetail(
+                    code="FORBIDDEN",
+                    message="You do not have access to this outlet",
+                ).model_dump(),
+            )
 
     from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
 
@@ -305,11 +351,19 @@ async def list_outlet_appointments(
             )
         emp_filter = [employee_id]
 
+    if current_user.role == "staff" and current_user.employee_id:
+        emp_filter = [eid for eid in emp_filter if eid == current_user.employee_id]
+        if not emp_filter:
+            return []
+
     if not emp_filter:
         return []
 
     appointments = await appointment_svc.list(
-        start_date, end_date, employee_id=emp_filter[0] if len(emp_filter) == 1 else None
+        start_date,
+        end_date,
+        employee_id=emp_filter[0] if len(emp_filter) == 1 else None,
+        outlet_id=outlet_id,
     )
     if len(emp_filter) > 1:
         appointments = [a for a in appointments if a.employee_id in emp_filter]
@@ -336,14 +390,13 @@ async def list_outlet_appointments(
     return AppointmentListOut(appointments=items, total=len(items))
 
 
-@router.get(
-    "/{outlet_id}/services",
-    dependencies=[Depends(require_outlet_admin_or_admin)],
-)
+@router.get("/{outlet_id}/services")
 async def list_outlet_services(
     outlet_id: str,
     session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_staff),
 ) -> list[OutletServiceOut]:
+    await _verify_outlet_access(outlet_id, current_user)
     from booking_agent.infrastructure.orm import OutletService as OutletServiceORM
 
     # Each outlet has its own explicit outlet_services rows (seeded on creation).

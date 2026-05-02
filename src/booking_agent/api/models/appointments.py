@@ -18,6 +18,7 @@ class AppointmentCreate(BaseModel):
     customer_name: str | None = None
     customer_email: str | None = None
     customer_phone: str | None = None
+    outlet_id: str | None = None
 
     @model_validator(mode="after")
     def end_after_start(self) -> AppointmentCreate:
@@ -36,11 +37,13 @@ class AppointmentOut(BaseModel):
     employee_id: str | None
     customer_id: str | None
     service_id: str | None
+    outlet_id: str | None = None
     customer_name: str | None = None
     customer_email: str | None = None
     customer_phone: str | None = None
     employee_name: str | None = None
     service_name: str | None = None
+    outlet_name: str | None = None
     created_at: datetime
     updated_at: datetime
     dry_run: bool = False
@@ -56,6 +59,7 @@ class AppointmentOut(BaseModel):
         customer_phone: str | None = None,
         employee_name: str | None = None,
         service_name: str | None = None,
+        outlet_name: str | None = None,
     ) -> AppointmentOut:
         return cls(
             id=appointment.id,
@@ -67,11 +71,13 @@ class AppointmentOut(BaseModel):
             employee_id=appointment.employee_id,
             customer_id=appointment.customer_id,
             service_id=appointment.service_id,
+            outlet_id=appointment.outlet_id,
             customer_name=customer_name,
             customer_email=customer_email,
             customer_phone=customer_phone,
             employee_name=employee_name,
             service_name=service_name,
+            outlet_name=outlet_name,
             created_at=appointment.created_at,
             updated_at=appointment.updated_at,
             dry_run=dry_run,

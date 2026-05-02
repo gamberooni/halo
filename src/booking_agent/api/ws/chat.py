@@ -65,6 +65,7 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
         smart_booking=smart_svc,
         session=chat_svc.session,
         timezone=ZoneInfo(settings.timezone),
+        outlet_id=conversation.outlet_id,
     )
 
     calls_this_minute = 0

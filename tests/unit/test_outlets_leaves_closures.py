@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime, UTC
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock
@@ -9,6 +9,7 @@ from booking_agent.domain.outlets.models import Outlet
 from booking_agent.domain.closures.models import BusinessClosure, ClosureType
 from booking_agent.domain.leaves.models import EmployeeLeave, LeaveType
 from booking_agent.domain.availability.service import AvailabilityService
+from datetime import date
 
 
 class TestOutletNew:
@@ -32,14 +33,14 @@ class TestBusinessClosureNew:
     def test_public_holiday(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            from_date=date(2026, 12, 25),
-            to_date=date(2026, 12, 25),
+            from_datetime=datetime(2026, 12, 25, 0, 0, tzinfo=UTC),
+            to_datetime=datetime(2026, 12, 25, 23, 59, tzinfo=UTC),
             name="Christmas Day",
             closure_type=ClosureType.PUBLIC_HOLIDAY,
         )
         assert closure.outlet_id == "outlet-1"
-        assert closure.from_date == date(2026, 12, 25)
-        assert closure.to_date == date(2026, 12, 25)
+        assert closure.from_datetime == datetime(2026, 12, 25, 0, 0, tzinfo=UTC)
+        assert closure.to_datetime == datetime(2026, 12, 25, 23, 59, tzinfo=UTC)
         assert closure.name == "Christmas Day"
         assert closure.closure_type == ClosureType.PUBLIC_HOLIDAY
         assert closure.id
@@ -47,8 +48,8 @@ class TestBusinessClosureNew:
     def test_planned_closure(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            from_date=date(2026, 3, 10),
-            to_date=date(2026, 3, 10),
+            from_datetime=datetime(2026, 3, 10, 0, 0, tzinfo=UTC),
+            to_datetime=datetime(2026, 3, 10, 23, 59, tzinfo=UTC),
             name="Stock Take",
             closure_type=ClosureType.PLANNED_CLOSURE,
         )
@@ -57,8 +58,8 @@ class TestBusinessClosureNew:
     def test_with_notes(self):
         closure = BusinessClosure.new(
             outlet_id="outlet-1",
-            from_date=date(2026, 6, 1),
-            to_date=date(2026, 6, 3),
+            from_datetime=datetime(2026, 6, 1, 0, 0, tzinfo=UTC),
+            to_datetime=datetime(2026, 6, 3, 23, 59, tzinfo=UTC),
             name="Renovation",
             closure_type=ClosureType.PLANNED_CLOSURE,
             notes="Store renovation",
@@ -122,16 +123,19 @@ class TestCheckSlotsResolution:
         svc._rule_dao = AsyncMock()
         svc._appt_dao = AsyncMock()
 
-        svc._closure_dao.get_for_date.return_value = BusinessClosure(
-            id="c-1",
-            outlet_id="outlet-1",
-            from_date=date(2026, 12, 25),
-            to_date=date(2026, 12, 25),
-            name="Christmas Day",
-            closure_type=ClosureType.PUBLIC_HOLIDAY,
-            created_at=datetime(2026, 1, 1),
-            updated_at=datetime(2026, 1, 1),
-        )
+        # Full-day closure covering 2026-12-25 00:00–23:59 UTC
+        svc._closure_dao.get_for_datetime_range.return_value = [
+            BusinessClosure(
+                id="c-1",
+                outlet_id="outlet-1",
+                from_datetime=datetime(2026, 12, 25, 0, 0, tzinfo=UTC),
+                to_datetime=datetime(2026, 12, 25, 23, 59, tzinfo=UTC),
+                name="Christmas Day",
+                closure_type=ClosureType.PUBLIC_HOLIDAY,
+                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                updated_at=datetime(2026, 1, 1, tzinfo=UTC),
+            )
+        ]
 
         result = await svc.check_slots(
             date=datetime(2026, 12, 25, 10, 0),
@@ -154,7 +158,7 @@ class TestCheckSlotsResolution:
         svc._rule_dao = AsyncMock()
         svc._appt_dao = AsyncMock()
 
-        svc._closure_dao.get_for_date.return_value = None
+        svc._closure_dao.get_for_datetime_range.return_value = []
         svc._leave_dao.is_on_leave.return_value = True
 
         result = await svc.check_slots(
@@ -189,7 +193,7 @@ class TestCheckSlotsResolution:
         assert result == []
 
         # Closure should NOT be checked when outlet_id is None
-        svc._closure_dao.get_for_date.assert_not_called()
+        svc._closure_dao.get_for_datetime_range.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_employee_id_skips_leave_check(self):
@@ -201,7 +205,7 @@ class TestCheckSlotsResolution:
         svc._rule_dao = AsyncMock()
         svc._appt_dao = AsyncMock()
 
-        svc._closure_dao.get_for_date.return_value = None
+        svc._closure_dao.get_for_datetime_range.return_value = []
         svc._rule_dao.get_global_rules.return_value = []
 
         result = await svc.check_slots(

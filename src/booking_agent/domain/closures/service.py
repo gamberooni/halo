@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,8 +20,8 @@ class BusinessClosureService:
     async def add_closure(
         self,
         outlet_id: str,
-        from_date: date,
-        to_date: date,
+        from_datetime: datetime,
+        to_datetime: datetime,
         name: str,
         closure_type: ClosureType,
         notes: str | None = None,
@@ -34,17 +34,15 @@ class BusinessClosureService:
             raise ValueError(f"Outlet {outlet_id} not found")
         closure = BusinessClosure.new(
             outlet_id=outlet_id,
-            from_date=from_date,
-            to_date=to_date,
+            from_datetime=from_datetime,
+            to_datetime=to_datetime,
             name=name,
             closure_type=closure_type,
             notes=notes,
         )
         return await self._dao.create(closure)
 
-    async def list_by_range(
-        self, outlet_id: str, from_date: date, to_date: date
-    ) -> list[BusinessClosure]:
+    async def list_by_range(self, outlet_id: str, from_date, to_date) -> list[BusinessClosure]:
         return await self._dao.list_by_range(outlet_id, from_date, to_date)
 
     async def delete(self, closure_id: str) -> bool:

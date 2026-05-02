@@ -79,6 +79,8 @@ async def smart_book(
             customer_name=customer_name,
             customer_phone=customer_phone,
             start_time=start,
+            outlet_id=ctx.deps.outlet_id,
+            pending_confirmation=ctx.deps.pending_confirmation,
             dry_run=dry_run,
         )
     except ValueError as e:
@@ -126,6 +128,8 @@ async def smart_book_any(
             customer_name=customer_name,
             start_time=start,
             customer_phone=customer_phone,
+            outlet_id=ctx.deps.outlet_id,
+            pending_confirmation=ctx.deps.pending_confirmation,
             dry_run=dry_run,
         )
     except ValueError as e:
@@ -161,7 +165,15 @@ async def create_appointment(
     end = datetime.fromisoformat(end_time)
     dry_run = ctx.deps.dry_run
 
-    result = await ctx.deps.booking.create(title, start, end, description, dry_run=dry_run)
+    result = await ctx.deps.booking.create(
+        title,
+        start,
+        end,
+        description,
+        outlet_id=ctx.deps.outlet_id,
+        pending_confirmation=ctx.deps.pending_confirmation,
+        dry_run=dry_run,
+    )
 
     if isinstance(result, ConflictError):
         return f"Cannot book: {result.message}"

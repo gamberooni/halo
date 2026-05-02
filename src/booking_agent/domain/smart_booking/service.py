@@ -53,6 +53,8 @@ class SmartBookingService:
         customer_name: str,
         start_time: datetime,
         customer_phone: str | None = None,
+        outlet_id: str | None = None,
+        pending_confirmation: bool = False,
         dry_run: bool = False,
     ) -> Appointment | ConflictError:
         service = await self._service_svc.get(service_id)
@@ -76,6 +78,8 @@ class SmartBookingService:
                 employee_id=ea.employee.id,
                 customer_id=customer.id,
                 service_id=service.id,
+                outlet_id=outlet_id,
+                pending_confirmation=pending_confirmation,
                 dry_run=dry_run,
             )
             if not isinstance(result, ConflictError):
@@ -101,9 +105,10 @@ class SmartBookingService:
         customer_name: str,
         customer_phone: str | None,
         start_time: datetime,
+        outlet_id: str | None = None,
+        pending_confirmation: bool = False,
         dry_run: bool = False,
     ) -> Appointment | ConflictError:
-        # raises ValueError if not found
         service = await self._service_svc.get(service_id)
         employee = await self._employee_svc.get(employee_id)
 
@@ -115,6 +120,18 @@ class SmartBookingService:
 
         customer = await self._customer_svc.get_or_create(
             name=customer_name, email=customer_email, phone=customer_phone
+        )
+
+        return await self._appt_svc.create(
+            title=service.name,
+            start_time=start_time,
+            end_time=end_time,
+            employee_id=employee.id,
+            customer_id=customer.id,
+            service_id=service.id,
+            outlet_id=outlet_id,
+            pending_confirmation=pending_confirmation,
+            dry_run=dry_run,
         )
 
         return await self._appt_svc.create(

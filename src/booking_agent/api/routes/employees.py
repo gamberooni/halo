@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from booking_agent.api.deps import (
+    get_db,
     get_employee_service,
     get_leave_service,
     require_admin,
@@ -42,10 +46,12 @@ async def list_employees(
     return results
 
 
-@router.post("", status_code=201, dependencies=[Depends(require_admin)])
+@router.post("", status_code=201, dependencies=[Depends(require_outlet_admin_or_admin)])
 async def create_employee(
     body: EmployeeCreate,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
     try:
         employee = await service.create(name=body.name, email=body.email, phone=body.phone)
@@ -54,6 +60,14 @@ async def create_employee(
             status_code=409,
             detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
         ) from e
+
+    if current_user.role != "admin" and current_user.outlet_ids:
+        from booking_agent.domain.employees.dao import EmployeeDAO as _EmpDAO
+
+        dao = _EmpDAO(session)
+        for oid in current_user.outlet_ids:
+            await dao.assign_outlet(employee.id, oid)
+
     return EmployeeOut.from_domain(employee)
 
 
@@ -74,12 +88,15 @@ async def get_employee(
     return EmployeeOut.from_domain(employee, service_ids=service_ids, linked=employee.linked)
 
 
-@router.patch("/{employee_id}", dependencies=[Depends(require_admin)])
+@router.patch("/{employee_id}", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def update_employee(
     employee_id: str,
     body: EmployeeUpdate,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
+    await _verify_employee_outlet_access(employee_id, session, current_user)
     try:
         employee = await service.update(
             employee_id, name=body.name, email=body.email, phone=body.phone
@@ -92,11 +109,14 @@ async def update_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.delete("/{employee_id}", dependencies=[Depends(require_admin)])
+@router.delete("/{employee_id}", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def deactivate_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
+    await _verify_employee_outlet_access(employee_id, session, current_user)
     try:
         await service.deactivate(employee_id)
         employee = await service.get(employee_id)
@@ -108,11 +128,14 @@ async def deactivate_employee(
     return EmployeeOut.from_domain(employee)
 
 
-@router.post("/{employee_id}/reactivate", dependencies=[Depends(require_admin)])
+@router.post("/{employee_id}/reactivate", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def reactivate_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
+    await _verify_employee_outlet_access(employee_id, session, current_user)
     try:
         await service.reactivate(employee_id)
         employee = await service.get(employee_id)
@@ -127,13 +150,16 @@ async def reactivate_employee(
 @router.post(
     "/{employee_id}/services/{service_id}",
     status_code=204,
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_outlet_admin_or_admin)],
 )
 async def assign_service(
     employee_id: str,
     service_id: str,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> None:
+    await _verify_employee_outlet_access(employee_id, session, current_user)
     try:
         await service.assign_service(employee_id, service_id)
     except ValueError as e:
@@ -146,13 +172,16 @@ async def assign_service(
 @router.delete(
     "/{employee_id}/services/{service_id}",
     status_code=204,
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_outlet_admin_or_admin)],
 )
 async def unassign_service(
     employee_id: str,
     service_id: str,
     service: EmployeeService = Depends(get_employee_service),
+    session: AsyncSession = Depends(get_db),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> None:
+    await _verify_employee_outlet_access(employee_id, session, current_user)
     await service.unassign_service(employee_id, service_id)
 
 
@@ -182,6 +211,27 @@ async def unassign_outlet(
 ) -> None:
     dao = EmployeeDAO(service.session)
     await dao.unassign_outlet(employee_id, outlet_id)
+
+
+async def _verify_employee_outlet_access(
+    employee_id: str, session: AsyncSession, current_user
+) -> None:
+    if current_user.role == "admin":
+        return
+    from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+
+    result = await session.execute(
+        select(EmployeeOutletORM.outlet_id).where(EmployeeOutletORM.employee_id == employee_id)
+    )
+    emp_outlet_ids = set(result.scalars().all())
+    if not emp_outlet_ids.intersection(set(current_user.outlet_ids)):
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorDetail(
+                code="FORBIDDEN",
+                message="You do not have access to this employee",
+            ).model_dump(),
+        )
 
 
 @router.post(

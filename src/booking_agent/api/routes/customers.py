@@ -8,6 +8,7 @@ from booking_agent.api.deps import (
     get_current_user,
     get_customer_service,
     get_db,
+    require_outlet_admin_or_admin,
     require_staff,
 )
 from booking_agent.api.models.customers import (
@@ -28,7 +29,7 @@ from booking_agent.infrastructure.orm import User as UserORM
 router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depends(require_staff)])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_customers(
     include_inactive: bool = False,
     email: str | None = None,

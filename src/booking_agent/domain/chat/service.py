@@ -94,6 +94,11 @@ class ChatService:
     async def list_by_outlet(self, outlet_id: str) -> list[Conversation]:
         return await self._conv_dao.list_by_outlet(outlet_id)
 
+    async def list_by_outlet_and_statuses(
+        self, outlet_id: str, statuses: list[ConversationStatus]
+    ) -> list[Conversation]:
+        return await self._conv_dao.list_by_outlet_and_statuses(outlet_id, statuses)
+
     async def add_message(
         self,
         conversation_id: str,

@@ -89,7 +89,8 @@ export default function EmployeesPage({
   }
 
   async function fetchServices() {
-    const res = await api.get("/services");
+    const url = outletId ? `/outlets/${outletId}/services` : "/services";
+    const res = await api.get(url);
     setAllServices(res.data);
   }
 
@@ -259,13 +260,28 @@ export default function EmployeesPage({
               <TableCell>{emp.service_ids.length} assigned</TableCell>
               {!hideOutletColumn && (
                 <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {emp.outlet_ids.map((oid) => (
-                      <Badge key={oid} variant="secondary">
-                        {allOutlets.find((o) => o.id === oid)?.name ?? oid}
+                  {emp.outlet_ids.length === 0 ? (
+                    <span className="text-gray-400">-</span>
+                  ) : emp.outlet_ids.length === 1 ? (
+                    <Badge variant="secondary">
+                      {allOutlets.find((o) => o.id === emp.outlet_ids[0])?.name ?? emp.outlet_ids[0]}
+                    </Badge>
+                  ) : (
+                    <div className="group relative inline-block">
+                      <Badge variant="secondary" className="cursor-default">
+                        {emp.outlet_ids.length} outlets
                       </Badge>
-                    ))}
-                  </div>
+                      <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-max max-w-xs rounded-md border border-gray-200 bg-white px-3 py-2 shadow-lg group-hover:block">
+                        <ul className="space-y-1 text-xs text-gray-700">
+                          {emp.outlet_ids.map((oid) => (
+                            <li key={oid}>
+                              {allOutlets.find((o) => o.id === oid)?.name ?? oid}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
                 </TableCell>
               )}
               <TableCell>

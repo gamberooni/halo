@@ -4,7 +4,11 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from booking_agent.api.deps import require_admin, get_template_service
+from booking_agent.api.deps import (
+    require_admin,
+    require_outlet_admin_or_admin,
+    get_template_service,
+)
 from booking_agent.api.models.templates import (
     CreateSnippetRequest,
     MetaTemplateConfigOut,
@@ -125,7 +129,7 @@ async def update_meta_config(
 @router.get(
     "/snippets",
     response_model=list[ReplySnippetOut],
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_outlet_admin_or_admin)],
 )
 async def list_snippets(
     category: str | None = Query(None),

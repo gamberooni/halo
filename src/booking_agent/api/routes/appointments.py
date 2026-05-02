@@ -13,6 +13,7 @@ from booking_agent.api.deps import (
     get_employee_service,
     get_service_service,
     get_smart_booking_service,
+    require_outlet_admin_or_admin,
     require_staff,
 )
 from booking_agent.api.models.appointments import (
@@ -23,7 +24,7 @@ from booking_agent.api.models.appointments import (
 )
 from booking_agent.api.models.errors import ErrorDetail
 from booking_agent.domain.appointments.service import AppointmentService, ConflictError
-from booking_agent.domain.auth.models import UserRole
+from booking_agent.domain.auth.models import User, UserRole
 from booking_agent.domain.chat.models import Platform
 from booking_agent.domain.chat.service import ChatService
 from booking_agent.domain.customers.models import Customer
@@ -53,7 +54,23 @@ async def create_appointment(
     service: AppointmentService = Depends(get_booking_service),
     smart_booking: SmartBookingService = Depends(get_smart_booking_service),
     customer_svc: CustomerService = Depends(get_customer_service),
+    employee_svc: EmployeeService = Depends(get_employee_service),
+    current_user: User = Depends(require_staff),
 ):
+    # Staff are read-only — they cannot create appointments
+    if current_user.role == UserRole.STAFF:
+        raise HTTPException(
+            status_code=403,
+            detail=ErrorDetail(
+                code="FORBIDDEN",
+                message="Staff accounts cannot create appointments",
+            ).model_dump(),
+        )
+
+    outlet_id = body.outlet_id
+    if outlet_id is None and body.employee_id is not None:
+        outlet_id = await _resolve_outlet_for_employee(employee_svc, body.employee_id)
+
     if body.employee_id is None and body.service_id is not None:
         if not body.customer_email:
             raise HTTPException(
@@ -69,6 +86,7 @@ async def create_appointment(
             customer_name=body.customer_name or body.customer_email,
             start_time=body.start_time,
             customer_phone=body.customer_phone,
+            outlet_id=outlet_id,
             dry_run=dry_run,
         )
         if isinstance(result, ConflictError):
@@ -102,6 +120,7 @@ async def create_appointment(
         employee_id=body.employee_id,
         customer_id=customer_id,
         service_id=body.service_id,
+        outlet_id=outlet_id,
         dry_run=dry_run,
     )
 
@@ -211,6 +230,28 @@ async def cancel_appointment(
         ) from e
 
     return AppointmentOut.from_domain(result, dry_run=dry_run)
+
+
+@router.post(
+    "/{appointment_id}/confirm",
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+    responses={404: {"model": ErrorDetail}},
+)
+async def confirm_appointment(
+    appointment_id: str,
+    service: AppointmentService = Depends(get_booking_service),
+    customer_svc: CustomerService = Depends(get_customer_service),
+    employee_svc: EmployeeService = Depends(get_employee_service),
+    svc_svc: ServiceService = Depends(get_service_service),
+) -> AppointmentOut:
+    try:
+        result = await service.confirm(appointment_id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
+        ) from e
+    return await _enrich_appointment(result, customer_svc, employee_svc, svc_svc)
 
 
 @router.patch(
@@ -403,3 +444,15 @@ async def _do_notify_customer_update(
             employee_name=employee_name,
             service_name=service_name,
         )
+
+
+async def _resolve_outlet_for_employee(
+    employee_svc: EmployeeService, employee_id: str
+) -> str | None:
+    try:
+        emp = await employee_svc.get(employee_id)
+        if emp.outlet_ids:
+            return emp.outlet_ids[0]
+    except ValueError:
+        pass
+    return None

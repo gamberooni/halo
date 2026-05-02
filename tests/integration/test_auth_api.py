@@ -344,9 +344,10 @@ class TestRequireStaff:
 
         assert (await client.get("/customers")).status_code == 401
 
+        # Staff can no longer list all customers (403) — scoped access only
         staff_token = await _login(client, "staff@example.com", "secret123")
         r = await client.get("/customers", headers={"Authorization": f"Bearer {staff_token}"})
-        assert r.status_code == 200
+        assert r.status_code == 403
 
         admin_token = await _login(client, "admin@example.com", "secret123")
         r = await client.get("/customers", headers={"Authorization": f"Bearer {admin_token}"})

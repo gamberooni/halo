@@ -25,7 +25,7 @@ from booking_agent.settings import settings as _settings
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
-@router.get("/conversations")
+@router.get("/conversations", dependencies=[Depends(require_staff)])
 async def list_conversations(
     status: str | None = Query(None, description="Comma-separated conversation statuses"),
     customer_id: str | None = Query(None, description="Filter by customer ID"),
@@ -169,6 +169,7 @@ async def send_message(
         smart_booking=smart_svc,
         session=chat_svc.session,
         timezone=ZoneInfo(app_settings.timezone),
+        outlet_id=conversation.outlet_id,
     )
 
     try:
@@ -212,7 +213,7 @@ async def send_message(
     )
 
 
-@router.get("/conversations/{conversation_id}/messages")
+@router.get("/conversations/{conversation_id}/messages", dependencies=[Depends(require_staff)])
 async def get_messages(
     conversation_id: str,
     chat_svc: ChatService = Depends(get_chat_service),
@@ -232,6 +233,8 @@ async def staff_message(
         conversation = await chat_svc.get_conversation(body.conversation_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
+
+    await _verify_conversation_outlet_access(conversation, user)
 
     if conversation.status == ConversationStatus.RESOLVED:
         raise HTTPException(status_code=400, detail="Conversation is resolved")
@@ -322,6 +325,8 @@ async def return_to_agent(
     except ValueError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
 
+    await _verify_conversation_outlet_access(conversation, user)
+
     conversation = await chat_svc.update_status(conversation_id, ConversationStatus.ACTIVE)
     await chat_svc.add_message(
         conversation_id=conversation_id,
@@ -342,6 +347,8 @@ async def resolve_conversation(
         conversation = await chat_svc.get_conversation(conversation_id)
     except ValueError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
+
+    await _verify_conversation_outlet_access(conversation, user)
 
     if conversation.status == ConversationStatus.RESOLVED:
         raise HTTPException(status_code=400, detail="Conversation is already resolved")
@@ -398,3 +405,14 @@ async def resolve_conversation(
     asyncio.create_task(_send_reengagement())
 
     return ConversationOut.from_domain(conversation)
+
+
+async def _verify_conversation_outlet_access(conversation, user: User) -> None:
+    if user.role == "admin":
+        return
+    if user.role == "outlet_admin" and conversation.outlet_id:
+        if conversation.outlet_id not in user.outlet_ids:
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have access to this conversation",
+            )

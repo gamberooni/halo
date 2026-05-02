@@ -232,6 +232,7 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
                 smart_booking=smart_svc,
                 session=session,
                 timezone=tz,
+                outlet_id=conversation.outlet_id,
             )
 
             try:

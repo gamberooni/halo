@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, UTC
+from datetime import datetime, UTC
 from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -19,8 +19,8 @@ class ClosureType(StrEnum):
 class BusinessClosure(BaseModel):
     id: str
     outlet_id: str
-    from_date: date
-    to_date: date
+    from_datetime: datetime
+    to_datetime: datetime
     name: str
     closure_type: ClosureType
     notes: str | None = None
@@ -31,8 +31,8 @@ class BusinessClosure(BaseModel):
     def new(
         cls,
         outlet_id: str,
-        from_date: date,
-        to_date: date,
+        from_datetime: datetime,
+        to_datetime: datetime,
         name: str,
         closure_type: ClosureType,
         notes: str | None = None,
@@ -40,8 +40,8 @@ class BusinessClosure(BaseModel):
         return cls(
             id=str(uuid4()),
             outlet_id=outlet_id,
-            from_date=from_date,
-            to_date=to_date,
+            from_datetime=from_datetime,
+            to_datetime=to_datetime,
             name=name,
             closure_type=closure_type,
             notes=notes,
@@ -53,8 +53,8 @@ class BusinessClosure(BaseModel):
         return BusinessClosureORM(
             id=self.id,
             outlet_id=self.outlet_id,
-            from_date=self.from_date,
-            to_date=self.to_date,
+            from_datetime=self.from_datetime,
+            to_datetime=self.to_datetime,
             name=self.name,
             closure_type=self.closure_type.value,
             notes=self.notes,

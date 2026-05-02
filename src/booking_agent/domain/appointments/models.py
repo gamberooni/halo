@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 class AppointmentStatus(str, Enum):
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
+    PENDING_CONFIRMATION = "pending_confirmation"
 
 
 class Appointment(BaseModel):
@@ -26,6 +27,7 @@ class Appointment(BaseModel):
     employee_id: str | None = None
     customer_id: str | None = None
     service_id: str | None = None
+    outlet_id: str | None = None
     reminder_sent: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -40,6 +42,7 @@ class Appointment(BaseModel):
         employee_id: str | None = None,
         customer_id: str | None = None,
         service_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> Appointment:
         return cls(
             id=str(uuid4()),
@@ -50,6 +53,7 @@ class Appointment(BaseModel):
             employee_id=employee_id,
             customer_id=customer_id,
             service_id=service_id,
+            outlet_id=outlet_id,
         )
 
     def to_orm(self) -> AppointmentORM:
@@ -65,6 +69,7 @@ class Appointment(BaseModel):
             employee_id=self.employee_id,
             customer_id=self.customer_id,
             service_id=self.service_id,
+            outlet_id=self.outlet_id,
             reminder_sent=self.reminder_sent,
         )
 

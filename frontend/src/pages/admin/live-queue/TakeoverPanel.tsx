@@ -18,11 +18,13 @@ export default function TakeoverPanel({
   conversationId,
   isAdmin = false,
   outlets = [],
+  outletId,
   onClose,
 }: {
   conversationId: string;
   isAdmin?: boolean;
   outlets?: Outlet[];
+  outletId?: string;
   onClose: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -39,10 +41,15 @@ export default function TakeoverPanel({
 
   async function fetchConvDetails() {
     try {
-      // List all conversations and find this one to get outlet info
-      const res = await api.get("/chat/conversations");
-      const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
-      if (found) setConv(found);
+      if (outletId) {
+        const res = await api.get(`/outlets/${outletId}/conversations`);
+        const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
+        if (found) setConv(found);
+      } else {
+        const res = await api.get("/chat/conversations");
+        const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
+        if (found) setConv(found);
+      }
     } catch { /* non-critical */ }
   }
 

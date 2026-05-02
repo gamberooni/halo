@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, UTC
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,10 +52,17 @@ class AvailabilityService:
         exclude_id: str | None = None,
         outlet_id: str | None = None,
     ) -> list[TimeSlot]:
+        closure_windows: list[tuple[datetime, datetime]] = []
         if outlet_id is not None:
-            closure = await self._closure_dao.get_for_date(outlet_id, date.date())
-            if closure is not None:
-                return []
+            day_start = date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
+            day_end = day_start + timedelta(days=1)
+            closures = await self._closure_dao.get_for_datetime_range(outlet_id, day_start, day_end)
+            for c in closures:
+                closure_windows.append((c.from_datetime, c.to_datetime))
+            # If any closure covers the entire day, return nothing immediately
+            for cstart, cend in closure_windows:
+                if cstart <= day_start and cend >= day_start + timedelta(hours=23):
+                    return []
 
         if employee_id is not None:
             on_leave = await self._leave_dao.is_on_leave(employee_id, date.date())
@@ -66,11 +73,12 @@ class AvailabilityService:
             if override is not None:
                 if override.is_day_off:
                     return []
-                return _free_slots_for_window(
+                raw = _free_slots_for_window(
                     date,
                     override.start_time,
                     override.end_time,
                 )
+                return _clip_slots_for_closures(raw, closure_windows)
 
             schedules = await self._schedule_dao.list_by_range(
                 date.date(), date.date(), employee_id=employee_id
@@ -92,7 +100,7 @@ class AvailabilityService:
                     ]
                     booked_in_window.sort(key=lambda a: a.start_time)
                     slots.extend(_compute_free_slots(win_start, win_end, booked_in_window))
-                return slots
+                return _clip_slots_for_closures(slots, closure_windows)
 
             rules = await self._rule_dao.get_employee_rules(employee_id, date.weekday())
         else:
@@ -121,7 +129,7 @@ class AvailabilityService:
             booked_in_window.sort(key=lambda a: a.start_time)
             slots.extend(_compute_free_slots(rule_start, rule_end, booked_in_window))
 
-        return slots
+        return _clip_slots_for_closures(slots, closure_windows)
 
     async def list_rules(self) -> list[AvailabilityRule]:
         return await self._rule_dao.list_all()
@@ -219,9 +227,23 @@ class AvailabilityService:
                 f"Calendar range must be between 0 and {_MAX_CALENDAR_RANGE_DAYS} days"
             )
 
+        outlet_employee_ids: set[str] | None = None
+        if outlet_id is not None:
+            from sqlalchemy import select as sa_select
+            from booking_agent.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+
+            result = await self.session.execute(
+                sa_select(EmployeeOutletORM.employee_id).where(
+                    EmployeeOutletORM.outlet_id == outlet_id
+                )
+            )
+            outlet_employee_ids = set(result.scalars().all())
+
         overrides = await self._override_dao.list_by_range(
             from_date, to_date, employee_id=employee_id
         )
+        if outlet_employee_ids is not None:
+            overrides = [o for o in overrides if o.employee_id in outlet_employee_ids]
         override_map: dict[tuple[str, date], AvailabilityOverride] = {}
         for o in overrides:
             override_map[(o.employee_id, o.date)] = o
@@ -229,24 +251,26 @@ class AvailabilityService:
         schedules = await self._schedule_dao.list_by_range(
             from_date, to_date, employee_id=employee_id
         )
+        if outlet_employee_ids is not None:
+            schedules = [s for s in schedules if s.employee_id in outlet_employee_ids]
         schedule_by_emp_date: dict[tuple[str, date], list[EmployeeSchedule]] = {}
         for s in schedules:
             schedule_by_emp_date.setdefault((s.employee_id, s.date), []).append(s)
 
-        # Prefetch closures for the outlet and date range
-        closure_map: dict[date, BusinessClosure] = {}
+        closure_map: dict[date, list[BusinessClosure]] = {}
         if outlet_id is not None:
             closures = await self._closure_dao.list_by_range(outlet_id, from_date, to_date)
             for c in closures:
-                current_date = max(c.from_date, from_date)
-                end = min(c.to_date, to_date)
-                while current_date <= end:
-                    closure_map[current_date] = c
+                current_date = max(c.from_datetime.date(), from_date)
+                end_date = min(c.to_datetime.date(), to_date)
+                while current_date <= end_date:
+                    closure_map.setdefault(current_date, []).append(c)
                     current_date += timedelta(days=1)
 
-        # Prefetch leave records for the date range
         leave_by_emp_date: dict[tuple[str, date], EmployeeLeave] = {}
         leaves = await self._leave_dao.list_by_range(from_date, to_date, employee_id=employee_id)
+        if outlet_employee_ids is not None:
+            leaves = [lv for lv in leaves if lv.employee_id in outlet_employee_ids]
         for lv in leaves:
             current = max(lv.from_date, from_date)
             end = min(lv.to_date, to_date)
@@ -266,6 +290,8 @@ class AvailabilityService:
                 all_emp_ids.add(emp_id)
             employee_ids = list(all_emp_ids)
 
+        emp_name_map = await self._batch_load_employee_names(employee_ids)
+
         blocks: list[CalendarBlock] = []
 
         for emp_id in employee_ids:
@@ -274,24 +300,38 @@ class AvailabilityService:
                 key = (emp_id, current)
 
                 if current in closure_map:
-                    c = closure_map[current]
-                    blocks.append(
-                        CalendarBlock(
-                            employee_id=emp_id,
-                            date=current,
-                            start_time="00:00",
-                            end_time="00:00",
-                            type="closure",
-                            is_day_off=True,
-                            notes=c.name,
-                            closure_id=c.id,
-                        )
+                    day_start_dt = datetime.combine(current, datetime.min.time()).replace(
+                        tzinfo=UTC
                     )
+                    day_end_dt = day_start_dt + timedelta(days=1)
+                    for c in closure_map[current]:
+                        # Clamp closure window to this calendar day
+                        c_start = max(c.from_datetime, day_start_dt)
+                        c_end = min(c.to_datetime, day_end_dt)
+                        # Full-day if starts at/before 00:00 and ends at/after 23:00
+                        # (covers 23:59 stored as end-of-day sentinel)
+                        is_full_day = c_start <= day_start_dt and c_end >= day_start_dt + timedelta(
+                            hours=23
+                        )
+                        blocks.append(
+                            CalendarBlock(
+                                employee_id=emp_id,
+                                employee_name=emp_name_map.get(emp_id),
+                                date=current,
+                                start_time=c_start.strftime("%H:%M"),
+                                end_time=c_end.strftime("%H:%M") if not is_full_day else "00:00",
+                                type="closure",
+                                is_day_off=is_full_day,
+                                notes=c.name,
+                                closure_id=c.id,
+                            )
+                        )
                 elif key in leave_by_emp_date:
                     lv = leave_by_emp_date[key]
                     blocks.append(
                         CalendarBlock(
                             employee_id=emp_id,
+                            employee_name=emp_name_map.get(emp_id),
                             date=current,
                             start_time="00:00",
                             end_time="00:00",
@@ -306,6 +346,7 @@ class AvailabilityService:
                     blocks.append(
                         CalendarBlock(
                             employee_id=emp_id,
+                            employee_name=emp_name_map.get(emp_id),
                             date=current,
                             start_time=o.start_time or "00:00",
                             end_time=o.end_time or "00:00",
@@ -320,6 +361,7 @@ class AvailabilityService:
                         blocks.append(
                             CalendarBlock(
                                 employee_id=emp_id,
+                                employee_name=emp_name_map.get(emp_id),
                                 date=current,
                                 start_time=s.start_time,
                                 end_time=s.end_time,
@@ -334,6 +376,7 @@ class AvailabilityService:
                         blocks.append(
                             CalendarBlock(
                                 employee_id=emp_id,
+                                employee_name=emp_name_map.get(emp_id),
                                 date=current,
                                 start_time=r.start_time,
                                 end_time=r.end_time,
@@ -345,6 +388,17 @@ class AvailabilityService:
 
         blocks.sort(key=lambda b: (b.date, b.employee_id, b.start_time))
         return blocks
+
+    async def _batch_load_employee_names(self, employee_ids: list[str]) -> dict[str, str]:
+        if not employee_ids:
+            return {}
+        from sqlalchemy import select as sa_select
+        from booking_agent.infrastructure.orm import Employee as EmployeeORM
+
+        result = await self.session.execute(
+            sa_select(EmployeeORM.id, EmployeeORM.name).where(EmployeeORM.id.in_(employee_ids))
+        )
+        return {row[0]: row[1] for row in result.all()}
 
 
 def _free_slots_for_window(
@@ -384,3 +438,30 @@ def _compute_free_slots(
         slots.append(TimeSlot(start=cursor, end=window_end))
 
     return slots
+
+
+def _clip_slots_for_closures(
+    slots: list[TimeSlot],
+    closure_windows: list[tuple[datetime, datetime]],
+) -> list[TimeSlot]:
+    """Remove portions of slots that fall inside closure windows."""
+    if not closure_windows:
+        return slots
+    result: list[TimeSlot] = []
+    for slot in slots:
+        # Start with this slot as a set of sub-ranges to keep
+        remaining = [(slot.start, slot.end)]
+        for c_start, c_end in closure_windows:
+            next_remaining: list[tuple[datetime, datetime]] = []
+            for seg_start, seg_end in remaining:
+                # Portion before closure
+                if seg_start < c_start:
+                    next_remaining.append((seg_start, min(seg_end, c_start)))
+                # Portion after closure
+                if seg_end > c_end:
+                    next_remaining.append((max(seg_start, c_end), seg_end))
+            remaining = next_remaining
+        for seg_start, seg_end in remaining:
+            if seg_end > seg_start:
+                result.append(TimeSlot(start=seg_start, end=seg_end))
+    return result

@@ -30,6 +30,7 @@ class AppointmentDAO:
         employee_id: str | None = None,
         customer_id: str | None = None,
         service_id: str | None = None,
+        outlet_id: str | None = None,
     ) -> list[Appointment]:
         stmt = (
             select(AppointmentORM)
@@ -43,6 +44,8 @@ class AppointmentDAO:
             stmt = stmt.where(AppointmentORM.customer_id == customer_id)
         if service_id is not None:
             stmt = stmt.where(AppointmentORM.service_id == service_id)
+        if outlet_id is not None:
+            stmt = stmt.where(AppointmentORM.outlet_id == outlet_id)
         result = await self.session.execute(stmt)
         rows = result.scalars().all()
         return [_from_row(r) for r in rows]
@@ -56,7 +59,7 @@ class AppointmentDAO:
     ) -> list[Appointment]:
         stmt = (
             select(AppointmentORM)
-            .where(AppointmentORM.status == "confirmed")
+            .where(AppointmentORM.status.in_(["confirmed", "pending_confirmation"]))
             .where(AppointmentORM.start_time < end)
             .where(AppointmentORM.end_time > start)
             .order_by(AppointmentORM.start_time)
@@ -80,6 +83,7 @@ class AppointmentDAO:
         row.status = appointment.status
         row.employee_id = appointment.employee_id
         row.service_id = appointment.service_id
+        row.outlet_id = appointment.outlet_id
         row.reminder_sent = appointment.reminder_sent
         await self.session.commit()
         return appointment
@@ -118,6 +122,7 @@ def _from_row(row: AppointmentORM) -> Appointment:
         employee_id=row.employee_id,
         customer_id=row.customer_id,
         service_id=row.service_id,
+        outlet_id=row.outlet_id,
         reminder_sent=row.reminder_sent,
         created_at=row.created_at,
         updated_at=row.updated_at,

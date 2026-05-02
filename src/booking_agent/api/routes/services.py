@@ -3,7 +3,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.api.deps import get_db, get_service_service, require_admin
+from booking_agent.api.deps import (
+    get_db,
+    get_service_service,
+    require_admin,
+    require_outlet_admin_or_admin,
+)
 from booking_agent.api.models.errors import ErrorDetail
 from booking_agent.api.models.services import (
     ServiceCreate,
@@ -17,7 +22,11 @@ from booking_agent.domain.appointments.dao import AppointmentDAO
 from booking_agent.domain.employees.dao import EmployeeDAO
 from booking_agent.domain.services.service import ServiceService
 
-router = APIRouter(prefix="/services", tags=["services"], dependencies=[Depends(require_admin)])
+router = APIRouter(
+    prefix="/services",
+    tags=["services"],
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 
 
 @router.get("")
@@ -29,7 +38,7 @@ async def list_services(
     return [ServiceOut.from_domain(s) for s in services]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_admin)])
 async def create_service(
     body: ServiceCreate,
     service: ServiceService = Depends(get_service_service),

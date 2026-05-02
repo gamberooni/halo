@@ -1,7 +1,7 @@
 from __future__ import annotations  # noqa: E501 — seed data contains long string literals
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 import click
@@ -732,6 +732,7 @@ async def _seed() -> None:  # noqa: C901
                 employee_objects=employee_objects,
                 customer_objects=customer_objects,
                 svc_by_name=svc_by_name,
+                outlet_objects=outlet_objects,
                 today=today,
             )
 
@@ -749,7 +750,16 @@ async def _seed() -> None:  # noqa: C901
 
             # ── Chat History ───────────────────────────────────────────────────
             click.echo("\n── Chat History ──────────────────────────────────────")
-            await _seed_chat(conv_dao, msg_dao, customer_objects, outlet_objects)
+            await _seed_chat(
+                conv_dao,
+                msg_dao,
+                appt_dao,
+                customer_objects,
+                outlet_objects,
+                employee_objects,
+                svc_by_name,
+                today,
+            )
 
             # ── Reply Snippets ─────────────────────────────────────────────────
             click.echo("\n── Reply Snippets ────────────────────────────────────")
@@ -775,6 +785,7 @@ async def _seed_appointments(
     employee_objects: dict,
     customer_objects: dict,
     svc_by_name: dict,
+    outlet_objects: dict,
     today: date,
 ) -> None:
     from sqlalchemy import select
@@ -808,6 +819,11 @@ async def _seed_appointments(
     lash = svc_by_name["Eyelash Lift & Tint"]
     led = svc_by_name["LED Light Therapy"]
 
+    klcc = outlet_objects.get("Glow Spa KLCC")
+    bangsar = outlet_objects.get("Glow Spa Bangsar")
+    klcc_id = klcc.id if klcc else None
+    bangsar_id = bangsar.id if bangsar else None
+
     # Helper: find the nearest weekday at or after a given offset from today
     def nearest_weekday(offset_days: int, target_weekday: int) -> date:
         d = today + timedelta(days=offset_days)
@@ -816,39 +832,30 @@ async def _seed_appointments(
         return d
 
     # Past appointments (last 4 weeks) — mix of confirmed and cancelled
-    records: list[tuple[date, int, int, int, object, object, object, str]] = [
-        # (date_offset, hour, minute, duration, employee, customer, service, status)
+    # (date_offset, hour, minute, duration, employee, customer, service, status, outlet_id)
+    records: list[tuple[date, int, int, int, object, object, object, str, str | None]] = [
         # Week -4
-        (nearest_weekday(-28, 1), 10, 0, 60, mei, sarah, classic, "confirmed"),
-        (nearest_weekday(-28, 3), 14, 0, 75, aisha, nurul, bright, "confirmed"),
-        (nearest_weekday(-28, 4), 11, 0, 90, zara, chloe, hydra, "confirmed"),
-        (nearest_weekday(-27, 2), 13, 0, 45, priya, jessica, lash, "confirmed"),
+        (nearest_weekday(-28, 1), 10, 0, 60, mei, sarah, classic, "confirmed", klcc_id),
+        (nearest_weekday(-28, 3), 14, 0, 75, aisha, nurul, bright, "confirmed", klcc_id),
+        (nearest_weekday(-28, 4), 11, 0, 90, zara, chloe, hydra, "confirmed", bangsar_id),
+        (nearest_weekday(-27, 2), 13, 0, 45, priya, jessica, lash, "confirmed", klcc_id),
         # Week -3
-        (nearest_weekday(-21, 1), 10, 0, 60, mei, sarah, classic, "confirmed"),
-        (
-            nearest_weekday(-21, 3),
-            15,
-            0,
-            75,
-            aisha,
-            fatimah,
-            acne,
-            "cancelled",
-        ),  # cancelled by customer
-        (nearest_weekday(-21, 5), 11, 0, 30, priya, wei, brow, "confirmed"),
-        (nearest_weekday(-20, 4), 16, 0, 30, zara, nadia, led, "confirmed"),
+        (nearest_weekday(-21, 1), 10, 0, 60, mei, sarah, classic, "confirmed", klcc_id),
+        (nearest_weekday(-21, 3), 15, 0, 75, aisha, fatimah, acne, "cancelled", klcc_id),
+        (nearest_weekday(-21, 5), 11, 0, 30, priya, wei, brow, "confirmed", klcc_id),
+        (nearest_weekday(-20, 4), 16, 0, 30, zara, nadia, led, "confirmed", bangsar_id),
         # Week -2
-        (nearest_weekday(-14, 0), 9, 30, 60, mei, rachel, classic, "confirmed"),
-        (nearest_weekday(-14, 2), 14, 0, 60, aisha, sarah, bright, "confirmed"),
-        (nearest_weekday(-14, 4), 11, 0, 90, zara, chloe, hydra, "confirmed"),
-        (nearest_weekday(-14, 3), 13, 30, 45, priya, wei, lash, "confirmed"),
-        (nearest_weekday(-13, 5), 10, 0, 75, aisha, nurul, bright, "cancelled"),  # no-show
+        (nearest_weekday(-14, 0), 9, 30, 60, mei, rachel, classic, "confirmed", klcc_id),
+        (nearest_weekday(-14, 2), 14, 0, 60, aisha, sarah, bright, "confirmed", klcc_id),
+        (nearest_weekday(-14, 4), 11, 0, 90, zara, chloe, hydra, "confirmed", bangsar_id),
+        (nearest_weekday(-14, 3), 13, 30, 45, priya, wei, lash, "confirmed", klcc_id),
+        (nearest_weekday(-13, 5), 10, 0, 75, aisha, nurul, bright, "cancelled", klcc_id),
         # Week -1
-        (nearest_weekday(-7, 1), 10, 0, 75, mei, nurul, antiage, "confirmed"),
-        (nearest_weekday(-7, 2), 14, 0, 60, aisha, jessica, classic, "confirmed"),
-        (nearest_weekday(-7, 4), 11, 0, 30, priya, wei, brow, "confirmed"),
-        (nearest_weekday(-7, 5), 15, 0, 30, zara, nadia, led, "confirmed"),
-        (nearest_weekday(-6, 6), 10, 0, 45, zara, rachel, lash, "confirmed"),
+        (nearest_weekday(-7, 1), 10, 0, 75, mei, nurul, antiage, "confirmed", klcc_id),
+        (nearest_weekday(-7, 2), 14, 0, 60, aisha, jessica, classic, "confirmed", klcc_id),
+        (nearest_weekday(-7, 4), 11, 0, 30, priya, wei, brow, "confirmed", klcc_id),
+        (nearest_weekday(-7, 5), 15, 0, 30, zara, nadia, led, "confirmed", bangsar_id),
+        (nearest_weekday(-6, 6), 10, 0, 45, zara, rachel, lash, "confirmed", bangsar_id),
         # This week (before today)
         (
             today - timedelta(days=1) if today.weekday() > 0 else today - timedelta(days=2),
@@ -859,33 +866,34 @@ async def _seed_appointments(
             sarah,
             classic,
             "confirmed",
+            klcc_id,
         ),
     ]
 
     # Upcoming appointments (next 2 weeks)
-    upcoming: list[tuple[date, int, int, int, object, object, object, str]] = [
+    upcoming: list[tuple[date, int, int, int, object, object, object, str, str | None]] = [
         # This week (after today)
-        (nearest_weekday(1, 1), 10, 0, 75, mei, nurul, antiage, "confirmed"),
-        (nearest_weekday(1, 2), 14, 30, 60, aisha, fatimah, acne, "confirmed"),
-        (nearest_weekday(1, 3), 11, 0, 30, priya, wei, brow, "confirmed"),
-        (nearest_weekday(1, 4), 15, 0, 90, zara, chloe, hydra, "confirmed"),
-        (nearest_weekday(1, 5), 10, 0, 60, aisha, rachel, classic, "confirmed"),
+        (nearest_weekday(1, 1), 10, 0, 75, mei, nurul, antiage, "confirmed", klcc_id),
+        (nearest_weekday(1, 2), 14, 30, 60, aisha, fatimah, acne, "confirmed", klcc_id),
+        (nearest_weekday(1, 3), 11, 0, 30, priya, wei, brow, "confirmed", klcc_id),
+        (nearest_weekday(1, 4), 15, 0, 90, zara, chloe, hydra, "confirmed", bangsar_id),
+        (nearest_weekday(1, 5), 10, 0, 60, aisha, rachel, classic, "confirmed", klcc_id),
         # Next week
-        (nearest_weekday(7, 0), 9, 30, 60, mei, jessica, classic, "confirmed"),
-        (nearest_weekday(7, 1), 11, 0, 75, mei, sarah, antiage, "confirmed"),
-        (nearest_weekday(7, 2), 14, 0, 60, aisha, nurul, bright, "confirmed"),
-        (nearest_weekday(7, 3), 10, 0, 45, priya, rachel, lash, "confirmed"),
-        (nearest_weekday(7, 4), 13, 0, 30, zara, nadia, led, "confirmed"),
-        (nearest_weekday(7, 5), 10, 0, 90, zara, chloe, hydra, "confirmed"),
+        (nearest_weekday(7, 0), 9, 30, 60, mei, jessica, classic, "confirmed", klcc_id),
+        (nearest_weekday(7, 1), 11, 0, 75, mei, sarah, antiage, "confirmed", klcc_id),
+        (nearest_weekday(7, 2), 14, 0, 60, aisha, nurul, bright, "confirmed", klcc_id),
+        (nearest_weekday(7, 3), 10, 0, 45, priya, rachel, lash, "confirmed", klcc_id),
+        (nearest_weekday(7, 4), 13, 0, 30, zara, nadia, led, "confirmed", bangsar_id),
+        (nearest_weekday(7, 5), 10, 0, 90, zara, chloe, hydra, "confirmed", bangsar_id),
         # Week after next
-        (nearest_weekday(14, 1), 10, 0, 60, mei, rachel, classic, "confirmed"),
-        (nearest_weekday(14, 3), 15, 0, 75, aisha, fatimah, acne, "confirmed"),
-        (nearest_weekday(14, 5), 11, 0, 30, priya, wei, brow, "confirmed"),
+        (nearest_weekday(14, 1), 10, 0, 60, mei, rachel, classic, "confirmed", klcc_id),
+        (nearest_weekday(14, 3), 15, 0, 75, aisha, fatimah, acne, "confirmed", klcc_id),
+        (nearest_weekday(14, 5), 11, 0, 30, priya, wei, brow, "confirmed", klcc_id),
     ]
 
     all_appts = records + upcoming
     count = 0
-    for appt_date, hour, minute, duration, emp, cust, svc, status in all_appts:
+    for appt_date, hour, minute, duration, emp, cust, svc, status, outlet_id in all_appts:
         start = _dt(appt_date, hour, minute)
         end = start + timedelta(minutes=duration)
         appt = Appointment.new(
@@ -895,6 +903,7 @@ async def _seed_appointments(
             employee_id=emp.id,
             customer_id=cust.id,
             service_id=svc.id,
+            outlet_id=outlet_id,
         )
         appt.status = AppointmentStatus(status)
         await appt_dao.create(appt)
@@ -963,35 +972,39 @@ async def _seed_closures(
     klcc = outlet_objects.get("Glow Spa KLCC")
     bangsar = outlet_objects.get("Glow Spa Bangsar")
 
-    closures: list[tuple[object, date, date, str, ClosureType]] = []
+    # (outlet, from_date, to_date, name, closure_type)
+    # We store full-day closures as 00:00 → 23:59 UTC
+    closure_specs: list[tuple[object, date, date, str, ClosureType]] = []
 
     # Coming Hari Raya Haji (approximate — next month)
     raya = today.replace(day=1) + timedelta(days=35)
     raya = raya.replace(day=6)  # ~June 6
     if klcc:
-        closures.append((klcc, raya, raya, "Hari Raya Haji", ClosureType.PUBLIC_HOLIDAY))
+        closure_specs.append((klcc, raya, raya, "Hari Raya Haji", ClosureType.PUBLIC_HOLIDAY))
     if bangsar:
-        closures.append((bangsar, raya, raya, "Hari Raya Haji", ClosureType.PUBLIC_HOLIDAY))
+        closure_specs.append((bangsar, raya, raya, "Hari Raya Haji", ClosureType.PUBLIC_HOLIDAY))
 
     # KLCC: 3-day renovation next month
     reno_start = today + timedelta(days=21)
     reno_end = today + timedelta(days=23)
     if klcc:
-        closures.append(
+        closure_specs.append(
             (klcc, reno_start, reno_end, "Outlet Renovation", ClosureType.PLANNED_CLOSURE)
         )
 
-    for outlet, from_d, to_d, name, ctype in closures:
+    for outlet, from_d, to_d, name, ctype in closure_specs:
         if outlet is None:
             continue
         existing = await closure_dao.list_by_range(outlet.id, from_d, to_d)
         if any(c.name == name for c in existing):
             click.echo(f"  skip  {outlet.name}: {name}")
         else:
+            from_dt = datetime(from_d.year, from_d.month, from_d.day, 0, 0, tzinfo=UTC)
+            to_dt = datetime(to_d.year, to_d.month, to_d.day, 23, 59, tzinfo=UTC)
             closure = BusinessClosure.new(
                 outlet_id=outlet.id,
-                from_date=from_d,
-                to_date=to_d,
+                from_datetime=from_dt,
+                to_datetime=to_dt,
                 name=name,
                 closure_type=ctype,
             )
@@ -1056,8 +1069,12 @@ async def _seed_customer_notes(session, customer_objects: dict) -> None:
 async def _seed_chat(
     conv_dao: ConversationDAO,
     msg_dao: MessageDAO,
+    appt_dao: AppointmentDAO,
     customer_objects: dict,
     outlet_objects: dict,
+    employee_objects: dict,
+    svc_by_name: dict,
+    today: date,
 ) -> None:
     sarah = customer_objects.get("sarah.tan@email.com")
     nurul = customer_objects.get("nurul.huda@email.com")
@@ -1068,6 +1085,34 @@ async def _seed_chat(
     klcc_id = outlet_objects.get("Glow Spa KLCC", type("", (), {"id": None})()).id
     bangsar_id = outlet_objects.get("Glow Spa Bangsar", type("", (), {"id": None})()).id
 
+    mei = employee_objects.get("mei.lin@glowspa.com")
+    zara = employee_objects.get("zara.abdullah@glowspa.com")
+    classic = svc_by_name.get("Classic Facial")
+    hydra = svc_by_name.get("Hydra Facial")
+
+    # Pending appointments for active chat sessions — find the next available weekday
+    def next_weekday(n: int) -> date:
+        d = today + timedelta(days=1)
+        count = 0
+        while True:
+            if d.weekday() < 5:  # Mon–Fri
+                count += 1
+                if count == n:
+                    return d
+            d += timedelta(days=1)
+
+    # Jessica: Classic Facial with Mei Lin, next Wednesday at 10:00
+    jessica_appt_date = next_weekday(3)  # ~3 business days out
+    jessica_appt_start = _dt(jessica_appt_date, 10, 0)
+    jessica_appt_end = jessica_appt_start + timedelta(minutes=60)
+    jessica_appt_time_str = jessica_appt_start.strftime("%A, %-d %b at %-I:%M %p")
+
+    # Nadia: Hydra Facial with Zara, day after Jessica's slot
+    nadia_appt_date = next_weekday(4)  # ~4 business days out
+    nadia_appt_start = _dt(nadia_appt_date, 15, 0)
+    nadia_appt_end = nadia_appt_start + timedelta(minutes=90)
+    nadia_appt_time_str = nadia_appt_start.strftime("%A, %-d %b at %-I:%M %p")
+
     async def _make_conv(
         customer,
         status: ConversationStatus,
@@ -1075,14 +1120,14 @@ async def _seed_chat(
         messages: list[tuple[MessageRole, str]],
         outlet_id: str | None = None,
         summary: str | None = None,
-    ) -> None:
+    ) -> Conversation | None:
         if customer is None:
-            return
+            return None
         existing = await conv_dao.list_by_customer(customer.id)
         # Only skip if a conversation with matching status already exists
         if any(c.status == status for c in existing):
             click.echo(f"  skip  {status.value} conv for {customer.name}")
-            return
+            return None
         conv = Conversation.new(customer_id=customer.id, platform=platform, outlet_id=outlet_id)
         conv.status = status
         if summary:
@@ -1091,6 +1136,7 @@ async def _seed_chat(
         for role, content in messages:
             await msg_dao.create(Message.new(conv.id, role, content))
         click.echo(f"  added {status.value} conv for {customer.name}")
+        return conv
 
     # ── Sarah: resolved booking conversation at KLCC ──────────────────────────
     await _make_conv(
@@ -1161,7 +1207,40 @@ async def _seed_chat(
         ],
     )
 
-    # ── Jessica: active conversation — mid-booking ────────────────────────────
+    # ── Jessica: active conversation — booked pending confirmation ────────────
+    # Create a pending_confirmation appointment for Jessica, then seed the chat
+    # that references it so the outlet admin sees it in the pending confirmations banner
+    jessica_existing_appt = None
+    if jessica and classic and mei and klcc_id:
+        from sqlalchemy import select as sa_select
+        from booking_agent.infrastructure.orm import Appointment as AppointmentORM
+
+        result = await appt_dao.session.execute(
+            sa_select(AppointmentORM).where(
+                AppointmentORM.customer_id == jessica.id,
+                AppointmentORM.status == "pending_confirmation",
+            )
+        )
+        jessica_existing_appt = result.scalar_one_or_none()
+        if jessica_existing_appt is None:
+            appt = Appointment.new(
+                title=classic.name,
+                start_time=jessica_appt_start,
+                end_time=jessica_appt_end,
+                employee_id=mei.id,
+                customer_id=jessica.id,
+                service_id=classic.id,
+                outlet_id=klcc_id,
+            )
+            appt.status = AppointmentStatus.PENDING_CONFIRMATION
+            await appt_dao.create(appt)
+            jessica_existing_appt = appt
+            click.echo(
+                f"  added pending_confirmation appointment for Jessica ({jessica_appt_time_str})"
+            )
+        else:
+            click.echo("  skip  Jessica pending appointment already exists")
+
     await _make_conv(
         jessica,
         ConversationStatus.ACTIVE,
@@ -1179,13 +1258,43 @@ async def _seed_chat(
             ),
             (
                 MessageRole.ASSISTANT,
-                "For the Classic Facial, Mei Lin has availability this Wednesday at 10:00 AM and Friday at 2:00 PM at KLCC. Which would suit you?",
+                f"For the Classic Facial, Mei Lin has availability {jessica_appt_time_str} at KLCC. I've placed a booking request for that slot — our team will confirm it shortly. Is there anything else I can help with?",
             ),
         ],
     )
 
-    # ── Nadia: active conversation — asking about Bangsar ────────────────────
-    # This tests outlet auto-routing (customer asks about Bangsar)
+    # ── Nadia: active conversation — booked pending confirmation at Bangsar ───
+    nadia_existing_appt = None
+    if nadia and hydra and zara and bangsar_id:
+        from sqlalchemy import select as sa_select
+        from booking_agent.infrastructure.orm import Appointment as AppointmentORM
+
+        result = await appt_dao.session.execute(
+            sa_select(AppointmentORM).where(
+                AppointmentORM.customer_id == nadia.id,
+                AppointmentORM.status == "pending_confirmation",
+            )
+        )
+        nadia_existing_appt = result.scalar_one_or_none()
+        if nadia_existing_appt is None:
+            appt = Appointment.new(
+                title=hydra.name,
+                start_time=nadia_appt_start,
+                end_time=nadia_appt_end,
+                employee_id=zara.id,
+                customer_id=nadia.id,
+                service_id=hydra.id,
+                outlet_id=bangsar_id,
+            )
+            appt.status = AppointmentStatus.PENDING_CONFIRMATION
+            await appt_dao.create(appt)
+            nadia_existing_appt = appt
+            click.echo(
+                f"  added pending_confirmation appointment for Nadia ({nadia_appt_time_str})"
+            )
+        else:
+            click.echo("  skip  Nadia pending appointment already exists")
+
     await _make_conv(
         nadia,
         ConversationStatus.ACTIVE,
@@ -1200,7 +1309,7 @@ async def _seed_chat(
             (MessageRole.CUSTOMER, "I'd like the Hydra Facial."),
             (
                 MessageRole.ASSISTANT,
-                "Great choice! Zara specialises in the Hydra Facial at our Bangsar outlet. She has openings this Friday at 3:00 PM and Saturday at 11:00 AM. Which works for you?",
+                f"Great choice! Zara specialises in the Hydra Facial at our Bangsar outlet. I've placed a booking request for {nadia_appt_time_str} with Zara — our team will confirm it shortly. Let us know if you'd like a different time!",
             ),
         ],
     )

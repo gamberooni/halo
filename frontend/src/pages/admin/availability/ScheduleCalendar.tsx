@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -13,6 +13,7 @@ interface Employee {
 
 interface CalendarBlock {
   employee_id: string;
+  employee_name: string | null;
   date: string;
   start_time: string;
   end_time: string;
@@ -147,13 +148,21 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
     if (outletIdProp) setSelectedOutletId(outletIdProp);
   }, [outletIdProp]);
 
-  function buildEmployeeMap() {
-    return Object.fromEntries(employees.map((e) => [e.id, e]));
-  }
+  const employeeNameCache = useMemo(() => {
+    const cache: Record<string, string> = {};
+    for (const b of blocks) {
+      if (b.employee_name && !cache[b.employee_id]) {
+        cache[b.employee_id] = b.employee_name;
+      }
+    }
+    for (const e of employees) {
+      if (!cache[e.id]) cache[e.id] = e.name;
+    }
+    return cache;
+  }, [blocks, employees]);
 
   function getEmployeeTitle(empId: string) {
-    const map = buildEmployeeMap();
-    return map[empId]?.name ?? empId;
+    return employeeNameCache[empId] ?? empId;
   }
 
   const fetchCalendar = useCallback(

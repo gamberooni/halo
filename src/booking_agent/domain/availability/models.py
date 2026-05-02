@@ -164,6 +164,7 @@ CalendarBlockType = Literal["schedule", "rule", "override", "leave", "closure"]
 
 class CalendarBlock(BaseModel):
     employee_id: str
+    employee_name: str | None = None
     date: date
     start_time: str
     end_time: str

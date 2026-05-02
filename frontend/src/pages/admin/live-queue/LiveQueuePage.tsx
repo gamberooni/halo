@@ -141,6 +141,7 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
         conversationId={selectedId}
         isAdmin={isGlobalAdmin}
         outlets={outlets}
+        outletId={outletId}
         onClose={() => { setSelectedId(null); fetchConversations(); }}
       />
     );

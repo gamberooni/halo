@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -9,6 +9,7 @@ import { Sheet, Button, Badge, MultiSelectFilter, Input } from "../../../compone
 import NewAppointmentForm from "./NewAppointmentForm";
 import AgendaPanel from "./AgendaPanel";
 import AppointmentsTable from "./AppointmentsTable";
+import { useAuth } from "../../../lib/auth";
 
 interface Appointment {
   id: string;
@@ -27,7 +28,7 @@ interface Appointment {
 }
 
 interface Employee { id: string; name: string; service_ids?: string[]; is_active?: boolean; }
-interface Customer { id: string; name: string; }
+interface Customer { id: string; name: string; email: string; phone: string | null; }
 interface Service { id: string; name: string; duration_minutes: number; }
 interface AvailableEmployee { employee: Employee; slots: { start: string; end: string }[]; }
 
@@ -66,6 +67,10 @@ export default function AppointmentsPage({
   outletId?: string;
   hideEmployeeFilter?: boolean;
 } = {}) {
+  const { user } = useAuth();
+  const isStaff = user?.role === "staff";
+  const canManage = user?.role === "admin" || user?.role === "outlet_admin";
+
   const [allAppts, setAllAppts] = useState<Appointment[]>([]);
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
   const [showBooking, setShowBooking] = useState(false);
@@ -103,10 +108,11 @@ export default function AppointmentsPage({
     api.get("/employees", { params: empParams }).then((r) => setEmployees(r.data));
     const custUrl = outletId ? `/outlets/${outletId}/customers` : "/customers";
     api.get(custUrl).then((r) => setCustomers(r.data));
-    api.get("/services").then((r) => setServices(r.data));
+    const svcUrl = outletId ? `/outlets/${outletId}/services` : "/services";
+    api.get(svcUrl).then((r) => setServices(r.data));
   }, [outletId, employeeId]);
 
-  async function fetchAppointments() {
+  const fetchAppointments = useCallback(async () => {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const end = new Date(now.getFullYear(), now.getMonth() + 2, 0).toISOString();
@@ -116,7 +122,7 @@ export default function AppointmentsPage({
     const res = await api.get(url, { params });
     const appts: Appointment[] = res.data.appointments || res.data;
     setAllAppts(Array.isArray(appts) ? appts : []);
-  }
+  }, [outletId, employeeId]);
 
   useEffect(() => { fetchAppointments(); }, [outletId, employeeId]);
 
@@ -143,7 +149,10 @@ export default function AppointmentsPage({
     start: a.start_time,
     end: a.end_time,
     status: a.status,
-    backgroundColor: a.status === "cancelled" ? "#ef4444" : "#3b82f6",
+    backgroundColor:
+      a.status === "cancelled" ? "#ef4444"
+      : a.status === "pending_confirmation" ? "#f59e0b"
+      : "#3b82f6",
     extendedProps: {
       title: a.title,
       customer_name: a.customer_name,
@@ -156,6 +165,20 @@ export default function AppointmentsPage({
   }));
 
   const visibleEvents = showCancelled ? events : events.filter((e) => e.status !== "cancelled");
+
+  const pendingAppts = allAppts.filter((a) => {
+    if (a.status !== "pending_confirmation") return false;
+    // Staff only see their own pending appointments
+    if (isStaff) return a.employee_id === user?.employee_id;
+    return true;
+  });
+
+  async function handleConfirm() {
+    if (!selectedAppt) return;
+    await api.post(`/appointments/${selectedAppt.id}/confirm`);
+    setSelectedAppt(null);
+    fetchAppointments();
+  }
 
   async function handleCancel() {
     if (!selectedAppt) return;
@@ -316,9 +339,63 @@ export default function AppointmentsPage({
               {showAgenda ? "Hide Agenda" : "Agenda"}
             </button>
           )}
-          <Button onClick={() => setShowBooking(true)}>New Appointment</Button>
+          {!isStaff && (
+            <Button onClick={() => setShowBooking(true)}>New Appointment</Button>
+          )}
         </div>
       </div>
+
+      {/* Pending confirmations banner */}
+      {pendingAppts.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
+          <p className="text-sm font-semibold text-amber-800 mb-2">
+            {pendingAppts.length} appointment{pendingAppts.length > 1 ? "s" : ""} pending confirmation
+            {isStaff && <span className="ml-1 font-normal">(awaiting manager approval)</span>}
+          </p>
+          <div className="space-y-2">
+            {pendingAppts.map((a) => (
+              <div key={a.id} className="flex items-center justify-between bg-white rounded border border-amber-200 px-3 py-2">
+                <div className="text-sm">
+                  <span className="font-medium">{a.customer_name || a.title}</span>
+                  {a.employee_name && <span className="text-gray-500"> · {a.employee_name}</span>}
+                  <span className="text-gray-500"> · {new Date(a.start_time).toLocaleString()}</span>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    onClick={() => { setSelectedAppt(a); setIsEditing(false); }}
+                  >
+                    View
+                  </Button>
+                  {canManage && (
+                    <>
+                      <Button
+                        onClick={async () => {
+                          await api.post(`/appointments/${a.id}/confirm`);
+                          fetchAppointments();
+                        }}
+                      >
+                        Confirm
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        onClick={async () => {
+                          if (confirm("Decline this appointment?")) {
+                            await api.delete(`/appointments/${a.id}`);
+                            fetchAppointments();
+                          }
+                        }}
+                      >
+                        Decline
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -435,14 +512,26 @@ export default function AppointmentsPage({
             </div>
             <div>
               <p className="text-sm text-gray-500">Status</p>
-              <Badge variant={selectedAppt.status === "cancelled" ? "destructive" : "success"}>
-                {selectedAppt.status}
+              <Badge variant={
+                selectedAppt.status === "cancelled" ? "destructive"
+                : selectedAppt.status === "pending_confirmation" ? "warning"
+                : "success"
+              }>
+                {selectedAppt.status === "pending_confirmation" ? "Pending Confirmation"
+                : selectedAppt.status}
               </Badge>
             </div>
             {selectedAppt.status === "confirmed" && (
               <div className="flex gap-2 pt-2">
                 <Button variant="outline" onClick={handleStartEdit}>Edit</Button>
                 <Button variant="destructive" onClick={handleCancel}>Cancel Appointment</Button>
+              </div>
+            )}
+            {selectedAppt.status === "pending_confirmation" && (
+              <div className="flex gap-2 pt-2">
+                <Button onClick={handleConfirm}>Confirm</Button>
+                <Button variant="outline" onClick={handleStartEdit}>Edit</Button>
+                <Button variant="destructive" onClick={handleCancel}>Decline</Button>
               </div>
             )}
           </div>
@@ -529,7 +618,11 @@ export default function AppointmentsPage({
       </Sheet>
 
       <Sheet open={showBooking} onClose={() => setShowBooking(false)} title="New Appointment">
-        <NewAppointmentForm onDone={() => { setShowBooking(false); fetchAppointments(); }} />
+        <NewAppointmentForm
+          onDone={() => { setShowBooking(false); fetchAppointments(); }}
+          outletId={outletId}
+          customers={customers}
+        />
       </Sheet>
     </div>
   );

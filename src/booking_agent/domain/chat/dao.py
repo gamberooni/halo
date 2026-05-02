@@ -102,6 +102,17 @@ class ConversationDAO:
         )
         return [_conversation_from_row(r) for r in result.scalars().all()]
 
+    async def list_by_outlet_and_statuses(
+        self, outlet_id: str, statuses: list[ConversationStatus]
+    ) -> list[Conversation]:
+        result = await self.session.execute(
+            select(ConversationORM)
+            .where(ConversationORM.outlet_id == outlet_id)
+            .where(ConversationORM.status.in_(statuses))
+            .order_by(ConversationORM.updated_at.desc())
+        )
+        return [_conversation_from_row(r) for r in result.scalars().all()]
+
     async def update_status(self, conversation_id: str, status: ConversationStatus) -> Conversation:
         row = await self.session.get(ConversationORM, conversation_id)
         if row is None:

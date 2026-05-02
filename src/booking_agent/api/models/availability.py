@@ -148,6 +148,7 @@ class OverrideOut(BaseModel):
 
 class CalendarBlockOut(BaseModel):
     employee_id: str
+    employee_name: str | None = None
     date: date
     start_time: str
     end_time: str
@@ -163,6 +164,7 @@ class CalendarBlockOut(BaseModel):
     def from_domain(cls, block: CalendarBlock) -> CalendarBlockOut:
         return cls(
             employee_id=block.employee_id,
+            employee_name=block.employee_name,
             date=block.date,
             start_time=block.start_time,
             end_time=block.end_time,
