@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import api from "../../../api/axios-instance";
-import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Toast } from "../../../components/ui";
+import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { toast } from "sonner";
 
 interface OutletService {
   id: string;
@@ -13,7 +14,6 @@ interface OutletService {
 export default function OutletServicesPage({ outletId }: { outletId?: string }) {
   const [services, setServices] = useState<OutletService[]>([]);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
 
   async function fetchServices() {
     if (!outletId) return;
@@ -34,18 +34,16 @@ export default function OutletServicesPage({ outletId }: { outletId?: string }) 
 
   async function toggleService(svc: OutletService) {
     const next = !svc.outlet_is_active;
-    // Optimistic update
     setServices((prev) =>
       prev.map((s) => s.id === svc.id ? { ...s, outlet_is_active: next } : s)
     );
     try {
       await api.patch(`/outlets/${outletId}/services/${svc.id}`, { is_active: next });
     } catch {
-      // Revert on failure
       setServices((prev) =>
         prev.map((s) => s.id === svc.id ? { ...s, outlet_is_active: svc.outlet_is_active } : s)
       );
-      setToast("Failed to update service. Please try again.");
+      toast.error("Failed to update service. Please try again.");
     }
   }
 
@@ -106,8 +104,6 @@ export default function OutletServicesPage({ outletId }: { outletId?: string }) 
           </TableBody>
         </Table>
       )}
-
-      {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
     </div>
   );
 }

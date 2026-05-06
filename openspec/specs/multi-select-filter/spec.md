@@ -1,7 +1,9 @@
 ## ADDED Requirements
 
 ### Requirement: MultiSelectFilter component provides checkbox-based filtering with inline search
-The admin SPA SHALL include a `MultiSelectFilter` dropdown component that displays a trigger button showing the filter label and selected count (e.g. "Employees (2)"). When opened, the dropdown SHALL contain: (1) a text input for filtering the checkbox list by name using case-insensitive `includes()` match, (2) a "Select all" / "Deselect all" toggle checkbox that selects or deselects all currently visible items, and (3) a scrollable list of checkboxes (max height ~12rem, overflow-y-auto). The toggle checkbox label SHALL read "Select all" when not all visible items are checked, and "Deselect all" when all visible items are checked. Clicking outside the dropdown SHALL close it.
+The admin SPA SHALL include a `MultiSelectFilter` component that displays a trigger button showing the filter label and selected count (e.g. "Employees (2)"). When opened, the dropdown SHALL contain: (1) a text input for filtering the checkbox list by name using case-insensitive match, (2) a "Select all" / "Deselect all" toggle that selects or deselects all currently visible items, and (3) a scrollable list of checkboxes (max height ~12rem, overflow-y-auto). The toggle label SHALL read "Select all" when not all visible items are checked, and "Deselect all" when all visible items are checked. Clicking outside the dropdown SHALL close it.
+
+The component's external API (`label: string`, `items: { id: string; name: string }[]`, `selected: Set<string>`, `onChange: (next: Set<string>) => void`) SHALL remain unchanged. The internal implementation SHALL use shadcn/ui `Popover` + `Command` + `CommandInput` + `CommandItem` instead of the previous hand-rolled implementation. Radix `Popover` SHALL handle dismiss-on-outside-click and z-index stacking automatically — no manual `document.addEventListener` or `z-50` class SHALL be used.
 
 #### Scenario: Select individual items
 - **WHEN** staff opens the employee filter and checks "Alice" and "Bob"
@@ -30,3 +32,7 @@ The admin SPA SHALL include a `MultiSelectFilter` dropdown component that displa
 #### Scenario: Combined filters intersect
 - **WHEN** staff selects 2 employees and 1 service
 - **THEN** only appointments matching both the selected employees AND the selected service are shown
+
+#### Scenario: Keyboard navigation works in the dropdown
+- **WHEN** the dropdown is open and staff uses arrow keys
+- **THEN** focus moves through the list items and Enter toggles the focused item (provided by Radix Command keyboard handling)

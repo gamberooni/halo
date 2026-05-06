@@ -1,4 +1,6 @@
+import { toast } from "sonner";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
+import { Shield } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { RequireRole } from "../../../lib/auth";
 import {
@@ -7,12 +9,21 @@ import {
   Badge,
   Sheet,
   Dialog,
+  Skeleton,
   Table,
   TableHeader,
   TableBody,
   TableRow,
   TableHead,
   TableCell,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "../../../components/ui";
 
 interface User {
@@ -136,6 +147,8 @@ function PasswordField({
 export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   // Create sheet
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -159,8 +172,15 @@ export default function UsersPage() {
   const [resetCopied, setResetCopied] = useState(false);
 
   const fetchUsers = useCallback(async () => {
-    const res = await api.get("/admin/users");
-    setUsers(res.data);
+    setIsLoading(true);
+    try {
+      const res = await api.get("/admin/users");
+      setUsers(res.data);
+    } catch {
+      toast.error("Failed to load users");
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   const fetchEmployees = useCallback(async () => {
@@ -226,10 +246,15 @@ export default function UsersPage() {
   }
 
   async function handleDeactivate(userId: string) {
-    if (!confirm("Deactivate this user? They will no longer be able to log in.")) return;
-    await api.delete(`/admin/users/${userId}`);
-    fetchUsers();
-    fetchEmployees();
+    setConfirmState({
+      open: true,
+      message: "Deactivate this user? They will no longer be able to log in.",
+      onConfirm: async () => {
+        await api.delete(`/admin/users/${userId}`);
+        fetchUsers();
+        fetchEmployees();
+      },
+    });
   }
 
   function openResetConfirm(user: User) {
@@ -283,7 +308,28 @@ export default function UsersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map((u) => (
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={6}>
+                    <Skeleton className="h-10 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : users.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="py-12 text-center">
+                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                    <Shield className="size-10 opacity-40" />
+                    <div>
+                      <p className="font-medium">No users found</p>
+                      <p className="text-sm">Create a user to grant admin access</p>
+                    </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+            users.map((u) => (
               <TableRow key={u.id} className={!u.is_active ? "opacity-50" : ""}>
                 <TableCell className="font-medium">{u.email}</TableCell>
                 <TableCell>
@@ -324,7 +370,8 @@ export default function UsersPage() {
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+            ))
+            )}
           </TableBody>
         </Table>
 
@@ -521,6 +568,21 @@ export default function UsersPage() {
             </div>
           </Dialog>
         )}
+
+        <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Deactivate User</AlertDialogTitle>
+              <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+                Deactivate
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </RequireRole>
   );

@@ -1,4 +1,6 @@
+import { toast } from "sonner";
 import { useState, useEffect, useRef, type FormEvent } from "react";
+import { FileText } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
   Button,
@@ -6,6 +8,7 @@ import {
   Badge,
   Dialog,
   Sheet,
+  Skeleton,
   Table,
   TableHeader,
   TableBody,
@@ -259,6 +262,7 @@ function ReplySnippetsTab() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editSnippet, setEditSnippet] = useState<ReplySnippet | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   // form fields
   const [title, setTitle] = useState("");
@@ -271,16 +275,23 @@ function ReplySnippetsTab() {
   const [deleteTarget, setDeleteTarget] = useState<ReplySnippet | null>(null);
 
   async function fetchSnippets() {
-    const params: Record<string, string | boolean> = {};
-    if (showInactive) params.is_active = false;
-    const [snippetsRes, varsRes] = await Promise.all([
-      api.get<ReplySnippet[]>("/admin/templates/snippets", {
-        params: showInactive ? {} : { is_active: true },
-      }),
-      api.get<SnippetVariable[]>("/admin/templates/snippets/variables"),
-    ]);
-    setSnippets(snippetsRes.data);
-    setVariables(varsRes.data);
+    setIsLoading(true);
+    try {
+      const params: Record<string, string | boolean> = {};
+      if (showInactive) params.is_active = false;
+      const [snippetsRes, varsRes] = await Promise.all([
+        api.get<ReplySnippet[]>("/admin/templates/snippets", {
+          params: showInactive ? {} : { is_active: true },
+        }),
+        api.get<SnippetVariable[]>("/admin/templates/snippets/variables"),
+      ]);
+      setSnippets(snippetsRes.data);
+      setVariables(varsRes.data);
+    } catch {
+      toast.error("Failed to load snippets");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -394,7 +405,7 @@ function ReplySnippetsTab() {
       )}
 
       {/* Snippet list */}
-      {displayed.length === 0 ? (
+      {displayed.length === 0 && !isLoading ? (
         <p className="text-sm text-gray-400 py-8 text-center">No snippets found.</p>
       ) : (
         <Table>
@@ -408,7 +419,28 @@ function ReplySnippetsTab() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {displayed.map((s) => (
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={5}>
+                    <Skeleton className="h-10 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : displayed.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-12 text-center">
+                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                    <FileText className="size-10 opacity-40" />
+                    <div>
+                      <p className="font-medium">No snippets yet</p>
+                      <p className="text-sm">Add reply snippets to speed up customer responses</p>
+                    </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+            displayed.map((s) => (
               <TableRow key={s.id} className={s.is_active ? "" : "opacity-50"}>
                 <TableCell>
                   <div className="font-medium text-sm">{s.title}</div>
@@ -440,7 +472,8 @@ function ReplySnippetsTab() {
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+            ))
+            )}
           </TableBody>
         </Table>
       )}

@@ -1,7 +1,9 @@
+import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import Fuse from "fuse.js";
+import { MessageSquare } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Badge, Button, Input } from "../../../components/ui";
+import { Badge, Button, Input, Skeleton } from "../../../components/ui";
 import TakeoverPanel from "./TakeoverPanel";
 import { useAuth } from "../../../lib/auth";
 
@@ -69,8 +71,10 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [routingId, setRoutingId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
   async function fetchConversations() {
+    setIsLoading(true);
     try {
       const params: Record<string, string> = {};
       if (activeStatuses.size > 0 && activeStatuses.size < ALL_STATUS_KEYS.length) {
@@ -83,6 +87,8 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
       setConversations(Array.isArray(res.data) ? res.data : []);
     } catch {
       setConversations([]);
+    } finally {
+      setIsLoading(false);
     }
   }
 
@@ -176,10 +182,20 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
       </div>
 
       <div className="space-y-3">
-        {displayed.length === 0 && (
-          <p className="text-gray-500 text-sm">No conversations found.</p>
-        )}
-        {displayed.map((c) => {
+        {isLoading ? (
+          Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-lg" />
+          ))
+        ) : displayed.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 text-muted-foreground py-12">
+            <MessageSquare className="size-10 opacity-40" />
+            <div className="text-center">
+              <p className="font-medium">No conversations</p>
+              <p className="text-sm">All caught up — no active escalations</p>
+            </div>
+          </div>
+        ) : (
+        displayed.map((c) => {
           const isUnassigned = isGlobalAdmin && !c.outlet_id;
           return (
             <div
@@ -248,7 +264,8 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

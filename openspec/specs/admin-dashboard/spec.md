@@ -11,15 +11,37 @@ The system SHALL include `orval.config.ts` that points to `http://localhost:8000
 - **THEN** `useGetEmployees()` React Query hook is importable from `frontend/src/api/generated/`
 
 ### Requirement: Admin layout has a persistent sidebar and top header
-The admin SPA SHALL render a sidebar with navigation links to: Dashboard, Employees, Services, Customers, Appointments, Availability, Live Queue, Chat History. A top header SHALL show the current user's name, a logout button, and a Live Queue badge showing the count of `pending_human` conversations.
+The admin SPA SHALL render a sidebar with navigation links to all role-appropriate views. Each navigation link SHALL include a `lucide-react` icon rendered to the left of the label text. A top header SHALL show the current outlet name (when in outlet/staff view). The Live Queue badge SHALL show the count of `pending_human` conversations. A `<Toaster position="bottom-right" />` from `sonner` SHALL be mounted in the layout root and replace any per-page `Toast` state.
 
-#### Scenario: Sidebar navigation
-- **WHEN** the admin clicks "Employees" in the sidebar
-- **THEN** the main content area renders the employees list view
+The sidebar SHALL render the following nav items with their assigned icons when visible to the current role:
+
+| Nav item | Icon |
+|---|---|
+| Outlets | `Building2` |
+| Closures | `CalendarOff` |
+| Employees | `Users` |
+| Services | `Briefcase` |
+| Customers | `UserCircle` |
+| Live Queue | `MessageSquareWarning` |
+| Templates | `FileText` |
+| Blasts | `Megaphone` |
+| Users | `ShieldUser` |
+| Appointments | `CalendarCheck` |
+| Availability | `CalendarClock` |
+
+The "Sign Out" control SHALL include a `LogOut` icon. All nav item icons SHALL inherit color from the surrounding text via `currentColor` and SHALL NOT have explicit `w-*` / `h-*` size classes.
+
+#### Scenario: Sidebar navigation with icons
+- **WHEN** the admin sidebar is rendered
+- **THEN** each visible nav item shows its assigned icon to the left of the label text with consistent vertical alignment
 
 #### Scenario: Live Queue badge updates
 - **WHEN** an SSE `escalation` event is received
-- **THEN** the Live Queue badge increments and a toast notification appears
+- **THEN** the Live Queue badge increments and a sonner toast notification appears in the bottom-right corner
+
+#### Scenario: Sonner Toaster is mounted once
+- **WHEN** `AdminLayout` renders
+- **THEN** exactly one `<Toaster />` from `sonner` is present in the DOM; no per-page `Toast` component exists
 
 ### Requirement: Employees view supports full CRUD and service assignments
 The employees view SHALL list all employees in a table with columns: name, email, phone, is_active, assigned services (pill badges). Inline actions: edit (opens a Sheet), deactivate/reactivate, assign/unassign services via a multi-select dropdown. A fuse.js fuzzy search bar SHALL appear between the page header and the table, filtering employees by name, email, and phone in real-time.

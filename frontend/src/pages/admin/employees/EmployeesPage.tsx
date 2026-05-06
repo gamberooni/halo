@@ -1,7 +1,9 @@
+import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
+import { Users } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Employee {
   id: string;
@@ -58,6 +60,7 @@ export default function EmployeesPage({
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [allServices, setAllServices] = useState<Service[]>([]);
   const [allOutlets, setAllOutlets] = useState<Outlet[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editEmployee, setEditEmployee] = useState<Employee | null>(null);
   const [name, setName] = useState("");
@@ -70,6 +73,8 @@ export default function EmployeesPage({
 
   // Leave state
   const [leaves, setLeaves] = useState<EmployeeLeave[]>([]);
+  const [leavesLoading, setLeavesLoading] = useState(false);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
   const [leaveFromDate, setLeaveFromDate] = useState("");
   const [leaveToDate, setLeaveToDate] = useState("");
   const [leaveType, setLeaveType] = useState("annual_leave");
@@ -82,10 +87,17 @@ export default function EmployeesPage({
   const displayedEmployees = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : employees;
 
   async function fetchEmployees() {
-    const params: Record<string, string> = { include_inactive: "true" };
-    if (outletId) params.outlet_id = outletId;
-    const res = await api.get("/employees", { params });
-    setEmployees(res.data);
+    setIsLoading(true);
+    try {
+      const params: Record<string, string> = { include_inactive: "true" };
+      if (outletId) params.outlet_id = outletId;
+      const res = await api.get("/employees", { params });
+      setEmployees(res.data);
+    } catch {
+      toast.error("Failed to load employees");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function fetchServices() {
@@ -159,11 +171,14 @@ export default function EmployeesPage({
   }
 
   async function fetchLeaves(empId: string) {
+    setLeavesLoading(true);
     try {
       const res = await api.get<EmployeeLeave[]>(`/employees/${empId}/leave`);
       setLeaves(res.data ?? []);
     } catch {
       setLeaves([]);
+    } finally {
+      setLeavesLoading(false);
     }
   }
 
@@ -180,9 +195,15 @@ export default function EmployeesPage({
   }
 
   async function deleteLeave(leaveId: string) {
-    if (!editEmployee || !confirm("Delete this leave record?")) return;
-    await api.delete(`/employees/${editEmployee.id}/leave/${leaveId}`);
-    fetchLeaves(editEmployee.id);
+    if (!editEmployee) return;
+    setConfirmState({
+      open: true,
+      message: "This will permanently remove the leave record.",
+      onConfirm: async () => {
+        await api.delete(`/employees/${editEmployee.id}/leave/${leaveId}`);
+        fetchLeaves(editEmployee.id);
+      },
+    });
   }
 
   function openCreate() {
@@ -223,7 +244,7 @@ export default function EmployeesPage({
           onChange={(e) => setSearchQuery(e.target.value)}
         />
       </div>
-      {displayedEmployees.length === 0 ? (
+      {displayedEmployees.length === 0 && !isLoading ? (
         <p className="text-sm text-gray-500">No employees found.</p>
       ) : (
       <Table>
@@ -240,7 +261,28 @@ export default function EmployeesPage({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {displayedEmployees.map((emp) => (
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={i}>
+                <TableCell colSpan={hideOutletColumn ? 7 : 8}>
+                  <Skeleton className="h-10 w-full" />
+                </TableCell>
+              </TableRow>
+            ))
+          ) : displayedEmployees.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={hideOutletColumn ? 7 : 8} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <Users className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No employees found</p>
+                    <p className="text-sm">Try adjusting your search or add a new employee</p>
+                  </div>
+                </div>
+              </TableCell>
+            </TableRow>
+          ) : (
+          displayedEmployees.map((emp) => (
             <TableRow key={emp.id} className={!emp.is_active ? "opacity-50" : ""}>
               <TableCell className="font-medium">{emp.name}</TableCell>
               <TableCell>{emp.email}</TableCell>
@@ -293,7 +335,8 @@ export default function EmployeesPage({
                 </div>
               </TableCell>
             </TableRow>
-          ))}
+          ))
+          )}
         </TableBody>
       </Table>
       )}
@@ -432,7 +475,13 @@ export default function EmployeesPage({
               </div>
 
               {/* Leave List */}
-              {leaves.length === 0 ? (
+              {leavesLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-full" />
+                  <Skeleton className="h-8 w-3/4" />
+                </div>
+              ) : leaves.length === 0 ? (
                 <p className="text-sm text-gray-400">No leave records</p>
               ) : (
                 <ul className="space-y-1">
@@ -453,6 +502,21 @@ export default function EmployeesPage({
           )}
         </form>
       </Sheet>
+
+      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Leave Record</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import FullCalendar from "@fullcalendar/react";
@@ -5,7 +6,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import api from "../../../api/axios-instance";
-import { Sheet, Button, Badge, MultiSelectFilter, Input } from "../../../components/ui";
+import { Sheet, Button, Badge, MultiSelectFilter, Input, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import NewAppointmentForm from "./NewAppointmentForm";
 import AgendaPanel from "./AgendaPanel";
 import AppointmentsTable from "./AppointmentsTable";
@@ -76,6 +77,7 @@ export default function AppointmentsPage({
   const [showBooking, setShowBooking] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("calendar");
   const [showAgenda, setShowAgenda] = useState(true);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   // Filter state
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -182,11 +184,15 @@ export default function AppointmentsPage({
 
   async function handleCancel() {
     if (!selectedAppt) return;
-    if (confirm("Cancel this appointment?")) {
-      await api.delete(`/appointments/${selectedAppt.id}`);
-      setSelectedAppt(null);
-      fetchAppointments();
-    }
+    setConfirmState({
+      open: true,
+      message: "Cancel this appointment?",
+      onConfirm: async () => {
+        await api.delete(`/appointments/${selectedAppt.id}`);
+        setSelectedAppt(null);
+        fetchAppointments();
+      },
+    });
   }
 
   function handleStartEdit() {
@@ -379,11 +385,15 @@ export default function AppointmentsPage({
                       </Button>
                       <Button
                         variant="destructive"
-                        onClick={async () => {
-                          if (confirm("Decline this appointment?")) {
-                            await api.delete(`/appointments/${a.id}`);
-                            fetchAppointments();
-                          }
+                        onClick={() => {
+                          setConfirmState({
+                            open: true,
+                            message: "Decline this appointment?",
+                            onConfirm: async () => {
+                              await api.delete(`/appointments/${a.id}`);
+                              fetchAppointments();
+                            },
+                          });
                         }}
                       >
                         Decline
@@ -624,6 +634,21 @@ export default function AppointmentsPage({
           customers={customers}
         />
       </Sheet>
+
+      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm Action</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

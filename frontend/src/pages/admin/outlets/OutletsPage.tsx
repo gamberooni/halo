@@ -1,8 +1,10 @@
+import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
+import { Building2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 
 interface Outlet {
   id: string;
@@ -22,6 +24,7 @@ export default function OutletsPage() {
   const navigate = useNavigate();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editOutlet, setEditOutlet] = useState<Outlet | null>(null);
   const [name, setName] = useState("");
@@ -40,8 +43,15 @@ export default function OutletsPage() {
   const displayedOutlets = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : outlets;
 
   async function fetchOutlets() {
-    const res = await api.get("/outlets", { params: { include_inactive: true } });
-    setOutlets(res.data);
+    setIsLoading(true);
+    try {
+      const res = await api.get("/outlets", { params: { include_inactive: true } });
+      setOutlets(res.data);
+    } catch {
+      toast.error("Failed to load outlets");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   async function fetchEmployees() {
@@ -138,7 +148,7 @@ export default function OutletsPage() {
         />
       </div>
 
-      {displayedOutlets.length === 0 ? (
+      {displayedOutlets.length === 0 && !isLoading ? (
         <p className="text-sm text-gray-500">No outlets found.</p>
       ) : (
         <Table>
@@ -151,7 +161,28 @@ export default function OutletsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {displayedOutlets.map((outlet) => (
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={4}>
+                    <Skeleton className="h-10 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : displayedOutlets.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4} className="py-12 text-center">
+                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                    <Building2 className="size-10 opacity-40" />
+                    <div>
+                      <p className="font-medium">No outlets found</p>
+                      <p className="text-sm">Add an outlet to get started</p>
+                    </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+            displayedOutlets.map((outlet) => (
               <TableRow key={outlet.id} className={!outlet.is_active ? "opacity-50" : ""}>
                 <TableCell className="font-medium">{outlet.name}</TableCell>
                 <TableCell>{outlet.address || "-"}</TableCell>
@@ -179,7 +210,8 @@ export default function OutletsPage() {
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+            ))
+            )}
           </TableBody>
         </Table>
       )}

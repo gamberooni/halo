@@ -1,5 +1,120 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import Fuse from "fuse.js";
+import { CheckIcon, ChevronsUpDown } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "./command";
+import { cn } from "@/lib/utils";
+
+export function MultiSelectFilter<T extends { id: string; name: string }>({
+  label,
+  items,
+  selected,
+  onChange,
+}: {
+  label: string;
+  items: T[];
+  selected: Set<string>;
+  onChange: (selected: Set<string>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const visible = useMemo(() => {
+    if (!search.trim()) return items;
+    const q = search.toLowerCase();
+    return items.filter((i) => i.name.toLowerCase().includes(q));
+  }, [items, search]);
+
+  const allVisibleSelected = visible.length > 0 && visible.every((i) => selected.has(i.id));
+
+  function toggle(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onChange(next);
+  }
+
+  function toggleAll() {
+    const next = new Set(selected);
+    if (allVisibleSelected) {
+      visible.forEach((i) => next.delete(i.id));
+    } else {
+      visible.forEach((i) => next.add(i.id));
+    }
+    onChange(next);
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="h-9 rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-accent flex items-center gap-2"
+        >
+          {label}
+          {selected.size > 0 && (
+            <span className="bg-primary text-primary-foreground rounded-full px-1.5 py-0.5 text-xs">
+              {selected.size}
+            </span>
+          )}
+          <ChevronsUpDown className="ml-1 size-3.5 opacity-50 shrink-0" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-0" align="start">
+        <Command>
+          <CommandInput
+            placeholder="Search..."
+            value={search}
+            onValueChange={setSearch}
+          />
+          <CommandList>
+            <CommandEmpty>No matches</CommandEmpty>
+            <CommandGroup>
+              {/* Select-all toggle */}
+              {visible.length > 0 && (
+                <CommandItem
+                  onSelect={toggleAll}
+                  className="text-xs text-muted-foreground font-medium"
+                >
+                  <span
+                    className={cn(
+                      "mr-2 flex size-4 items-center justify-center rounded-sm border border-primary",
+                      allVisibleSelected ? "bg-primary text-primary-foreground" : "opacity-50",
+                    )}
+                  >
+                    {allVisibleSelected && <CheckIcon className="size-3" />}
+                  </span>
+                  {allVisibleSelected ? "Deselect all" : "Select all"}
+                </CommandItem>
+              )}
+              {visible.map((item) => (
+                <CommandItem key={item.id} onSelect={() => toggle(item.id)}>
+                  <span
+                    className={cn(
+                      "mr-2 flex size-4 items-center justify-center rounded-sm border border-primary",
+                      selected.has(item.id) ? "bg-primary text-primary-foreground" : "opacity-50",
+                    )}
+                  >
+                    {selected.has(item.id) && <CheckIcon className="size-3" />}
+                  </span>
+                  {item.name}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 
 export interface CustomerOption {
   id: string;

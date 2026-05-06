@@ -1,7 +1,9 @@
+import { toast } from "sonner";
 import { useState, useEffect, type FormEvent } from "react";
+import { Megaphone } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
-  Button, Input, Badge, Dialog, Sheet,
+  Button, Input, Badge, Dialog, Sheet, Skeleton,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
 } from "../../../components/ui";
 
@@ -299,8 +301,6 @@ export default function BlastsPage() {
         </div>
       </div>
 
-      {loading && <p className="text-sm text-gray-400">Loading...</p>}
-
       <Table>
         <TableHeader>
           <TableRow>
@@ -322,14 +322,28 @@ export default function BlastsPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {blasts.length === 0 && !loading && (
+          {loading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={i}>
+                <TableCell colSpan={tab === "drafts" ? 5 : 11}>
+                  <Skeleton className="h-10 w-full" />
+                </TableCell>
+              </TableRow>
+            ))
+          ) : blasts.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={tab === "drafts" ? 5 : 11} className="text-center text-gray-400">
-                No blasts found.
+              <TableCell colSpan={tab === "drafts" ? 5 : 11} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <Megaphone className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No blasts yet</p>
+                    <p className="text-sm">Create a blast to message your customers</p>
+                  </div>
+                </div>
               </TableCell>
             </TableRow>
-          )}
-          {blasts.map((b) => (
+          ) : (
+          blasts.map((b) => (
             <TableRow key={b.id} className="cursor-pointer" onClick={() => openDetail(b)}>
               <TableCell>{new Date(b.created_at).toLocaleDateString()}</TableCell>
               <TableCell className="capitalize">{b.platform}</TableCell>
@@ -356,7 +370,8 @@ export default function BlastsPage() {
                 </div>
               </TableCell>
             </TableRow>
-          ))}
+          ))
+          )}
         </TableBody>
       </Table>
 

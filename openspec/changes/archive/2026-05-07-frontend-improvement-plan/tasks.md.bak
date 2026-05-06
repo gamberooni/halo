@@ -1,0 +1,113 @@
+## 1. shadcn/ui Initialization & Design Tokens
+
+- [ ] 1.1 Run `npx shadcn@latest init` inside `frontend/` — answer prompts: framework=Vite, TypeScript=yes, CSS variables=yes, base color=Rose, CSS file=`src/index.css`
+- [ ] 1.2 Verify `frontend/components.json` was created and `frontend/src/components/ui/` contains individual component files
+- [ ] 1.3 Verify `frontend/src/index.css` now contains shadcn CSS variable block (`:root { --primary: ... }`) alongside `@import "tailwindcss"`
+- [ ] 1.4 Install remaining shadcn components: `npx shadcn@latest add skeleton alert-dialog popover command separator` (button, card, badge, table, sheet, dialog, input should already be added by init)
+- [ ] 1.5 Install sonner: `npm install sonner` inside `frontend/`
+- [ ] 1.6 Create re-export barrel `frontend/src/components/ui/index.ts` that re-exports Button, Input, Card, CardHeader, CardTitle, CardContent, CardFooter, Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Sheet, SheetContent, SheetHeader, SheetTitle, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, Separator from their individual shadcn files
+- [ ] 1.7 Delete the old hand-rolled `frontend/src/components/ui/index.tsx`
+- [ ] 1.8 Run `npm run build` inside `frontend/` and confirm zero TypeScript errors after the barrel swap
+
+## 2. Dead Scaffold File Cleanup
+
+- [ ] 2.1 Delete `frontend/src/App.tsx`
+- [ ] 2.2 Delete `frontend/src/App.css`
+- [ ] 2.3 Delete `frontend/src/main.tsx`
+- [ ] 2.4 Delete `frontend/src/assets/react.svg`
+- [ ] 2.5 Delete `frontend/src/assets/vite.svg`
+- [ ] 2.6 Run `npm run build` inside `frontend/` and confirm no errors referencing deleted files
+
+## 3. AdminLayout — Icons, Sonner, Banner
+
+- [ ] 3.1 Add Lucide icon imports to `AdminLayout.tsx`: `Building2`, `CalendarOff`, `Users`, `Briefcase`, `UserCircle`, `MessageSquareWarning`, `FileText`, `Megaphone`, `ShieldUser`, `CalendarCheck`, `CalendarClock`, `LogOut`
+- [ ] 3.2 Update `allNavItems` array (or the NavLink render) to include the icon component for each nav item per the icon assignment table in the spec
+- [ ] 3.3 Update the NavLink render to show `<Icon className="shrink-0" />` (no size class) alongside the label in a `flex items-center gap-2` wrapper
+- [ ] 3.4 Update the Sign Out button to include `<LogOut />` icon to the left of the "Sign Out" label
+- [ ] 3.5 Add `<Toaster position="bottom-right" />` from `sonner` inside the `AdminLayout` return, replacing the `{toast && <Toast ... />}` line
+- [ ] 3.6 Update `useSSE.ts`: remove the `toast` state from the hook's return value; call `toast("New escalation: ...", { id: "escalation" })` from `sonner` directly inside the SSE escalation handler
+- [ ] 3.7 Remove the `toast` destructure and `<Toast>` JSX from `AdminLayout` (now handled by Toaster + useSSE direct call)
+
+## 4. Sonner Toast Migration — Page Components
+
+- [ ] 4.1 `EmployeesPage.tsx` — remove `[toast, setToast]` state, replace all `setToast(...)` calls with `toast(...)` / `toast.error(...)` from sonner, remove `<Toast>` JSX
+- [ ] 4.2 `ServicesPage.tsx` — same pattern: remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.3 `CustomersPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.4 `OutletsPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.5 `ClosuresPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.6 `UsersPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.7 `BlastsPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.8 `TemplatesPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.9 `TakeoverPanel.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.10 `OutletServicesPage.tsx` — remove toast state, replace with sonner calls, remove `<Toast>` JSX
+- [ ] 4.11 Verify no file under `frontend/src/` still imports `Toast` from `components/ui`
+
+## 5. Sidebar Navigation Icons — Verification
+
+- [ ] 5.1 Start the dev server (`npm run dev` inside `frontend/`) and visually confirm each sidebar nav item shows its icon alongside the label
+- [ ] 5.2 Confirm the active nav item's icon inherits the active text color (no hardcoded color class on icon)
+- [ ] 5.3 Confirm the Sign Out control shows the `LogOut` icon
+
+## 6. Skeleton Loading States — Tables
+
+- [ ] 6.1 `EmployeesPage.tsx` — add `isLoading` check; render 5 `<Skeleton className="h-10 w-full" />` rows in place of table body when loading
+- [ ] 6.2 `ServicesPage.tsx` — same skeleton pattern
+- [ ] 6.3 `CustomersPage.tsx` — same skeleton pattern
+- [ ] 6.4 `OutletsPage.tsx` — same skeleton pattern
+- [ ] 6.5 `ClosuresPage.tsx` — same skeleton pattern
+- [ ] 6.6 `UsersPage.tsx` — same skeleton pattern
+- [ ] 6.7 `LiveQueuePage.tsx` — same skeleton pattern
+- [ ] 6.8 `BlastsPage.tsx` — same skeleton pattern
+- [ ] 6.9 `TemplatesPage.tsx` — same skeleton pattern for both Meta templates table and reply snippets table
+- [ ] 6.10 `AppointmentsTable.tsx` — same skeleton pattern for table view
+
+## 7. Skeleton Loading States — Sheets
+
+- [ ] 7.1 `EmployeesPage.tsx` edit sheet — add 3–4 `Skeleton` blocks in sheet body while employee detail is loading (if the sheet fetches on open)
+- [ ] 7.2 `CustomersPage.tsx` detail sheet — add 3–4 `Skeleton` blocks while customer detail loads
+- [ ] 7.3 `AppointmentsPage.tsx` detail sheet — add skeleton while appointment detail loads
+- [ ] 7.4 `TakeoverPanel.tsx` — add skeleton in conversation area while messages load
+
+## 8. Empty States — All Data Tables
+
+- [ ] 8.1 `EmployeesPage.tsx` — add empty state (Users icon + "No employees found" + hint) when `employees.length === 0 && !isLoading`
+- [ ] 8.2 `ServicesPage.tsx` — add empty state (Briefcase icon + "No services found" + hint)
+- [ ] 8.3 `CustomersPage.tsx` — add empty state (UserCircle icon + "No customers found" + hint)
+- [ ] 8.4 `OutletsPage.tsx` — add empty state (Building2 icon + "No outlets found" + hint)
+- [ ] 8.5 `ClosuresPage.tsx` — add empty state (CalendarOff icon + "No closures scheduled" + hint)
+- [ ] 8.6 `UsersPage.tsx` — add empty state (ShieldUser icon + "No users found" + hint)
+- [ ] 8.7 `LiveQueuePage.tsx` — add empty state (MessageSquareWarning icon + "No conversations" + hint)
+- [ ] 8.8 `BlastsPage.tsx` — add empty state (Megaphone icon + "No blasts yet" + hint)
+- [ ] 8.9 `AppointmentsTable.tsx` — add empty state (CalendarCheck icon + "No appointments match" + hint)
+- [ ] 8.10 `TemplatesPage.tsx` — add empty state for reply snippets table (FileText icon + "No snippets yet" + hint)
+
+## 9. AlertDialog — Replace confirm() Calls
+
+- [ ] 9.1 `EmployeesPage.tsx` — add `confirmState` local state; replace `confirm("Delete this leave record?")` with AlertDialog; wire Cancel/Delete buttons
+- [ ] 9.2 `CustomersPage.tsx` — replace `confirm("Delete this note?")` with AlertDialog (Delete Note)
+- [ ] 9.3 `AppointmentsPage.tsx` — replace `confirm("Cancel this appointment?")` and `confirm("Decline this appointment?")` with AlertDialog (two actions, one confirmState)
+- [ ] 9.4 `TakeoverPanel.tsx` — replace `confirm("Mark this conversation as resolved?...")` with AlertDialog (Resolve Conversation)
+- [ ] 9.5 `UsersPage.tsx` — replace `confirm("Deactivate this user?...")` with AlertDialog (Deactivate User)
+- [ ] 9.6 `ScheduleCalendar.tsx` — replace all 5 `confirm(...)` calls (delete schedule, delete override, 3 availability-update confirms) with AlertDialog; use a single `confirmState` with dynamic message
+- [ ] 9.7 `ClosuresPage.tsx` — replace `confirm(\`Delete closure "${closure.name}"?\`)` with AlertDialog (Delete Closure)
+- [ ] 9.8 Verify: search `frontend/src/` for bare `confirm(` — zero results expected
+
+## 10. MultiSelectFilter — Popover + Command Rewrite
+
+- [ ] 10.1 Install `popover` and `command` shadcn components if not already added: `npx shadcn@latest add popover command`
+- [ ] 10.2 Rewrite `MultiSelectFilter` in `frontend/src/components/ui/CustomerSearchInput.tsx` (or a new file `multi-select-filter.tsx`) using `Popover` + `PopoverTrigger` + `PopoverContent` + `Command` + `CommandInput` + `CommandList` + `CommandItem` + shadcn `Checkbox`
+- [ ] 10.3 Preserve the external API exactly: `label`, `items: { id, name }[]`, `selected: Set<string>`, `onChange: (Set<string>) => void`
+- [ ] 10.4 Preserve all behavioral requirements: select-all toggle, search filtering, click-outside-closes (handled by Radix Popover), combined filter intersection at call sites
+- [ ] 10.5 Add keyboard navigation scenario test: arrow keys move focus, Enter toggles item (provided by Command)
+- [ ] 10.6 Update all import sites that reference the old `MultiSelectFilter` to point to the new location if the file changed
+- [ ] 10.7 Remove `document.addEventListener("mousedown", ...)` click-outside logic — Popover handles this
+
+## 11. Final Verification
+
+- [ ] 11.1 Run `npm run build` inside `frontend/` — zero TypeScript errors
+- [ ] 11.2 Run `npm run lint` inside `frontend/` — zero lint errors
+- [ ] 11.3 Verify no `window.confirm` or bare `confirm(` calls remain: `grep -r "confirm(" frontend/src/ --include="*.tsx"` (only legitimate uses like `confirmPassword` variable names allowed)
+- [ ] 11.4 Verify no manual `Toast` component usage remains: `grep -r "<Toast" frontend/src/` returns zero results
+- [ ] 11.5 Verify `frontend/src/App.tsx`, `App.css`, `main.tsx` no longer exist
+- [ ] 11.6 Verify `frontend/components.json` exists and `frontend/src/components/ui/index.tsx` does not exist (replaced by `index.ts` barrel or individual files)
+- [ ] 11.7 Start dev server and manually verify: sidebar icons render, sonner toast fires on a CRUD action, skeleton shows on page load, empty state shows when table is empty, AlertDialog opens on a destructive action

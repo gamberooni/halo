@@ -1,6 +1,8 @@
+import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
+import { CalendarOff } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet } from "../../../components/ui";
+import { Button, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Outlet {
   id: string;
@@ -43,6 +45,7 @@ function fromDatetimeLocal(val: string): string {
 export default function ClosuresPage() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [closures, setClosures] = useState<Closure[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedOutletId, setSelectedOutletId] = useState<string>("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingClosure, setEditingClosure] = useState<Closure | null>(null);
@@ -55,6 +58,7 @@ export default function ClosuresPage() {
     notes: "",
   });
   const [formError, setFormError] = useState("");
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   useEffect(() => {
     api.get("/outlets", { params: { include_inactive: false } }).then((r) => {
@@ -63,22 +67,29 @@ export default function ClosuresPage() {
   }, []);
 
   const fetchClosures = useCallback(async () => {
-    const from = "2020-01-01";
-    const to = "2099-12-31";
-    if (selectedOutletId) {
-      const r = await api.get(`/outlets/${selectedOutletId}/closures`, { params: { from, to } });
-      setClosures(r.data ?? []);
-    } else {
-      const all: Closure[] = [];
-      for (const o of outlets) {
-        try {
-          const r = await api.get(`/outlets/${o.id}/closures`, { params: { from, to } });
-          all.push(...(r.data ?? []));
-        } catch {
-          // skip
+    setIsLoading(true);
+    try {
+      const from = "2020-01-01";
+      const to = "2099-12-31";
+      if (selectedOutletId) {
+        const r = await api.get(`/outlets/${selectedOutletId}/closures`, { params: { from, to } });
+        setClosures(r.data ?? []);
+      } else {
+        const all: Closure[] = [];
+        for (const o of outlets) {
+          try {
+            const r = await api.get(`/outlets/${o.id}/closures`, { params: { from, to } });
+            all.push(...(r.data ?? []));
+          } catch {
+            // skip
+          }
         }
+        setClosures(all);
       }
-      setClosures(all);
+    } catch {
+      toast.error("Failed to load closures");
+    } finally {
+      setIsLoading(false);
     }
   }, [selectedOutletId, outlets]);
 
@@ -147,9 +158,14 @@ export default function ClosuresPage() {
   }
 
   async function handleDelete(closure: Closure) {
-    if (!confirm(`Delete closure "${closure.name}"?`)) return;
-    await api.delete(`/outlets/${closure.outlet_id}/closures/${closure.id}`);
-    fetchClosures();
+    setConfirmState({
+      open: true,
+      message: `Delete closure "${closure.name}"?`,
+      onConfirm: async () => {
+        await api.delete(`/outlets/${closure.outlet_id}/closures/${closure.id}`);
+        fetchClosures();
+      },
+    });
   }
 
   return (
@@ -183,7 +199,28 @@ export default function ClosuresPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {closures.map((c) => (
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={i}>
+                <TableCell colSpan={6}>
+                  <Skeleton className="h-10 w-full" />
+                </TableCell>
+              </TableRow>
+            ))
+          ) : closures.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={6} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <CalendarOff className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No closures scheduled</p>
+                    <p className="text-sm">Add a closure to block off time</p>
+                  </div>
+                </div>
+              </TableCell>
+            </TableRow>
+          ) : (
+          closures.map((c) => (
             <TableRow key={c.id}>
               <TableCell>{getOutletName(c.outlet_id)}</TableCell>
               <TableCell>{c.name}</TableCell>
@@ -201,7 +238,8 @@ export default function ClosuresPage() {
                 </div>
               </TableCell>
             </TableRow>
-          ))}
+          ))
+          )}
         </TableBody>
       </Table>
 
@@ -280,6 +318,21 @@ export default function ClosuresPage() {
           </div>
         </Sheet>
       )}
+
+      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Closure</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

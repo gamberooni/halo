@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CalendarCheck } from "lucide-react";
 import {
   Table,
   TableHeader,
@@ -7,6 +8,7 @@ import {
   TableHead,
   TableCell,
   Badge,
+  Skeleton,
 } from "../../../components/ui";
 
 interface Appointment {
@@ -32,10 +34,12 @@ export default function AppointmentsTable({
   appointments,
   showCancelled,
   onSelect,
+  isLoading = false,
 }: {
   appointments: Appointment[];
   showCancelled: boolean;
   onSelect: (a: Appointment) => void;
+  isLoading?: boolean;
 }) {
   const [sortField, setSortField] = useState<SortField>("start_time");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -89,7 +93,25 @@ export default function AppointmentsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sorted.map((a) => (
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={i}>
+                <TableCell colSpan={6}><Skeleton className="h-10 w-full" /></TableCell>
+              </TableRow>
+            ))
+          ) : sorted.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={6} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <CalendarCheck className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No appointments match</p>
+                    <p className="text-sm">Try adjusting your filters or date range</p>
+                  </div>
+                </div>
+              </TableCell>
+            </TableRow>
+          ) : (sorted.map((a) => (
             <TableRow
               key={a.id}
               onClick={() => onSelect(a)}
@@ -137,14 +159,7 @@ export default function AppointmentsTable({
                 </Badge>
               </TableCell>
             </TableRow>
-          ))}
-          {sorted.length === 0 && (
-            <TableRow>
-              <TableCell className="text-center text-gray-400 py-8" colSpan={6}>
-                No appointments found
-              </TableCell>
-            </TableRow>
-          )}
+          )))}
         </TableBody>
       </Table>
     </div>

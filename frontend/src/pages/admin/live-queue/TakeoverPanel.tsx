@@ -1,6 +1,7 @@
+import { toast } from "sonner";
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Dialog } from "../../../components/ui";
+import { Button, Input, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Message { id: string; role: string; content: string; created_at: string; }
 interface ReplySnippet { id: string; title: string; category: string; content: string; }
@@ -28,15 +29,21 @@ export default function TakeoverPanel({
   onClose: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(true);
   const [reply, setReply] = useState("");
   const [snippetsOpen, setSnippetsOpen] = useState(false);
   const [snippets, setSnippets] = useState<ReplySnippet[]>([]);
   const [conv, setConv] = useState<ConversationDetails | null>(null);
   const [rerouteLoading, setRerouteLoading] = useState(false);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   async function fetchMessages() {
-    const res = await api.get(`/chat/conversations/${conversationId}/messages`);
-    setMessages(res.data);
+    try {
+      const res = await api.get(`/chat/conversations/${conversationId}/messages`);
+      setMessages(res.data);
+    } finally {
+      setMessagesLoading(false);
+    }
   }
 
   async function fetchConvDetails() {
@@ -84,9 +91,14 @@ export default function TakeoverPanel({
   }
 
   async function handleResolve() {
-    if (!confirm("Mark this conversation as resolved? The customer's session will be closed.")) return;
-    await api.post(`/chat/conversations/${conversationId}/resolve`);
-    onClose();
+    setConfirmState({
+      open: true,
+      message: "Mark this conversation as resolved? The customer's session will be closed.",
+      onConfirm: async () => {
+        await api.post(`/chat/conversations/${conversationId}/resolve`);
+        onClose();
+      },
+    });
   }
 
   async function handleReroute(newOutletId: string | null) {
@@ -147,7 +159,14 @@ export default function TakeoverPanel({
           <Button variant="outline" onClick={onClose}>Back to Queue</Button>
         </div>
         <div className="flex-1 overflow-y-auto space-y-3 bg-gray-50 rounded-lg p-4">
-          {messages.map((m) => (
+          {messagesLoading ? (
+            <>
+              <Skeleton className="h-16 w-3/4" />
+              <Skeleton className="h-12 w-2/3 ml-auto" />
+              <Skeleton className="h-20 w-3/4" />
+              <Skeleton className="h-12 w-1/2" />
+            </>
+          ) : messages.map((m) => (
             <div key={m.id} className={`p-3 rounded-lg text-sm ${roleStyle(m.role)}`}>
               <p className="text-xs font-medium text-gray-500 mb-1">{m.role}</p>
               <p>{m.content}</p>
@@ -179,28 +198,48 @@ export default function TakeoverPanel({
         </Button>
       </div>
 
-      <Dialog open={snippetsOpen} onClose={() => setSnippetsOpen(false)} title="Reply Snippets">
-        {snippets.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-4">No snippets available.</p>
-        ) : (
-          <div className="space-y-2 max-h-96 overflow-y-auto">
-            {snippets.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="w-full text-left p-3 rounded-md border border-gray-200 hover:bg-gray-50 transition-colors"
-                onClick={() => { setReply(s.content); setSnippetsOpen(false); }}
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-medium text-sm">{s.title}</span>
-                  <Badge variant="secondary">{s.category}</Badge>
-                </div>
-                <p className="text-xs text-gray-500 truncate">{s.content}</p>
-              </button>
-            ))}
-          </div>
-        )}
+      <Dialog open={snippetsOpen} onOpenChange={setSnippetsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reply Snippets</DialogTitle>
+          </DialogHeader>
+          {snippets.length === 0 ? (
+            <p className="text-sm text-gray-400 text-center py-4">No snippets available.</p>
+          ) : (
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {snippets.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="w-full text-left p-3 rounded-md border border-gray-200 hover:bg-gray-50 transition-colors"
+                  onClick={() => { setReply(s.content); setSnippetsOpen(false); }}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-medium text-sm">{s.title}</span>
+                    <Badge variant="secondary">{s.category}</Badge>
+                  </div>
+                  <p className="text-xs text-gray-500 truncate">{s.content}</p>
+                </button>
+              ))}
+            </div>
+          )}
+        </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Resolve Conversation</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+              Resolve
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,9 +1,13 @@
+import { toast } from "sonner";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Fuse from "fuse.js";
+import { UserCircle } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
-  Button, Input, Badge, Sheet,
+  Button, Input, Badge, Sheet, Skeleton,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "../../../components/ui";
 
 interface Customer {
@@ -325,6 +329,7 @@ function NotesPanel({ customerId }: { customerId: string }) {
   const [newContent, setNewContent] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
+  const [confirmState, setConfirmState] = useState<{ open: boolean; noteId: string }>({ open: false, noteId: "" });
 
   async function loadNotes() {
     try {
@@ -353,12 +358,16 @@ function NotesPanel({ customerId }: { customerId: string }) {
   }
 
   async function handleDelete(noteId: string) {
-    if (!confirm("Delete this note?")) return;
-    await api.delete(`/customers/${customerId}/notes/${noteId}`);
+    setConfirmState({ open: true, noteId });
+  }
+
+  async function doDelete() {
+    await api.delete(`/customers/${customerId}/notes/${confirmState.noteId}`);
     loadNotes();
   }
 
   return (
+    <>
     <div>
       <h3 className="text-sm font-semibold text-gray-900 mb-3">Staff Notes</h3>
       <div className="space-y-3">
@@ -421,6 +430,22 @@ function NotesPanel({ customerId }: { customerId: string }) {
         )}
       </div>
     </div>
+
+    <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete Note</AlertDialogTitle>
+          <AlertDialogDescription>This will permanently delete the staff note.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { doDelete(); setConfirmState((s) => ({ ...s, open: false })); }}>
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 
@@ -527,6 +552,7 @@ function PreferredChannelSection({
 
 export default function CustomersPage({ outletId }: { outletId?: string } = {}) {
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [chatHistoryCustomer, setChatHistoryCustomer] = useState<Customer | null>(null);
@@ -538,10 +564,17 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
   const displayedCustomers = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : customers;
 
   async function fetchCustomers() {
-    const url = outletId ? `/outlets/${outletId}/customers` : "/customers";
-    const params = outletId ? {} : { include_inactive: true };
-    const res = await api.get(url, { params });
-    setCustomers(res.data);
+    setIsLoading(true);
+    try {
+      const url = outletId ? `/outlets/${outletId}/customers` : "/customers";
+      const params = outletId ? {} : { include_inactive: true };
+      const res = await api.get(url, { params });
+      setCustomers(res.data);
+    } catch {
+      toast.error("Failed to load customers");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   useEffect(() => { fetchCustomers(); }, [outletId]);
@@ -566,7 +599,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
           onChange={(e) => setSearchQuery(e.target.value)}
         />
       </div>
-      {displayedCustomers.length === 0 ? (
+      {displayedCustomers.length === 0 && !isLoading ? (
         <p className="text-sm text-gray-500">No customers found.</p>
       ) : (
         <Table>
@@ -580,7 +613,28 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
             </TableRow>
           </TableHeader>
           <TableBody>
-            {displayedCustomers.map((cust) => (
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell colSpan={5}>
+                    <Skeleton className="h-10 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : displayedCustomers.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-12 text-center">
+                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                    <UserCircle className="size-10 opacity-40" />
+                    <div>
+                      <p className="font-medium">No customers found</p>
+                      <p className="text-sm">Customers appear here after their first booking or chat</p>
+                    </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+            displayedCustomers.map((cust) => (
               <TableRow key={cust.id} onClick={() => setSelectedCustomer(cust)}>
                 <TableCell className="font-medium">{cust.name}</TableCell>
                 <TableCell>{cust.email}</TableCell>
@@ -599,7 +653,8 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
+            ))
+            )}
           </TableBody>
         </Table>
       )}

@@ -1,35 +1,51 @@
 import { useState } from "react";
 import { Outlet, NavLink, useNavigate, useLocation } from "react-router-dom";
+import {
+  Building2,
+  CalendarOff,
+  Users,
+  Briefcase,
+  UserCircle,
+  MessageSquareWarning,
+  FileText,
+  Megaphone,
+  ShieldUser,
+  CalendarCheck,
+  CalendarClock,
+  LogOut,
+} from "lucide-react";
+import { Toaster } from "sonner";
 import { useAuth, type UserRole } from "../../../lib/auth";
 import { useOutlet } from "../../../lib/outletContext";
 import api from "../../../api/axios-instance";
-import { Badge, Toast } from "../../../components/ui";
+import { Badge } from "../../../components/ui";
 import { useSSE } from "../../../lib/useSSE";
 
 interface NavItem {
   to: string;
   label: string;
   roles: UserRole[];
+  Icon: React.ComponentType<{ className?: string }>;
 }
 
 const allNavItems: NavItem[] = [
-  { to: "/admin/outlets",       label: "Outlets",      roles: ["admin"] },
-  { to: "/admin/closures",      label: "Closures",     roles: ["admin"] },
-  { to: "/admin/employees",     label: "Employees",    roles: ["admin", "outlet_admin"] },
-  { to: "/admin/services",      label: "Services",     roles: ["admin", "outlet_admin"] },
-  { to: "/admin/customers",     label: "Customers",    roles: ["admin", "outlet_admin"] },
-  { to: "/admin/live-queue",    label: "Live Queue",   roles: ["admin", "outlet_admin"] },
-  { to: "/admin/templates",     label: "Templates",    roles: ["admin"] },
-  { to: "/admin/blasts",        label: "Blasts",       roles: ["admin"] },
-  { to: "/admin/users",         label: "Users",        roles: ["admin"] },
+  { to: "/admin/outlets",       label: "Outlets",      roles: ["admin"],                         Icon: Building2 },
+  { to: "/admin/closures",      label: "Closures",     roles: ["admin"],                         Icon: CalendarOff },
+  { to: "/admin/employees",     label: "Employees",    roles: ["admin", "outlet_admin"],          Icon: Users },
+  { to: "/admin/services",      label: "Services",     roles: ["admin", "outlet_admin"],          Icon: Briefcase },
+  { to: "/admin/customers",     label: "Customers",    roles: ["admin", "outlet_admin"],          Icon: UserCircle },
+  { to: "/admin/live-queue",    label: "Live Queue",   roles: ["admin", "outlet_admin"],          Icon: MessageSquareWarning },
+  { to: "/admin/templates",     label: "Templates",    roles: ["admin"],                         Icon: FileText },
+  { to: "/admin/blasts",        label: "Blasts",       roles: ["admin"],                         Icon: Megaphone },
+  { to: "/admin/users",         label: "Users",        roles: ["admin"],                         Icon: ShieldUser },
   // Outlet view items
-  { to: "/outlet/appointments", label: "Appointments", roles: ["outlet_admin", "staff"] },
-  { to: "/outlet/employees",    label: "Employees",    roles: ["outlet_admin"] },
-  { to: "/outlet/services",     label: "Services",     roles: ["outlet_admin"] },
-  { to: "/outlet/customers",    label: "Customers",    roles: ["outlet_admin"] },
-  { to: "/outlet/availability", label: "Availability", roles: ["outlet_admin"] },
-  { to: "/outlet/live-queue",   label: "Live Queue",   roles: ["outlet_admin"] },
-  { to: "/staff/appointments",  label: "Appointments", roles: ["staff"] },
+  { to: "/outlet/appointments", label: "Appointments", roles: ["outlet_admin", "staff"],         Icon: CalendarCheck },
+  { to: "/outlet/employees",    label: "Employees",    roles: ["outlet_admin"],                  Icon: Users },
+  { to: "/outlet/services",     label: "Services",     roles: ["outlet_admin"],                  Icon: Briefcase },
+  { to: "/outlet/customers",    label: "Customers",    roles: ["outlet_admin"],                  Icon: UserCircle },
+  { to: "/outlet/availability", label: "Availability", roles: ["outlet_admin"],                  Icon: CalendarClock },
+  { to: "/outlet/live-queue",   label: "Live Queue",   roles: ["outlet_admin"],                  Icon: MessageSquareWarning },
+  { to: "/staff/appointments",  label: "Appointments", roles: ["staff"],                         Icon: CalendarCheck },
 ];
 
 /** Only rendered inside OutletProvider — safe to call useOutlet() here. */
@@ -95,11 +111,10 @@ export default function AdminLayout() {
   const { user, clearToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { pendingCount, toast } = useSSE();
+  const { pendingCount } = useSSE();
   const [collapsed, setCollapsed] = useState(false);
   const isOutlet = location.pathname.startsWith("/outlet");
   const isStaff  = location.pathname.startsWith("/staff");
-  // Both outlet and staff views have OutletProvider mounted and show outlet UI
   const hasOutletContext = isOutlet || isStaff;
 
   const visibleItems = allNavItems.filter((item) => {
@@ -140,10 +155,11 @@ export default function AdminLayout() {
               end={item.label === "Appointments"}
               className={({ isActive }) =>
                 `flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors ${
-                  isActive ? "bg-gray-100 font-medium" : "text-gray-600 hover:bg-gray-50"
+                  isActive ? "bg-primary/10 text-primary font-medium" : "text-gray-600 hover:bg-gray-50"
                 }`
               }
             >
+              <item.Icon className="shrink-0 size-4" />
               <span>{item.label}</span>
               {item.label === "Live Queue" && pendingCount > 0 && (
                 <Badge variant="destructive" className="ml-auto">
@@ -157,8 +173,9 @@ export default function AdminLayout() {
         <div className="flex-shrink-0 border-t border-gray-200 p-3">
           <button
             onClick={handleLogout}
-            className="text-sm text-gray-500 hover:text-gray-700"
+            className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700"
           >
+            <LogOut className="shrink-0 size-4" />
             Sign Out
           </button>
         </div>
@@ -173,15 +190,13 @@ export default function AdminLayout() {
       </button>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Outlet name banner — visible in outlet and staff views */}
         {hasOutletContext && <OutletBanner />}
-
         <main className="flex-1 overflow-auto p-6">
           <Outlet />
         </main>
       </div>
 
-      {toast && <Toast message={toast} onDismiss={() => {}} />}
+      <Toaster position="bottom-right" />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import type { EventClickArg, DatesSetArg } from "@fullcalendar/core";
 import api from "../../../api/axios-instance";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Employee {
   id: string;
@@ -135,6 +136,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
   const [selectedOutletId, setSelectedOutletId] = useState<string>(outletIdProp ?? "");
   const [blocks, setBlocks] = useState<CalendarBlock[]>([]);
   const calendarRef = useRef<FullCalendar>(null);
+  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   useEffect(() => {
     const empParams: Record<string, string | boolean> = { include_inactive: false };
@@ -300,26 +302,36 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
 
   async function handleDeleteSchedule(block: CalendarBlock) {
     if (!block.schedule_id) return;
-    if (!confirm(`Delete schedule for ${getEmployeeTitle(block.employee_id)} on ${block.date}?`)) return;
-    await api.delete(`/availability/schedules/${block.schedule_id}`);
-    const calApi = calendarRef.current?.getApi();
-    if (calApi) {
-      const from = calApi.view.activeStart.toISOString().slice(0, 10);
-      const to = calApi.view.activeEnd.toISOString().slice(0, 10);
-      fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
-    }
+    setConfirmState({
+      open: true,
+      message: `Delete schedule for ${getEmployeeTitle(block.employee_id)} on ${block.date}?`,
+      onConfirm: async () => {
+        await api.delete(`/availability/schedules/${block.schedule_id}`);
+        const calApi = calendarRef.current?.getApi();
+        if (calApi) {
+          const from = calApi.view.activeStart.toISOString().slice(0, 10);
+          const to = calApi.view.activeEnd.toISOString().slice(0, 10);
+          fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
+        }
+      },
+    });
   }
 
   async function handleDeleteOverride(block: CalendarBlock) {
     if (!block.override_id) return;
-    if (!confirm(`Delete override for ${getEmployeeTitle(block.employee_id)} on ${block.date}?`)) return;
-    await api.delete(`/availability/overrides/${block.override_id}`);
-    const calApi = calendarRef.current?.getApi();
-    if (calApi) {
-      const from = calApi.view.activeStart.toISOString().slice(0, 10);
-      const to = calApi.view.activeEnd.toISOString().slice(0, 10);
-      fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
-    }
+    setConfirmState({
+      open: true,
+      message: `Delete override for ${getEmployeeTitle(block.employee_id)} on ${block.date}?`,
+      onConfirm: async () => {
+        await api.delete(`/availability/overrides/${block.override_id}`);
+        const calApi = calendarRef.current?.getApi();
+        if (calApi) {
+          const from = calApi.view.activeStart.toISOString().slice(0, 10);
+          const to = calApi.view.activeEnd.toISOString().slice(0, 10);
+          fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
+        }
+      },
+    });
   }
 
   async function handleDeleteLeave(block: CalendarBlock) {
@@ -345,13 +357,14 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
 
     if (block.type === "leave") {
       const leaveType = LEAVE_TYPE_LABELS[block.notes ?? ""] ?? "Leave";
-      if (confirm(
-        `Employee: ${getEmployeeTitle(block.employee_id)}\n` +
-        `Date: ${"start_date" in block ? block.start_date + " to " + block.end_date : (block as CalendarBlock).date}\n` +
-        `Status: ${leaveType}\n\nDelete this leave record?`,
-      )) {
-        handleDeleteLeave(block as CalendarBlock);
-      }
+      setConfirmState({
+        open: true,
+        message:
+          `Employee: ${getEmployeeTitle(block.employee_id)}\n` +
+          `Date: ${"start_date" in block ? block.start_date + " to " + block.end_date : (block as CalendarBlock).date}\n` +
+          `Status: ${leaveType}\n\nDelete this leave record?`,
+        onConfirm: () => { handleDeleteLeave(block as CalendarBlock); },
+      });
       return;
     }
 
@@ -369,17 +382,17 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
       b.type === "override" ? "Override" : b.type === "schedule" ? "Schedule" : "Rule";
 
     if (b.type === "override") {
-      if (confirm(
-        `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this override?`,
-      )) {
-        handleDeleteOverride(b);
-      }
+      setConfirmState({
+        open: true,
+        message: `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this override?`,
+        onConfirm: () => { handleDeleteOverride(b); },
+      });
     } else if (b.type === "schedule") {
-      if (confirm(
-        `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this schedule?`,
-      )) {
-        handleDeleteSchedule(b);
-      }
+      setConfirmState({
+        open: true,
+        message: `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}\n\nDelete this schedule?`,
+        onConfirm: () => { handleDeleteSchedule(b); },
+      });
     } else {
       alert(
         `Employee: ${getEmployeeTitle(b.employee_id)}\nDate: ${b.date}\nTime: ${b.start_time}-${b.end_time}\nType: ${typeLabel}\nNotes: ${b.notes ?? "—"}`,
@@ -443,6 +456,21 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         eventClick={handleEventClick}
         eventDisplay="block"
       />
+
+      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirm Action</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
+              Confirm
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
