@@ -26,6 +26,9 @@ interface Customer {
   is_active: boolean;
   preferred_channel: string | null;
   preferred_channel_manual: boolean;
+  whatsapp_id: string | null;
+  messenger_id: string | null;
+  instagram_id: string | null;
   linked_to: LinkedTo | null;
 }
 
@@ -903,6 +906,13 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
   const [showMergeDialog, setShowMergeDialog] = useState(false);
   const [showSuggestedMerges, setShowSuggestedMerges] = useState(false);
 
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editProfileError, setEditProfileError] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+
   const fuse = useMemo(
     () => new Fuse(customers, { keys: ["name", "email", "phone"], threshold: 0.3 }),
     [customers],
@@ -1071,15 +1081,98 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
         {selectedCustomer && (
           <div className="space-y-6">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <h2 className="text-lg font-semibold">{selectedCustomer.name}</h2>
-                <Badge variant={selectedCustomer.is_active ? "success" : "destructive"}>
-                  {selectedCustomer.is_active ? "Active" : "Inactive"}
-                </Badge>
-              </div>
-              <p className="text-sm text-gray-600">{selectedCustomer.email}</p>
-              {selectedCustomer.phone && (
-                <p className="text-sm text-gray-600">{selectedCustomer.phone}</p>
+              {editingProfile ? (
+                <div className="flex flex-col gap-3">
+                  {editProfileError && (
+                    <p className="text-sm text-destructive">{editProfileError}</p>
+                  )}
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
+                    <Input
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      placeholder="Name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Email</label>
+                    <Input
+                      value={editEmail}
+                      onChange={(e) => setEditEmail(e.target.value)}
+                      placeholder="Email"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">Phone</label>
+                    <Input
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                      placeholder="Phone"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        if (!selectedCustomer) return;
+                        setSavingProfile(true);
+                        setEditProfileError("");
+                        try {
+                          const res = await api.patch(`/customers/${selectedCustomer.id}`, {
+                            name: editName,
+                            email: editEmail,
+                            phone: editPhone || null,
+                          });
+                          setSelectedCustomer(res.data);
+                          setEditingProfile(false);
+                          fetchCustomers();
+                        } catch (err: unknown) {
+                          const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to save";
+                          setEditProfileError(msg);
+                        } finally {
+                          setSavingProfile(false);
+                        }
+                      }}
+                      disabled={savingProfile}
+                    >
+                      {savingProfile ? "Saving..." : "Save"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditingProfile(false)}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <h2 className="text-lg font-semibold">{selectedCustomer.name}</h2>
+                    <Badge variant={selectedCustomer.is_active ? "success" : "destructive"}>
+                      {selectedCustomer.is_active ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-gray-600">{selectedCustomer.email}</p>
+                  {selectedCustomer.phone && (
+                    <p className="text-sm text-gray-600">{selectedCustomer.phone}</p>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-1"
+                    onClick={() => {
+                      setEditName(selectedCustomer.name);
+                      setEditEmail(selectedCustomer.email);
+                      setEditPhone(selectedCustomer.phone || "");
+                      setEditProfileError("");
+                      setEditingProfile(true);
+                    }}
+                  >
+                    ✎ Edit
+                  </Button>
+                </div>
               )}
               {selectedCustomer.linked_to && (
                 <div className="mt-2 flex items-center gap-1 text-sm text-blue-600 bg-blue-50 rounded-md px-2 py-1 w-fit">
@@ -1088,6 +1181,35 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 </div>
               )}
             </div>
+
+            {(selectedCustomer.whatsapp_id || selectedCustomer.messenger_id || selectedCustomer.instagram_id) && (
+              <>
+                <Separator />
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 mb-2">Platform Identities</h3>
+                  <div className="space-y-1.5">
+                    {selectedCustomer.whatsapp_id && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 border border-green-200">WhatsApp</span>
+                        <span className="text-muted-foreground text-xs font-mono">{selectedCustomer.whatsapp_id}</span>
+                      </div>
+                    )}
+                    {selectedCustomer.messenger_id && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 border border-blue-200">Messenger</span>
+                        <span className="text-muted-foreground text-xs font-mono">{selectedCustomer.messenger_id}</span>
+                      </div>
+                    )}
+                    {selectedCustomer.instagram_id && (
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="inline-flex items-center rounded-full bg-pink-50 px-2 py-0.5 text-xs font-medium text-pink-700 border border-pink-200">Instagram</span>
+                        <span className="text-muted-foreground text-xs font-mono">{selectedCustomer.instagram_id}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
             <Separator />
 

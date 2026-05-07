@@ -17,6 +17,9 @@ class CustomerCreate(BaseModel):
     email: str
     phone: str | None = None
     notes: str | None = None
+    whatsapp_id: str | None = None
+    messenger_id: str | None = None
+    instagram_id: str | None = None
 
 
 class CustomerUpdate(BaseModel):
@@ -36,6 +39,9 @@ class CustomerOut(BaseModel):
     is_active: bool
     preferred_channel: Platform | None = None
     preferred_channel_manual: bool = False
+    whatsapp_id: str | None = None
+    messenger_id: str | None = None
+    instagram_id: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -50,6 +56,9 @@ class CustomerOut(BaseModel):
             is_active=customer.is_active,
             preferred_channel=customer.preferred_channel,
             preferred_channel_manual=customer.preferred_channel_manual,
+            whatsapp_id=customer.whatsapp_id,
+            messenger_id=customer.messenger_id,
+            instagram_id=customer.instagram_id,
             created_at=customer.created_at,
             updated_at=customer.updated_at,
         )
@@ -167,6 +176,9 @@ class CustomerSearchOut(CustomerOut):
             is_active=customer.is_active,
             preferred_channel=customer.preferred_channel,
             preferred_channel_manual=customer.preferred_channel_manual,
+            whatsapp_id=customer.whatsapp_id,
+            messenger_id=customer.messenger_id,
+            instagram_id=customer.instagram_id,
             created_at=customer.created_at,
             updated_at=customer.updated_at,
             linked_to=linked_to,
