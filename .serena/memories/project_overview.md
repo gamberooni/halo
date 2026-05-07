@@ -1,4 +1,4 @@
-# Booking Agent — Project Overview
+# Halo — Project Overview
 
 **Purpose:** Python FastAPI + CLI + AI agent (pydantic-ai) for booking appointments. Includes a React 19 + Vite admin SPA frontend.
 
@@ -12,14 +12,14 @@
 - Ruff (lint + format), ty (type check), pytest + pytest-asyncio (testing)
 
 **Entrypoints:**
-- `uv run booking-agent` — interactive REPL
-- `uv run booking-agent -m "..."` — single message mode
-- `uv run booking-agent serve` — FastAPI via uvicorn
-- `uv run booking-agent seed` — seed demo data
-- `uv run booking-agent db-init` — DROP+CREATE DB + migrate (destructive!)
-- `uv run booking-agent create-admin-user` — interactive admin creation
+- `uv run halo` — interactive REPL
+- `uv run halo -m "..."` — single message mode
+- `uv run halo serve` — FastAPI via uvicorn
+- `uv run halo seed` — seed demo data
+- `uv run halo db-init` — DROP+CREATE DB + migrate (destructive!)
+- `uv run halo create-admin-user` — interactive admin creation
 
 **Environment:**
-- Prefix `BOOKING_AGENT__`, nested delimiter `__`
+- Prefix `HALO__`, nested delimiter `__`
 - Key vars: `LLM_PROVIDER`, `AZURE_OPENAI__*`, `DEEPSEEK__*`, `POSTGRES__*`, `TIMEZONE`, `APP_ENV`, `AUTH__SECRET_KEY`
 - `.env` loaded relative to CWD — always run from project root

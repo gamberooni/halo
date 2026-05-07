@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: HandoverSummary is a structured Pydantic model
-The system SHALL define a `HandoverSummary` Pydantic `BaseModel` in `booking_agent.domain.chat.models` with fields:
+The system SHALL define a `HandoverSummary` Pydantic `BaseModel` in `halo.domain.chat.models` with fields:
 - `service_requested: str | None` — the service the customer was enquiring about
 - `bottleneck: str` — concise description of why the agent could not resolve the request
 - `current_ask: str` — what the customer wants right now, in plain language
@@ -12,7 +12,7 @@ The system SHALL define a `HandoverSummary` Pydantic `BaseModel` in `booking_age
 - **THEN** all four fields are populated correctly
 
 ### Requirement: Summarisation agent generates HandoverSummary via a dedicated LLM call
-The system SHALL define a `create_summarisation_agent() -> Agent[None, HandoverSummary]` factory in `booking_agent.agent`. This agent SHALL use the same LLM model as the booking agent but with a focused system prompt instructing it to analyse a conversation transcript and return a structured `HandoverSummary`. It SHALL have `result_type=HandoverSummary` so pydantic-ai validates and parses the output automatically. The summarisation agent is stateless — it receives no `deps_type`.
+The system SHALL define a `create_summarisation_agent() -> Agent[None, HandoverSummary]` factory in `halo.agent`. This agent SHALL use the same LLM model as the booking agent but with a focused system prompt instructing it to analyse a conversation transcript and return a structured `HandoverSummary`. It SHALL have `result_type=HandoverSummary` so pydantic-ai validates and parses the output automatically. The summarisation agent is stateless — it receives no `deps_type`.
 
 `app.state.summarisation_agent` SHALL hold the constructed instance, created once in `create_app()` lifespan.
 

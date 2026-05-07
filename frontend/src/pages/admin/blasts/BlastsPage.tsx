@@ -286,18 +286,18 @@ export default function BlastsPage() {
         <h1 className="text-2xl font-bold">Blasts</h1>
         <div className="flex gap-2">
           <button
-            className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors ${tab === "drafts" ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+            className={`h-9 rounded-md border px-4 text-sm font-medium transition-colors ${tab === "drafts" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border hover:bg-muted"}`}
             onClick={() => setTab("drafts")}
           >
             Drafts
           </button>
           <button
-            className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors ${tab === "history" ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+            className={`h-9 rounded-md border px-4 text-sm font-medium transition-colors ${tab === "history" ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border hover:bg-muted"}`}
             onClick={() => setTab("history")}
           >
             History
           </button>
-          <Button onClick={() => openCompose()}>New Blast</Button>
+          <Button size="lg" onClick={() => openCompose()}>New Blast</Button>
         </div>
       </div>
 
@@ -363,8 +363,8 @@ export default function BlastsPage() {
                 <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                   {b.status === "draft" && (
                     <>
-                      <Button variant="ghost" onClick={() => openCompose(b)}>Edit</Button>
-                      <Button variant="outline" onClick={() => handleSendDraft(b)}>Send</Button>
+                      <Button variant="ghost" size="sm" onClick={() => openCompose(b)}>Edit</Button>
+                      <Button variant="outline" size="sm" onClick={() => handleSendDraft(b)}>Send</Button>
                     </>
                   )}
                 </div>
@@ -386,7 +386,7 @@ export default function BlastsPage() {
                 <button
                   key={p}
                   onClick={() => { setPlatform(p); setMessageType(""); }}
-                  className={`px-3 py-1.5 rounded-md text-sm border ${platform === p ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300"}`}
+                  className={`px-3 py-1.5 rounded-md text-sm border ${platform === p ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
                 >
                   {p.charAt(0).toUpperCase() + p.slice(1)}
                 </button>
@@ -403,7 +403,7 @@ export default function BlastsPage() {
                   <button
                     key={t}
                     onClick={() => setMessageType(t)}
-                    className={`px-3 py-1.5 rounded-md text-sm border ${messageType === t ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300"}`}
+                    className={`px-3 py-1.5 rounded-md text-sm border ${messageType === t ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
                   >
                     {t.replace("_", " ")}
                   </button>
@@ -500,7 +500,7 @@ export default function BlastsPage() {
                       setButtons(b);
                     }}
                   />
-                  <Button variant="ghost" onClick={() => setButtons(buttons.filter((_, j) => j !== i))}>x</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setButtons(buttons.filter((_, j) => j !== i))}>x</Button>
                 </div>
               ))}
               <Button variant="outline" onClick={addButton}>+ Add Button</Button>
@@ -540,7 +540,7 @@ export default function BlastsPage() {
                       setCards(c);
                     }}
                   />
-                  <Button variant="ghost" onClick={() => setCards(cards.filter((_, j) => j !== i))}>Remove Card</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setCards(cards.filter((_, j) => j !== i))}>Remove Card</Button>
                 </div>
               ))}
               <Button variant="outline" onClick={addCard}>+ Add Card</Button>
@@ -652,26 +652,26 @@ export default function BlastsPage() {
         {detail && (
           <div className="space-y-4">
             {/* Analytics Summary */}
-            <div className="bg-gray-50 rounded-md p-3 grid grid-cols-5 gap-2 text-center text-sm">
+            <div className="bg-muted rounded-md p-3 grid grid-cols-5 gap-2 text-center text-sm">
               <div>
                 <div className="font-bold">{detail.analytics_summary.sent_count}</div>
-                <div className="text-xs text-gray-500">Sent</div>
+                <div className="text-xs text-muted-foreground">Sent</div>
               </div>
               <div>
                 <div className="font-bold">{detail.analytics_summary.delivered_count} ({detail.analytics_summary.delivered_pct}%)</div>
-                <div className="text-xs text-gray-500">Delivered</div>
+                <div className="text-xs text-muted-foreground">Delivered</div>
               </div>
               <div>
                 <div className="font-bold">{detail.analytics_summary.read_count} ({detail.analytics_summary.read_pct}%)</div>
-                <div className="text-xs text-gray-500">Read</div>
+                <div className="text-xs text-muted-foreground">Read</div>
               </div>
               <div>
-                <div className="font-bold text-red-600">{detail.analytics_summary.failed_count}</div>
-                <div className="text-xs text-gray-500">Failed</div>
+                <div className="font-bold text-destructive">{detail.analytics_summary.failed_count}</div>
+                <div className="text-xs text-muted-foreground">Failed</div>
               </div>
               <div>
-                <div className="font-bold text-yellow-600">{detail.analytics_summary.skipped_count}</div>
-                <div className="text-xs text-gray-500">Skipped</div>
+                <div className="font-bold text-warning">{detail.analytics_summary.skipped_count}</div>
+                <div className="text-xs text-muted-foreground">Skipped</div>
               </div>
             </div>
 
@@ -679,8 +679,7 @@ export default function BlastsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Customer ID</TableHead>
-                  <TableHead>Platform ID</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Delivery</TableHead>
@@ -689,10 +688,20 @@ export default function BlastsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {detail.recipients.map((r) => (
+                {detail.recipients.map((r) => {
+                  const cust = r.customer_id ? customers.find((c) => c.id === r.customer_id) : null;
+                  return (
                   <TableRow key={r.id}>
-                    <TableCell className="text-xs">{r.customer_id || "-"}</TableCell>
-                    <TableCell className="text-xs">{r.platform_conversation_id || "-"}</TableCell>
+                    <TableCell>
+                      {cust ? (
+                        <div>
+                          <div className="text-sm font-medium">{cust.name}</div>
+                          <div className="text-xs text-muted-foreground">{cust.phone || cust.email}</div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{r.customer_id || "-"}</span>
+                      )}
+                    </TableCell>
                     <TableCell>{r.source}</TableCell>
                     <TableCell>
                       <Badge variant={
@@ -709,11 +718,12 @@ export default function BlastsPage() {
                     <TableCell className="text-xs">
                       {r.read_at ? new Date(r.read_at).toLocaleString() : "-"}
                     </TableCell>
-                    <TableCell className="text-xs text-red-500 max-w-[120px] truncate">
+                    <TableCell className="text-xs text-destructive max-w-[120px] truncate">
                       {r.error || "-"}
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

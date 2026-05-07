@@ -29,13 +29,13 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from booking_agent.domain.appointments.models import Appointment
-from booking_agent.domain.availability.models import AvailabilityRule
-from booking_agent.domain.chat.models import Conversation, Platform
-from booking_agent.domain.customers.models import Customer
-from booking_agent.domain.employees.models import Employee
-from booking_agent.domain.services.models import Service
-from booking_agent.infrastructure.database import Database
+from halo.domain.appointments.models import Appointment
+from halo.domain.availability.models import AvailabilityRule
+from halo.domain.chat.models import Conversation, Platform
+from halo.domain.customers.models import Customer
+from halo.domain.employees.models import Employee
+from halo.domain.services.models import Service
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
@@ -64,10 +64,10 @@ async def _seed(db: Database):
       - customer
     Returns (svc_short, svc_long, emp, customer) domain objects.
     """
-    from booking_agent.domain.availability.dao import AvailabilityRuleDAO
-    from booking_agent.domain.customers.dao import CustomerDAO
-    from booking_agent.domain.employees.dao import EmployeeDAO
-    from booking_agent.domain.services.dao import ServiceDAO
+    from halo.domain.availability.dao import AvailabilityRuleDAO
+    from halo.domain.customers.dao import CustomerDAO
+    from halo.domain.employees.dao import EmployeeDAO
+    from halo.domain.services.dao import ServiceDAO
 
     async with db.session() as s:
         svc_dao = ServiceDAO(s)
@@ -350,8 +350,8 @@ class TestClearEmployeeAutoAssign:
 
 class TestReminderSentReset:
     async def test_start_time_change_resets_reminder_sent(self, auth_client: httpx.AsyncClient):
-        from booking_agent.infrastructure.database import Database
-        from booking_agent.domain.appointments.dao import AppointmentDAO
+        from halo.infrastructure.database import Database
+        from halo.domain.appointments.dao import AppointmentDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -401,7 +401,7 @@ class TestReminderSentReset:
     async def test_title_only_change_does_not_reset_reminder_sent(
         self, auth_client: httpx.AsyncClient
     ):
-        from booking_agent.domain.appointments.dao import AppointmentDAO
+        from halo.domain.appointments.dao import AppointmentDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -665,7 +665,7 @@ class TestWhatsAppNotificationLogged:
     async def test_whatsapp_notification_logged_on_update(
         self, auth_client: httpx.AsyncClient, caplog
     ):
-        from booking_agent.domain.chat.dao import ConversationDAO
+        from halo.domain.chat.dao import ConversationDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -691,7 +691,7 @@ class TestWhatsAppNotificationLogged:
             customer_id=cust.id,
         )
 
-        with caplog.at_level(logging.INFO, logger="booking_agent.api.routes.appointments"):
+        with caplog.at_level(logging.INFO, logger="halo.api.routes.appointments"):
             resp = await auth_client.patch(
                 f"/appointments/{appt['id']}",
                 json={"title": "Updated Cut"},
@@ -714,7 +714,7 @@ class TestInstagramNotificationLogged:
     async def test_instagram_notification_logged_on_update(
         self, auth_client: httpx.AsyncClient, caplog
     ):
-        from booking_agent.domain.chat.dao import ConversationDAO
+        from halo.domain.chat.dao import ConversationDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -739,7 +739,7 @@ class TestInstagramNotificationLogged:
             customer_id=cust.id,
         )
 
-        with caplog.at_level(logging.INFO, logger="booking_agent.api.routes.appointments"):
+        with caplog.at_level(logging.INFO, logger="halo.api.routes.appointments"):
             resp = await auth_client.patch(
                 f"/appointments/{appt['id']}",
                 json={"title": "Updated Cut"},
@@ -761,7 +761,7 @@ class TestNoNotificationForWebCustomer:
     async def test_web_only_customer_no_notification_log(
         self, auth_client: httpx.AsyncClient, caplog
     ):
-        from booking_agent.domain.chat.dao import ConversationDAO
+        from halo.domain.chat.dao import ConversationDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -786,7 +786,7 @@ class TestNoNotificationForWebCustomer:
             customer_id=cust.id,
         )
 
-        with caplog.at_level(logging.INFO, logger="booking_agent.api.routes.appointments"):
+        with caplog.at_level(logging.INFO, logger="halo.api.routes.appointments"):
             resp = await auth_client.patch(
                 f"/appointments/{appt['id']}",
                 json={"title": "Updated Cut"},
@@ -818,7 +818,7 @@ class TestNoNotificationForWebCustomer:
             customer_id=cust.id,
         )
 
-        with caplog.at_level(logging.INFO, logger="booking_agent.api.routes.appointments"):
+        with caplog.at_level(logging.INFO, logger="halo.api.routes.appointments"):
             resp = await auth_client.patch(
                 f"/appointments/{appt['id']}",
                 json={"title": "Updated Cut"},
@@ -842,7 +842,7 @@ class TestNotificationFailureDoesNotBlockUpdate:
     async def test_update_succeeds_even_if_notification_raises(
         self, auth_client: httpx.AsyncClient
     ):
-        from booking_agent.domain.chat.dao import ConversationDAO
+        from halo.domain.chat.dao import ConversationDAO
 
         db = Database(TEST_DSN)
         db.connect()
@@ -869,7 +869,7 @@ class TestNotificationFailureDoesNotBlockUpdate:
 
         # Patch the inner notification helper to raise — the outer wrapper must swallow it
         with patch(
-            "booking_agent.api.routes.appointments._do_notify_customer_update",
+            "halo.api.routes.appointments._do_notify_customer_update",
             new_callable=AsyncMock,
             side_effect=RuntimeError("Simulated notification failure"),
         ):

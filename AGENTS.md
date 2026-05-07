@@ -1,4 +1,4 @@
-# AGENTS.md — booking-agent
+# AGENTS.md — halo
 
 Developer and agent reference for this repository. Project-specific guidelines live in `.opencode/guidelines/` and are loaded automatically by opencode.
 
@@ -19,24 +19,24 @@ uv sync --group dev          # install all deps including dev group into .venv
 docker compose up -d         # start PostgreSQL 17 (dev, port 5432)
 uv run alembic upgrade head  # apply all DB migrations
 cp .env.example .env         # fill in credentials (see below)
-uv run booking-agent seed    # seed Glow Spa demo data (idempotent)
+uv run halo seed    # seed Glow Spa demo data (idempotent)
 ```
 
-Key environment variables (prefix `BOOKING_AGENT__`, nested delimiter `__`):
+Key environment variables (prefix `HALO__`, nested delimiter `__`):
 
 ```
-BOOKING_AGENT__LLM_PROVIDER=azure_openai        # or "deepseek"
-BOOKING_AGENT__AZURE_OPENAI__ENDPOINT
-BOOKING_AGENT__AZURE_OPENAI__API_KEY
-BOOKING_AGENT__AZURE_OPENAI__API_VERSION=2025-04-01-preview
-BOOKING_AGENT__AZURE_OPENAI__MODEL
-BOOKING_AGENT__DEEPSEEK__API_KEY                # if using deepseek
-BOOKING_AGENT__DEEPSEEK__BASE_URL
-BOOKING_AGENT__DEEPSEEK__MODEL
-BOOKING_AGENT__POSTGRES__HOST / PORT / USER / PASSWORD / DATABASE
-BOOKING_AGENT__TIMEZONE
-BOOKING_AGENT__APP_ENV=dev                      # "dev" | "prod"
-BOOKING_AGENT__AUTH__SECRET_KEY
+HALO__LLM_PROVIDER=azure_openai        # or "deepseek"
+HALO__AZURE_OPENAI__ENDPOINT
+HALO__AZURE_OPENAI__API_KEY
+HALO__AZURE_OPENAI__API_VERSION=2025-04-01-preview
+HALO__AZURE_OPENAI__MODEL
+HALO__DEEPSEEK__API_KEY                # if using deepseek
+HALO__DEEPSEEK__BASE_URL
+HALO__DEEPSEEK__MODEL
+HALO__POSTGRES__HOST / PORT / USER / PASSWORD / DATABASE
+HALO__TIMEZONE
+HALO__APP_ENV=dev                      # "dev" | "prod"
+HALO__AUTH__SECRET_KEY
 ```
 
 **Gotcha:** `settings.py` loads `.env` relative to CWD — always run commands from the project root.
@@ -46,13 +46,13 @@ BOOKING_AGENT__AUTH__SECRET_KEY
 ## Build & Run Commands
 
 ```bash
-uv run booking-agent              # interactive REPL
-uv run booking-agent -m "..."     # single message mode
-uv run booking-agent --dry-run    # dry-run (no DB writes, validation still runs)
-uv run booking-agent serve        # start FastAPI via uvicorn (production-style)
-uv run booking-agent seed         # seed demo data
-uv run booking-agent db-init      # DROP+CREATE DB + alembic upgrade head (destructive!)
-uv run booking-agent create-admin-user  # interactive admin account creation
+uv run halo              # interactive REPL
+uv run halo -m "..."     # single message mode
+uv run halo --dry-run    # dry-run (no DB writes, validation still runs)
+uv run halo serve        # start FastAPI via uvicorn (production-style)
+uv run halo seed         # seed demo data
+uv run halo db-init      # DROP+CREATE DB + alembic upgrade head (destructive!)
+uv run halo create-admin-user  # interactive admin account creation
 
 make serve-reload                 # uvicorn --reload (dev only, hot reload)
 make db-migrate MSG="description" # alembic revision --autogenerate
@@ -131,7 +131,7 @@ Root-level test files (`tests/test_dao.py`, `tests/test_chat_dao.py`, etc.) use 
 
 **DI override pattern** (`tests/integration/conftest.py`): injects test `Database` by mutating the module-level global before creating the app:
 ```python
-import booking_agent.api.deps as deps
+import halo.api.deps as deps
 deps._db = db       # override before create_app()
 app = create_app()
 # ... yield client ...
@@ -200,8 +200,8 @@ uv run pre-commit run --all-files          # run all hooks manually
 **Ruff config quirks** (`pyproject.toml`):
 - `line-length = 100` (not the default 88)
 - Rules: `E, W, F, I, B, C4, UP` — `I001` (import order) is **ignored**
-- `B008` ignored in `src/booking_agent/api/**/*.py` (FastAPI `Depends()` default args)
-- `E501` ignored in `src/booking_agent/cli/seed.py`
+- `B008` ignored in `src/halo/api/**/*.py` (FastAPI `Depends()` default args)
+- `E501` ignored in `src/halo/cli/seed.py`
 - No `SIM` (flake8-simplify) rules
 
 **Pre-commit** runs ruff check+format only. No `ty` or `pytest` in pre-commit hooks — type checking is CI-only.
@@ -220,11 +220,11 @@ uv run pre-commit run --all-files          # run all hooks manually
 
 ### LLM provider switching
 
-Controlled by `BOOKING_AGENT__LLM_PROVIDER`. Both `azure_openai` and `deepseek` use `OpenAIChatModel` via `OpenAIProvider` with the respective async client. Factory: `src/booking_agent/agent/factory.py`.
+Controlled by `HALO__LLM_PROVIDER`. Both `azure_openai` and `deepseek` use `OpenAIChatModel` via `OpenAIProvider` with the respective async client. Factory: `src/halo/agent/factory.py`.
 
 ### Domain layer
 
-14 bounded contexts under `src/booking_agent/domain/`. Each typically has `dao.py`, `models.py`, `service.py`.
+14 bounded contexts under `src/halo/domain/`. Each typically has `dao.py`, `models.py`, `service.py`.
 
 **DAO pattern**: `@dataclass` accepting `session: AsyncSession` directly. DAOs do NOT manage session lifecycle — callers do.
 
@@ -236,9 +236,9 @@ Contrast with AGENTS.md "Repositories accept Database": the actual DAO classes a
 
 ### API layer
 
-`src/booking_agent/api/deps.py` holds a module-level `_db: Database | None` global. All `Depends()` injectors read from it. This is what integration tests mutate for DI.
+`src/halo/api/deps.py` holds a module-level `_db: Database | None` global. All `Depends()` injectors read from it. This is what integration tests mutate for DI.
 
-FastAPI app factory: `create_app()` in `src/booking_agent/api/app.py`. Registers a catch-all `/{full_path:path}` route serving `frontend/dist/`. If `frontend/dist/` doesn't exist, the API works but browser navigation 404s — run `make frontend-build` first.
+FastAPI app factory: `create_app()` in `src/halo/api/app.py`. Registers a catch-all `/{full_path:path}` route serving `frontend/dist/`. If `frontend/dist/` doesn't exist, the API works but browser navigation 404s — run `make frontend-build` first.
 
 ### DBOS blast dispatch
 
@@ -247,8 +247,8 @@ FastAPI app factory: `create_app()` in `src/booking_agent/api/app.py`. Registers
 ### Alembic migrations
 
 - `alembic/env.py` overrides `sqlalchemy.url` with `TEST_ALEMBIC_URL` if set — this is how `make test-db-migrate` targets port 5433
-- `alembic.ini` `prepend_sys_path = src` — required for `from booking_agent.infrastructure.orm import Base` to resolve during autogenerate
-- All ORM models must be imported/registered in `src/booking_agent/infrastructure/orm.py` before autogenerate detects them
+- `alembic.ini` `prepend_sys_path = src` — required for `from halo.infrastructure.orm import Base` to resolve during autogenerate
+- All ORM models must be imported/registered in `src/halo/infrastructure/orm.py` before autogenerate detects them
 
 ### Frontend API client
 
@@ -315,8 +315,8 @@ Thread `dry_run: bool = False` through call chains. Validation always runs; pers
 ## Project Layout
 
 ```
-booking-agent/
-├── src/booking_agent/
+halo/
+├── src/halo/
 │   ├── agent/                 # pydantic-ai Agent, factory, prompts/, tools/
 │   ├── api/                   # FastAPI app, routes/ (17), models/ (17), ws/, deps.py
 │   ├── cli/                   # Click entrypoints (serve, seed, db-init, create-admin-user)

@@ -84,7 +84,9 @@ export function Sheet({ open, onClose, title, children, className }: LegacySheet
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
         </SheetHeader>
-        {children}
+        <div className="px-5 pb-5 flex flex-col gap-4">
+          {children}
+        </div>
       </SheetContent>
     </ShadSheet>
   );

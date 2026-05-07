@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from booking_agent.domain.chat.models import ConversationStatus, MessageRole
-from booking_agent.domain.chat.service import ChatService, messages_to_pydantic_ai
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.domain.customers.models import Customer
+from halo.domain.chat.models import ConversationStatus, MessageRole
+from halo.domain.chat.service import ChatService, messages_to_pydantic_ai
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.models import Customer
 
 
 async def _create_customer(customer_dao: CustomerDAO) -> Customer:

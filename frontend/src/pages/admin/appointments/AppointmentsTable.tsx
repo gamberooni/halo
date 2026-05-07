@@ -70,7 +70,7 @@ export default function AppointmentsTable({
   };
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200">
+    <div className="bg-card rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>

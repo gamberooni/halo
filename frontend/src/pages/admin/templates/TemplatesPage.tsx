@@ -181,7 +181,7 @@ function MetaConfigTab() {
                   {cfg.language_code}
                 </TableCell>
                 <TableCell>
-                  <Button variant="ghost" onClick={() => openEdit(cfg)}>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(cfg)}>
                     Edit
                   </Button>
                 </TableCell>
@@ -457,7 +457,7 @@ function ReplySnippetsTab() {
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-1">
-                    <Button variant="ghost" className="text-xs h-7 px-2" onClick={() => openEdit(s)}>
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
                       Edit
                     </Button>
                     {s.is_active && (

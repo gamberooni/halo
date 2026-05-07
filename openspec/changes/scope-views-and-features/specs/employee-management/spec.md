@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Employee entity stores personnel profile data
-The system SHALL define an `Employee` Pydantic `BaseModel` in `booking_agent.domain.employees.models` with fields: `id: str`, `name: str`, `email: str`, `phone: str | None`, `is_active: bool`, `linked: bool`, `outlet_ids: list[str]`, `created_at: datetime`, `updated_at: datetime`. Emails SHALL be unique across all employees. The model SHALL expose a `new(name, email, phone)` classmethod and a `to_orm()` method. The `outlet_ids` field SHALL be populated at query time from the `employee_outlets` junction table (not a DB column on employees).
+The system SHALL define an `Employee` Pydantic `BaseModel` in `halo.domain.employees.models` with fields: `id: str`, `name: str`, `email: str`, `phone: str | None`, `is_active: bool`, `linked: bool`, `outlet_ids: list[str]`, `created_at: datetime`, `updated_at: datetime`. Emails SHALL be unique across all employees. The model SHALL expose a `new(name, email, phone)` classmethod and a `to_orm()` method. The `outlet_ids` field SHALL be populated at query time from the `employee_outlets` junction table (not a DB column on employees).
 
 #### Scenario: Create employee
 - **WHEN** `Employee.new("Alice", "alice@example.com", "+60123456789")` is called

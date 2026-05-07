@@ -49,10 +49,10 @@ const ROLE_OPTIONS = [
   { value: "admin",        label: "Admin" },
 ];
 
-const ROLE_VARIANTS: Record<string, "default" | "secondary" | "warning"> = {
-  admin:        "default",
-  outlet_admin: "warning",
-  staff:        "secondary",
+const ROLE_VARIANTS: Record<string, "role-admin" | "role-outlet" | "role-staff"> = {
+  admin:        "role-admin",
+  outlet_admin: "role-outlet",
+  staff:        "role-staff",
 };
 
 function generatePassword(): string {
@@ -102,7 +102,7 @@ function PasswordField({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Input
@@ -116,7 +116,7 @@ function PasswordField({
         <button
           type="button"
           onClick={() => setShow((v) => !v)}
-          className="h-10 px-2.5 rounded-md border border-gray-300 text-xs text-gray-600 hover:bg-gray-50"
+          className="h-9 px-3 rounded-lg border border-input text-xs text-muted-foreground hover:bg-muted"
           title={show ? "Hide password" : "Show password"}
         >
           {show ? "Hide" : "Show"}
@@ -126,7 +126,7 @@ function PasswordField({
         <button
           type="button"
           onClick={handleGenerate}
-          className="h-8 px-3 rounded-md border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          className="h-8 px-3 rounded-lg border border-input text-xs font-medium text-foreground hover:bg-muted"
         >
           Generate password
         </button>
@@ -134,7 +134,7 @@ function PasswordField({
           <button
             type="button"
             onClick={handleCopy}
-            className="h-8 px-3 rounded-md border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="h-8 px-3 rounded-lg border border-input text-xs font-medium text-foreground hover:bg-muted"
           >
             {copied ? "Copied!" : "Copy"}
           </button>
@@ -251,10 +251,20 @@ export default function UsersPage() {
       message: "Deactivate this user? They will no longer be able to log in.",
       onConfirm: async () => {
         await api.delete(`/admin/users/${userId}`);
+        setEditSheetOpen(false);
+        setSelectedUser(null);
         fetchUsers();
         fetchEmployees();
       },
     });
+  }
+
+  async function handleReactivate(userId: string) {
+    await api.post(`/admin/users/${userId}/reactivate`);
+    setEditSheetOpen(false);
+    setSelectedUser(null);
+    fetchUsers();
+    fetchEmployees();
   }
 
   function openResetConfirm(user: User) {
@@ -287,6 +297,7 @@ export default function UsersPage() {
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold">User Management</h1>
           <Button
+            size="lg"
             onClick={() => {
               setEmail(""); setPassword(""); setRole("staff"); setEmployeeId("");
               setSheetOpen(true);
@@ -339,36 +350,26 @@ export default function UsersPage() {
                 </TableCell>
                 <TableCell>
                   {u.employee_name ? (
-                    <Badge variant="success">{u.employee_name}</Badge>
+                    <Badge variant="linked">{u.employee_name}</Badge>
                   ) : (
-                    <span className="text-gray-400">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge variant={u.is_active ? "success" : "destructive"}>
+                  <Badge variant={u.is_active ? "status-active" : "status-cancelled"}>
                     {u.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
                 <TableCell>
                   {u.must_change_password ? (
-                    <Badge variant="destructive">Must Change</Badge>
+                    <Badge variant="warning">Must Change</Badge>
                   ) : (
-                    <span className="text-gray-400">—</span>
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
-                <TableCell>
-                  <div className="flex gap-2">
-                    <Button variant="ghost" onClick={() => openEdit(u)}>Edit</Button>
-                    <Button variant="ghost" onClick={() => openResetConfirm(u)}>
-                      Reset Password
-                    </Button>
-                    {u.is_active && (
-                      <Button variant="destructive" onClick={() => handleDeactivate(u.id)}>
-                        Deactivate
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
+                 <TableCell>
+                   <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
+                 </TableCell>
               </TableRow>
             ))
             )}
@@ -377,9 +378,9 @@ export default function UsersPage() {
 
         {/* Create user sheet */}
         <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Add User">
-          <form onSubmit={handleCreate} className="space-y-4">
+          <form onSubmit={handleCreate} className="flex flex-col gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
+              <label className="block text-sm font-medium mb-1.5">Email</label>
               <Input
                 type="email"
                 value={email}
@@ -388,15 +389,15 @@ export default function UsersPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Password</label>
+              <label className="block text-sm font-medium mb-1.5">Password</label>
               <PasswordField value={password} onChange={setPassword} />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Role</label>
+              <label className="block text-sm font-medium mb-1.5">Role</label>
               <select
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {ROLE_OPTIONS.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
@@ -404,20 +405,20 @@ export default function UsersPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">
+              <label className="block text-sm font-medium mb-1.5">
                 Linked Employee{" "}
                 {role === "outlet_admin" && (
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 )}
                 {role !== "outlet_admin" && (
-                  <span className="text-gray-400 font-normal">(optional)</span>
+                  <span className="text-muted-foreground font-normal">(optional)</span>
                 )}
               </label>
               <select
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
                 required={role === "outlet_admin"}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">None</option>
                 {availableEmployeesFor(null).map((emp) => (
@@ -430,7 +431,7 @@ export default function UsersPage() {
                 </p>
               )}
               {role === "staff" && (
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Linking a staff account restricts their appointment view to their own schedule.
                 </p>
               )}
@@ -451,16 +452,16 @@ export default function UsersPage() {
           onClose={() => setEditSheetOpen(false)}
           title={`Edit User: ${selectedUser?.email ?? ""}`}
         >
-          <form onSubmit={handleEdit} className="space-y-4">
+          <form onSubmit={handleEdit} className="flex flex-col gap-4">
             {editError && (
-              <p className="text-sm text-red-600 bg-red-50 p-2 rounded">{editError}</p>
+              <p className="text-sm text-destructive bg-destructive/10 p-2 rounded-lg">{editError}</p>
             )}
             <div>
-              <label className="block text-sm font-medium mb-1">Role</label>
+              <label className="block text-sm font-medium mb-1.5">Role</label>
               <select
                 value={editRole}
                 onChange={(e) => setEditRole(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {ROLE_OPTIONS.map((r) => (
                   <option key={r.value} value={r.value}>{r.label}</option>
@@ -468,19 +469,19 @@ export default function UsersPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">
+              <label className="block text-sm font-medium mb-1.5">
                 Linked Employee{" "}
                 {editRole === "outlet_admin" ? (
-                  <span className="text-red-500">*</span>
+                  <span className="text-destructive">*</span>
                 ) : (
-                  <span className="text-gray-400 font-normal">(optional)</span>
+                  <span className="text-muted-foreground font-normal">(optional)</span>
                 )}
               </label>
               <select
                 value={editEmployeeId}
                 onChange={(e) => setEditEmployeeId(e.target.value)}
                 required={editRole === "outlet_admin"}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">None (unlinked)</option>
                 {availableEmployeesFor(selectedUser?.employee_id ?? null).map((emp) => (
@@ -501,6 +502,48 @@ export default function UsersPage() {
               Save Changes
             </Button>
           </form>
+
+          {/* Reset Password */}
+          {selectedUser && (
+            <>
+              <hr className="border-border my-2" />
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">Reset Password</p>
+                <p className="text-xs text-muted-foreground">Generates a new password. The user must change it on next login.</p>
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => openResetConfirm(selectedUser)}
+                >
+                  Reset Password
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* Deactivate / Reactivate */}
+          {selectedUser && (
+            <>
+              <hr className="border-border my-2" />
+              {selectedUser.is_active ? (
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={() => handleDeactivate(selectedUser.id)}
+                >
+                  Deactivate User
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => handleReactivate(selectedUser.id)}
+                >
+                  Reactivate User
+                </Button>
+              )}
+            </>
+          )}
         </Sheet>
 
         {/* Reset password — confirmation dialog */}
@@ -510,12 +553,12 @@ export default function UsersPage() {
             onClose={() => setResetUser(null)}
             title="Reset Password"
           >
-            <div className="space-y-4">
-              <p className="text-sm text-gray-700">
-                Are you sure you want to reset the password for{" "}
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-foreground">
+                Reset the password for{" "}
                 <span className="font-semibold">{resetUser.email}</span>?
               </p>
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-muted-foreground">
                 A new password will be generated automatically. The user will be required to change it on next login.
               </p>
               <div className="flex gap-2 justify-end">
@@ -537,22 +580,22 @@ export default function UsersPage() {
             onClose={() => { setResetUser(null); setResetPassword(""); }}
             title="Password Reset"
           >
-            <div className="space-y-4">
-              <p className="text-sm text-gray-700">
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-foreground">
                 Password for <span className="font-semibold">{resetUser.email}</span> has been reset.
               </p>
-              <div className="rounded-md bg-amber-50 border border-amber-200 p-3">
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
                 <p className="text-xs text-amber-700 font-medium mb-2">
                   This password will not be shown again. Copy it now.
                 </p>
                 <div className="flex items-center gap-2">
-                  <code className="flex-1 text-sm font-mono bg-white border border-amber-200 rounded px-3 py-2 select-all break-all">
+                  <code className="flex-1 text-sm font-mono bg-background border border-amber-200 rounded-lg px-3 py-2 select-all break-all">
                     {resetPassword}
                   </code>
                   <button
                     type="button"
                     onClick={handleCopyResetPassword}
-                    className="shrink-0 h-9 px-3 rounded-md border border-amber-300 bg-amber-100 text-xs font-medium text-amber-800 hover:bg-amber-200"
+                    className="shrink-0 h-9 px-3 rounded-lg border border-amber-300 bg-amber-100 text-xs font-medium text-amber-800 hover:bg-amber-200"
                   >
                     {resetCopied ? "Copied!" : "Copy"}
                   </button>

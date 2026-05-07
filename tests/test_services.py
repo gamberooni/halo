@@ -4,15 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from booking_agent.domain.appointments.models import (
+from halo.domain.appointments.models import (
     Appointment,
     AppointmentStatus,
     ConflictError,
 )
-from booking_agent.domain.appointments.service import AppointmentService
-from booking_agent.domain.availability.service import AvailabilityService
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.employees.models import Employee
+from halo.domain.appointments.service import AppointmentService
+from halo.domain.availability.service import AvailabilityService
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.employees.models import Employee
 
 TZ = timezone(timedelta(hours=-4))
 

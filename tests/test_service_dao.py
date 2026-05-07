@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from booking_agent.domain.services.dao import ServiceDAO
-from booking_agent.domain.services.models import Service
+from halo.domain.services.dao import ServiceDAO
+from halo.domain.services.models import Service
 
 
 class TestServiceDAO:

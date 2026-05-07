@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from booking_agent.agent.guardrails import (
+from halo.agent.guardrails import (
     check_input,
     scrub_output,
 )
-from booking_agent.settings import GuardrailSettings
+from halo.settings import GuardrailSettings
 
 
 class TestCheckInput:

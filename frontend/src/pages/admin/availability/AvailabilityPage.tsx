@@ -208,21 +208,21 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
     });
   }
 
-  const selectClass = "h-10 rounded-md border border-gray-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500";
+  const selectClass = "h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
 
   return (
     <div>
       <div className="flex items-center gap-4 mb-6">
         <h1 className="text-2xl font-bold">Availability</h1>
-        <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+        <div className="flex gap-1 bg-muted rounded-lg p-1">
           {TABS.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
                 activeTab === tab
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-500 hover:text-gray-700"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {tab}
@@ -238,8 +238,8 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
           <h1 className="text-2xl font-bold mb-6">Availability Rules</h1>
 
       {/* Add rule form */}
-      <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-        <h2 className="text-sm font-semibold text-gray-700 mb-3">Add Rule</h2>
+      <div className="bg-card rounded-lg border border-border p-4 mb-6">
+        <h2 className="text-sm font-semibold text-foreground mb-3">Add Rule</h2>
         <form onSubmit={handleAdd} className="space-y-3">
           <div className="flex flex-wrap gap-3 items-end">
             <div>
@@ -275,26 +275,26 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
             <div>
               <label className="block text-sm font-medium mb-2">Services offered during this window</label>
               {employeeServices.length === 0 ? (
-                <p className="text-sm text-gray-400">No services assigned to this employee.</p>
+                <p className="text-sm text-muted-foreground">No services assigned to this employee.</p>
               ) : (
-                <div className="rounded-md border border-gray-200 p-2 max-h-44 overflow-y-auto space-y-1">
-                  <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5 border-b border-gray-100 pb-2 mb-1">
+                <div className="rounded-md border border-border p-2 max-h-44 overflow-y-auto space-y-1">
+                  <label className="flex items-center gap-2 cursor-pointer hover:bg-muted rounded px-1 py-0.5 border-b border-border pb-2 mb-1">
                     <input
                       type="checkbox"
                       checked={allChecked}
                       ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }}
                       onChange={toggleAll}
-                      className="h-4 w-4 rounded border-gray-300"
+                      className="h-4 w-4 rounded border-input"
                     />
                     <span className="text-sm font-medium">{allChecked ? "Deselect all" : "Select all"}</span>
                   </label>
                   {employeeServices.map((svc) => (
-                    <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                    <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-muted rounded px-1 py-0.5">
                       <input
                         type="checkbox"
                         checked={assignedServiceIds.has(svc.id)}
                         onChange={() => toggleService(svc.id)}
-                        className="h-4 w-4 rounded border-gray-300"
+                        className="h-4 w-4 rounded border-input"
                       />
                       <span className="text-sm">{svc.name}</span>
                     </label>
@@ -311,7 +311,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
 
       {/* Rules table grouped by employee */}
       {sortedKeys.length === 0 && (
-        <p className="text-sm text-gray-500">No availability rules yet.</p>
+        <p className="text-sm text-muted-foreground">No availability rules yet.</p>
       )}
       {sortedKeys.map((key) => {
         const isExpanded = expandedGroups.has(key);
@@ -320,7 +320,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
           <div key={key} className="mb-4">
             <button
               onClick={() => toggleGroup(key)}
-              className="w-full flex items-center justify-between bg-white rounded-lg border border-gray-200 px-4 py-3 hover:bg-gray-50 transition-colors"
+              className="w-full flex items-center justify-between bg-card rounded-lg border border-border px-4 py-3 hover:bg-muted transition-colors"
             >
               <div className="flex items-center gap-2">
                 <span className="text-base font-semibold">
@@ -328,7 +328,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                 </span>
                 <Badge variant="secondary">{ruleCount} {ruleCount === 1 ? "rule" : "rules"}</Badge>
               </div>
-              <span className="text-gray-400 text-sm">{isExpanded ? "▲" : "▼"}</span>
+              <span className="text-muted-foreground text-sm">{isExpanded ? "▲" : "▼"}</span>
             </button>
             {isExpanded && (
               <div className="mt-2">
@@ -350,7 +350,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                         <TableCell>{r.end_time}</TableCell>
                         <TableCell>
                           {r.service_ids.length === 0
-                            ? <span className="text-gray-400 text-sm">All services</span>
+                            ? <span className="text-muted-foreground text-sm">All services</span>
                             : r.service_ids.map((sid) => (
                                 <Badge key={sid} variant="secondary" className="mr-1">
                                   {serviceMap[sid] ?? sid}
@@ -359,7 +359,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                           }
                         </TableCell>
                         <TableCell>
-                          <Button variant="ghost" onClick={() => openEdit(r)}>Edit</Button>
+                          <Button variant="ghost" size="sm" onClick={() => openEdit(r)}>Edit</Button>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -408,26 +408,26 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
               <div>
                 <label className="block text-sm font-medium mb-2">Services offered during this window</label>
                 {editEmployeeServices.length === 0 ? (
-                  <p className="text-sm text-gray-400">No services assigned to this employee.</p>
+                  <p className="text-sm text-muted-foreground">No services assigned to this employee.</p>
                 ) : (
-                  <div className="rounded-md border border-gray-200 p-2 max-h-48 overflow-y-auto space-y-1">
-                    <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5 border-b border-gray-100 pb-2 mb-1">
+                  <div className="rounded-md border border-border p-2 max-h-48 overflow-y-auto space-y-1">
+                    <label className="flex items-center gap-2 cursor-pointer hover:bg-muted rounded px-1 py-0.5 border-b border-border pb-2 mb-1">
                       <input
                         type="checkbox"
                         checked={editAllChecked}
                         ref={(el) => { if (el) el.indeterminate = editSomeChecked && !editAllChecked; }}
                         onChange={toggleEditAll}
-                        className="h-4 w-4 rounded border-gray-300"
+                        className="h-4 w-4 rounded border-input"
                       />
                       <span className="text-sm font-medium">{editAllChecked ? "Deselect all" : "Select all"}</span>
                     </label>
                     {editEmployeeServices.map((svc) => (
-                      <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                      <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-muted rounded px-1 py-0.5">
                         <input
                           type="checkbox"
                           checked={editServiceIds.has(svc.id)}
                           onChange={() => toggleEditService(svc.id)}
-                          className="h-4 w-4 rounded border-gray-300"
+                          className="h-4 w-4 rounded border-input"
                         />
                         <span className="text-sm">{svc.name}</span>
                       </label>
@@ -437,7 +437,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
               </div>
             )}
 
-            <div className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+            <div className="pt-2 border-t border-border flex flex-col gap-2">
               <Button
                 className="w-full"
                 onClick={async () => {

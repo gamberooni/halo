@@ -6,14 +6,14 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.domain.outlets.dao import OutletDAO
-from booking_agent.domain.outlets.models import Outlet
-from booking_agent.domain.closures.dao import BusinessClosureDAO
-from booking_agent.domain.closures.models import BusinessClosure, ClosureType
-from booking_agent.domain.leaves.dao import EmployeeLeaveDAO
-from booking_agent.domain.leaves.models import EmployeeLeave, LeaveType
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.employees.models import Employee
+from halo.domain.outlets.dao import OutletDAO
+from halo.domain.outlets.models import Outlet
+from halo.domain.closures.dao import BusinessClosureDAO
+from halo.domain.closures.models import BusinessClosure, ClosureType
+from halo.domain.leaves.dao import EmployeeLeaveDAO
+from halo.domain.leaves.models import EmployeeLeave, LeaveType
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.employees.models import Employee
 
 
 @pytest_asyncio.fixture

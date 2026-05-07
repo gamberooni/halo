@@ -37,13 +37,13 @@ The application currently has a single flat admin view with no role-based scopin
 ## Impact
 
 **Backend**
-- `src/booking_agent/domain/auth/models.py` — `UserRole` enum
-- `src/booking_agent/api/models/auth.py` — `UserBasicOut`, `UserOut`
-- `src/booking_agent/api/routes/auth.py` — new `GET /auth/me`
-- `src/booking_agent/domain/closures/` — models, DAO, service
-- `src/booking_agent/domain/availability/service.py` — closure calendar lookup
-- `src/booking_agent/domain/employees/` — `Employee` model, `EmployeeDAO`, `EmployeeOut`
-- New domain area: `src/booking_agent/domain/outlet_services/` (or extend outlets domain)
+- `src/halo/domain/auth/models.py` — `UserRole` enum
+- `src/halo/api/models/auth.py` — `UserBasicOut`, `UserOut`
+- `src/halo/api/routes/auth.py` — new `GET /auth/me`
+- `src/halo/domain/closures/` — models, DAO, service
+- `src/halo/domain/availability/service.py` — closure calendar lookup
+- `src/halo/domain/employees/` — `Employee` model, `EmployeeDAO`, `EmployeeOut`
+- New domain area: `src/halo/domain/outlet_services/` (or extend outlets domain)
 - `alembic/versions/` — two new migrations: closure date-range, outlet_services table
 - `tests/conftest.py` + `tests/integration/conftest.py` — update `ALL_TABLES` / `_ALL_TABLES`
 

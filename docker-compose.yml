@@ -4,9 +4,9 @@ services:
     ports:
       - "5432:5432"
     environment:
-      POSTGRES_USER: ${BOOKING_AGENT__POSTGRES__USER}
-      POSTGRES_PASSWORD: ${BOOKING_AGENT__POSTGRES__PASSWORD}
-      POSTGRES_DB: ${BOOKING_AGENT__POSTGRES__DATABASE}
+      POSTGRES_USER: ${HALO__POSTGRES__USER}
+      POSTGRES_PASSWORD: ${HALO__POSTGRES__PASSWORD}
+      POSTGRES_DB: ${HALO__POSTGRES__DATABASE}
     volumes:
       - pgdata:/var/lib/postgresql/data
 

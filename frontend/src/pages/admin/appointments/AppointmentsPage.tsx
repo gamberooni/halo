@@ -321,15 +321,15 @@ export default function AppointmentsPage({
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold">Appointments</h1>
-          <div className="flex rounded-md border border-gray-300 overflow-hidden">
+          <div className="flex rounded-md border border-border overflow-hidden">
             <button
-              className={`px-3 py-1 text-sm font-medium ${viewMode === "calendar" ? "bg-gray-900 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+              className={`h-9 px-4 text-sm font-medium transition-colors ${viewMode === "calendar" ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted"}`}
               onClick={() => setViewMode("calendar")}
             >
               Calendar
             </button>
             <button
-              className={`px-3 py-1 text-sm font-medium ${viewMode === "table" ? "bg-gray-900 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+              className={`h-9 px-4 text-sm font-medium transition-colors ${viewMode === "table" ? "bg-primary text-primary-foreground" : "bg-background text-foreground hover:bg-muted"}`}
               onClick={() => setViewMode("table")}
             >
               Table
@@ -338,15 +338,16 @@ export default function AppointmentsPage({
         </div>
         <div className="flex items-center gap-2">
           {viewMode === "calendar" && (
-            <button
-              className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors ${showAgenda ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+            <Button
+              size="lg"
+              variant={showAgenda ? "default" : "outline"}
               onClick={() => setShowAgenda((v) => !v)}
             >
               {showAgenda ? "Hide Agenda" : "Agenda"}
-            </button>
+            </Button>
           )}
           {!isStaff && (
-            <Button onClick={() => setShowBooking(true)}>New Appointment</Button>
+            <Button size="lg" onClick={() => setShowBooking(true)}>New Appointment</Button>
           )}
         </div>
       </div>
@@ -438,7 +439,7 @@ export default function AppointmentsPage({
           </button>
         )}
         <button
-          className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 ${showCancelled ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+          className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 ${showCancelled ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border hover:bg-muted"}`}
           onClick={() => setShowCancelled((v) => !v)}
         >
           {showCancelled ? "Hide cancelled" : "Show cancelled"}

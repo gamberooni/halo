@@ -1,8 +1,8 @@
 # Project Structure
 
 ```
-booking-agent/
-├── src/booking_agent/
+halo/
+├── src/halo/
 │   ├── agent/                 # pydantic-ai Agent, factory, prompts/, tools/
 │   ├── api/                   # FastAPI app, routes/ (17), models/ (17), ws/, deps.py
 │   ├── cli/                   # Click entrypoints (serve, seed, db-init, create-admin-user)

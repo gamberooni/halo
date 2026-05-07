@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
 import { CalendarOff } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { Button, Input, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Outlet {
   id: string;
@@ -174,7 +174,7 @@ export default function ClosuresPage() {
         <h2 className="text-xl font-semibold">Closures</h2>
         <div className="flex gap-2">
           <select
-            className="h-10 rounded-md border border-gray-300 px-3 text-sm"
+            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             value={selectedOutletId}
             onChange={(e) => setSelectedOutletId(e.target.value)}
           >
@@ -183,7 +183,7 @@ export default function ClosuresPage() {
               <option key={o.id} value={o.id}>{o.name}</option>
             ))}
           </select>
-          <Button onClick={openCreate}>Add Closure</Button>
+          <Button size="lg" onClick={openCreate}>Add Closure</Button>
         </div>
       </div>
 
@@ -232,10 +232,7 @@ export default function ClosuresPage() {
                 </Badge>
               </TableCell>
               <TableCell>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => openEdit(c)}>Edit</Button>
-                  <Button variant="destructive" onClick={() => handleDelete(c)}>Delete</Button>
-                </div>
+                <Button variant="outline" size="sm" onClick={() => openEdit(c)}>Edit</Button>
               </TableCell>
             </TableRow>
           ))
@@ -245,12 +242,12 @@ export default function ClosuresPage() {
 
       {sheetOpen && (
         <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editingClosure ? "Edit Closure" : "Add Closure"}>
-          {formError && <p className="text-sm text-red-600 mb-2">{formError}</p>}
-          <div className="space-y-3">
+          {formError && <p className="text-sm text-destructive mb-2">{formError}</p>}
+          <div className="flex flex-col gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Outlet</label>
+              <label className="block text-sm font-medium mb-1.5">Outlet</label>
               <select
-                className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 value={form.outlet_id}
                 onChange={(e) => setForm({ ...form, outlet_id: e.target.value })}
               >
@@ -260,41 +257,38 @@ export default function ClosuresPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Name</label>
-              <input
-                className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
+              <label className="block text-sm font-medium mb-1.5">Name</label>
+              <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="e.g. Christmas Day"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-3">
               <div className="flex-1">
-                <label className="block text-sm font-medium mb-1">From</label>
-                <input
+                <label className="block text-sm font-medium mb-1.5">From</label>
+                <Input
                   type="datetime-local"
-                  className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
                   value={form.from_datetime}
                   onChange={(e) => setForm({ ...form, from_datetime: e.target.value })}
                 />
               </div>
               <div className="flex-1">
-                <label className="block text-sm font-medium mb-1">To</label>
-                <input
+                <label className="block text-sm font-medium mb-1.5">To</label>
+                <Input
                   type="datetime-local"
-                  className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
                   value={form.to_datetime}
                   onChange={(e) => setForm({ ...form, to_datetime: e.target.value })}
                 />
               </div>
             </div>
-            <p className="text-xs text-gray-500">
-              For a full-day closure set From to 00:00 and To to 23:59. For a half-day set specific hours, e.g. 00:00–13:00.
+            <p className="text-xs text-muted-foreground -mt-2">
+              For a full-day closure set From to 00:00 and To to 23:59.
             </p>
             <div>
-              <label className="block text-sm font-medium mb-1">Type</label>
+              <label className="block text-sm font-medium mb-1.5">Type</label>
               <select
-                className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full"
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 value={form.closure_type}
                 onChange={(e) => setForm({ ...form, closure_type: e.target.value })}
               >
@@ -303,18 +297,30 @@ export default function ClosuresPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Notes (optional)</label>
+              <label className="block text-sm font-medium mb-1.5">Notes (optional)</label>
               <textarea
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm w-full"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 rows={2}
               />
             </div>
-            <div className="flex gap-2 pt-2">
-              <Button onClick={handleSubmit}>Save</Button>
-              <Button variant="outline" onClick={() => setSheetOpen(false)}>Cancel</Button>
+            <div className="flex gap-2 pt-1">
+              <Button className="flex-1" onClick={handleSubmit}>Save</Button>
+              <Button variant="outline" className="flex-1" onClick={() => setSheetOpen(false)}>Cancel</Button>
             </div>
+            {editingClosure && (
+              <Button
+                variant="destructive"
+                className="w-full"
+                onClick={() => {
+                  setSheetOpen(false);
+                  handleDelete(editingClosure);
+                }}
+              >
+                Delete Closure
+              </Button>
+            )}
           </div>
         </Sheet>
       )}

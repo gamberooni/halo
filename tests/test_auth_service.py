@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import jwt as pyjwt
 
-from booking_agent.domain.auth.models import UserRole, User
-from booking_agent.domain.auth.service import (
+from halo.domain.auth.models import UserRole, User
+from halo.domain.auth.service import (
     AuthService,
     hash_password,
     verify_password,
 )
-from booking_agent.settings import settings
+from halo.settings import settings
 from datetime import UTC
 
 
@@ -61,7 +61,7 @@ async def test_create_and_verify_access_token(auth_svc: AuthService):
 async def test_expired_access_token_rejected(auth_svc: AuthService):
     import jwt as pyjwt_mod
     from datetime import datetime, timedelta, UTC
-    from booking_agent.settings import settings
+    from halo.settings import settings
 
     user = User.new(email="admin@example.com", password_hash="hash", role=UserRole.ADMIN)
     await auth_svc._dao.create(user)

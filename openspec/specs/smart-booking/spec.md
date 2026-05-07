@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Smart booking finds eligible employees with available time slots for a service on a given date
-The system SHALL define a `SmartBookingService(@dataclass, session: AsyncSession)` in `booking_agent.domain.smart_booking.service`. It SHALL expose a method `find_available_employees(service_id: str, date: datetime) -> list[EmployeeAvailability]` where `EmployeeAvailability` is a Pydantic model with fields `employee: Employee` and `slots: list[TimeSlot]`.
+The system SHALL define a `SmartBookingService(@dataclass, session: AsyncSession)` in `halo.domain.smart_booking.service`. It SHALL expose a method `find_available_employees(service_id: str, date: datetime) -> list[EmployeeAvailability]` where `EmployeeAvailability` is a Pydantic model with fields `employee: Employee` and `slots: list[TimeSlot]`.
 
 The method SHALL:
 1. Look up the service by id — raise `ValueError` if not found
@@ -52,4 +52,4 @@ The method SHALL:
 - **THEN** `ValueError` is raised
 
 ### Requirement: EmployeeAvailability is a domain value object
-The system SHALL define `EmployeeAvailability(BaseModel)` in `booking_agent.domain.smart_booking.models` with fields: `employee: Employee` and `slots: list[TimeSlot]`.
+The system SHALL define `EmployeeAvailability(BaseModel)` in `halo.domain.smart_booking.models` with fields: `employee: Employee` and `slots: list[TimeSlot]`.

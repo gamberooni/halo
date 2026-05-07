@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from booking_agent.infrastructure.database import Database
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
@@ -142,11 +142,11 @@ class TestCancelAppointment:
 class TestAppointmentVisibility:
     async def _setup(self, db: Database) -> tuple[str, str, str]:
         """Create two employees, link a staff user to emp1, return emp1_id, emp2_id, staff_token."""  # noqa: E501
-        from booking_agent.domain.auth.models import User, UserRole
-        from booking_agent.domain.auth.service import hash_password, AuthService
-        from booking_agent.domain.auth.dao import UserDAO
-        from booking_agent.domain.employees.dao import EmployeeDAO
-        from booking_agent.domain.employees.models import Employee
+        from halo.domain.auth.models import User, UserRole
+        from halo.domain.auth.service import hash_password, AuthService
+        from halo.domain.auth.dao import UserDAO
+        from halo.domain.employees.dao import EmployeeDAO
+        from halo.domain.employees.models import Employee
 
         async with db.session() as session:
             emp_dao = EmployeeDAO(session)

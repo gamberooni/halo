@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Message history is convertible to pydantic-ai format
-The system SHALL expose a helper `messages_to_pydantic_ai(messages: list[Message]) -> list[ModelMessage]` in `booking_agent.domain.chat.service` that converts stored `Message` records into the `pydantic_ai.messages.ModelMessage` format required by `agent.run(message_history=...)`. Only `customer` and `assistant` role messages are included; `staff` messages are excluded from the agent history to avoid confusing the agent about prior human responses.
+The system SHALL expose a helper `messages_to_pydantic_ai(messages: list[Message]) -> list[ModelMessage]` in `halo.domain.chat.service` that converts stored `Message` records into the `pydantic_ai.messages.ModelMessage` format required by `agent.run(message_history=...)`. Only `customer` and `assistant` role messages are included; `staff` messages are excluded from the agent history to avoid confusing the agent about prior human responses.
 
 The resulting list SHALL produce structurally valid pydantic-ai message sequences. Each customer message SHALL be represented as a `ModelRequest` with a `UserPromptPart`. Each assistant message SHALL be represented as a `ModelResponse` with a `TextPart`. The sequence SHALL always alternate (request, response, request, response), with no consecutive messages of the same type. If the stored history violates this invariant (e.g. two consecutive assistant messages), the helper SHALL skip the violating messages to preserve a valid sequence.
 

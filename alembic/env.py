@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 
 # Import our ORM Base so autogenerate can detect models
-from booking_agent.infrastructure.orm import Base
+from halo.infrastructure.orm import Base
 
 config = context.config
 if config.config_file_name is not None:

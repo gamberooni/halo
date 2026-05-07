@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: User entity stores admin and staff accounts
-The system SHALL define a `UserRole` string enum (`admin`, `outlet_admin`, `staff`) and a `User` Pydantic `BaseModel` in `booking_agent.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `is_active: bool`, `must_change_password: bool`, `employee_name: str | None`, `outlet_ids: list[str]`, `created_at: datetime`, `updated_at: datetime`. The `outlet_ids` field SHALL be populated at query time from `employee_outlets` via the linked `employee_id` (empty list if no employee link). The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
+The system SHALL define a `UserRole` string enum (`admin`, `outlet_admin`, `staff`) and a `User` Pydantic `BaseModel` in `halo.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `is_active: bool`, `must_change_password: bool`, `employee_name: str | None`, `outlet_ids: list[str]`, `created_at: datetime`, `updated_at: datetime`. The `outlet_ids` field SHALL be populated at query time from `employee_outlets` via the linked `employee_id` (empty list if no employee link). The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
 
 #### Scenario: Admin user has empty outlet_ids
 - **WHEN** a `User` with `role = "admin"` and `employee_id = null` is fetched

@@ -30,19 +30,19 @@ lock-check:  ## Verify uv.lock is up to date
 
 .PHONY: serve serve-reload cli seed db-init
 serve:  ## Start FastAPI server
-	uv run booking-agent serve --host $(HOST) --port $(PORT)
+	uv run halo serve --host $(HOST) --port $(PORT)
 
 serve-reload:  ## Start FastAPI server with hot reload (development only)
-	uv run uvicorn booking_agent.api.app:create_app --factory --host $(HOST) --port $(PORT) --reload
+	uv run uvicorn halo.api.app:create_app --factory --host $(HOST) --port $(PORT) --reload
 
-cli:  ## Start interactive booking agent REPL
-	uv run booking-agent
+cli:  ## Start interactive halo REPL
+	uv run halo
 
 seed:  ## Seed Glow Spa demo data (idempotent — skips existing records)
-	uv run booking-agent seed
+	uv run halo seed
 
 db-init:  ## Reset DB: drop all tables and re-apply all migrations
-	uv run booking-agent db-init --yes
+	uv run halo db-init --yes
 
 # ── Docker Compose ────────────────────────────────────────────────────────────
 

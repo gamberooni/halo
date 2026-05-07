@@ -7,10 +7,10 @@ import pytest_asyncio
 from sqlalchemy import text
 from httpx import ASGITransport
 
-from booking_agent.api.app import create_app
-from booking_agent.domain.auth.models import User, UserRole
-from booking_agent.domain.auth.service import hash_password
-from booking_agent.infrastructure.database import Database
+from halo.api.app import create_app
+from halo.domain.auth.models import User, UserRole
+from halo.domain.auth.service import hash_password
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
@@ -34,11 +34,11 @@ async def client():
     async with db.engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {ALL_TABLES} RESTART IDENTITY CASCADE"))
 
-    import booking_agent.api.deps as deps
+    import halo.api.deps as deps
 
     deps._db = db
 
-    from booking_agent.api.limiter import limiter
+    from halo.api.limiter import limiter
 
     limiter._storage.reset()
 
@@ -61,7 +61,7 @@ async def _make_user(
     employee_id: str | None = None,
     must_change_password: bool = False,
 ) -> User:
-    from booking_agent.domain.auth.dao import UserDAO
+    from halo.domain.auth.dao import UserDAO
 
     async with db.session() as session:
         dao = UserDAO(session)
@@ -299,8 +299,8 @@ class TestRequireStaff:
         db = Database(TEST_DSN)
         db.connect()
         # Create an employee to link to the staff user (staff scope requires employee_id)
-        from booking_agent.domain.employees.dao import EmployeeDAO
-        from booking_agent.domain.employees.models import Employee
+        from halo.domain.employees.dao import EmployeeDAO
+        from halo.domain.employees.models import Employee
 
         emp_id: str
         async with db.session() as session:
@@ -377,8 +377,8 @@ class TestNotificationsAuth:
         # Valid ?token= query param: verify the token is accepted by get_current_user
         # (SSE streams forever so we verify via token parsing directly)
         token = await _login(client, "staff@example.com", "secret123")
-        from booking_agent.domain.auth.service import AuthService
-        from booking_agent.infrastructure.database import Database as _DB
+        from halo.domain.auth.service import AuthService
+        from halo.infrastructure.database import Database as _DB
 
         _db = _DB(TEST_DSN)
         _db.connect()
@@ -527,8 +527,8 @@ class TestAdminUsers:
 
     # 8.19 — GET /admin/users returns employee_name when linked, null when not
     async def test_list_users_employee_name(self, client: httpx.AsyncClient):
-        from booking_agent.domain.employees.models import Employee
-        from booking_agent.domain.employees.dao import EmployeeDAO
+        from halo.domain.employees.models import Employee
+        from halo.domain.employees.dao import EmployeeDAO
 
         db = Database(TEST_DSN)
         db.connect()

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: System defines three user roles
-The system SHALL define a `UserRole` string enum with values `admin`, `outlet_admin`, and `staff` in `booking_agent.domain.auth.models`. The `outlet_admin` role is stored as the plain string `"outlet_admin"` in the `role` column (no DB migration required). All three values SHALL be valid for login, route access, and user management.
+The system SHALL define a `UserRole` string enum with values `admin`, `outlet_admin`, and `staff` in `halo.domain.auth.models`. The `outlet_admin` role is stored as the plain string `"outlet_admin"` in the `role` column (no DB migration required). All three values SHALL be valid for login, route access, and user management.
 
 #### Scenario: outlet_admin role accepted at login
 - **WHEN** a user with `role = "outlet_admin"` authenticates via `POST /auth/login`

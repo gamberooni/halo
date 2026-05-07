@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: CustomerAIInsights entity caches AI-generated customer insights
-The system SHALL define a `CustomerAIInsights` Pydantic `BaseModel` in `booking_agent.domain.customers.models` (or a dedicated module) with fields: `id: str`, `customer_id: str`, `insights: dict` (JSON), `generated_at: datetime`, `created_at: datetime`, `updated_at: datetime`. The `insights` dict SHALL contain the following keys (all strings or lists of strings): `visit_frequency`, `preferred_services`, `preferred_employee`, `preferred_time_slots`, `cancellation_rate`, `pain_points`, `booking_lead_time`, `no_show_count`, `lifetime_value`. The model SHALL expose a `new(customer_id, insights)` classmethod.
+The system SHALL define a `CustomerAIInsights` Pydantic `BaseModel` in `halo.domain.customers.models` (or a dedicated module) with fields: `id: str`, `customer_id: str`, `insights: dict` (JSON), `generated_at: datetime`, `created_at: datetime`, `updated_at: datetime`. The `insights` dict SHALL contain the following keys (all strings or lists of strings): `visit_frequency`, `preferred_services`, `preferred_employee`, `preferred_time_slots`, `cancellation_rate`, `pain_points`, `booking_lead_time`, `no_show_count`, `lifetime_value`. The model SHALL expose a `new(customer_id, insights)` classmethod.
 
 #### Scenario: Create insights
 - **WHEN** `CustomerAIInsights.new("c1", {"visit_frequency": "12 visits", ...})` is called
@@ -19,7 +19,7 @@ The system SHALL define a `CustomerAIInsightsDAO(@dataclass, session: AsyncSessi
 - **THEN** the existing record is updated with new insights and `generated_at`
 
 ### Requirement: CustomerInsightsService generates hybrid AI insights
-The system SHALL define a `CustomerInsightsService(@dataclass, session: AsyncSession)` in `booking_agent.domain.customers.insights` with methods: `generate_insights(customer_id) -> CustomerAIInsights`, `get_insights(customer_id) -> CustomerAIInsights | None`, `refresh_insights(customer_id) -> CustomerAIInsights`.
+The system SHALL define a `CustomerInsightsService(@dataclass, session: AsyncSession)` in `halo.domain.customers.insights` with methods: `generate_insights(customer_id) -> CustomerAIInsights`, `get_insights(customer_id) -> CustomerAIInsights | None`, `refresh_insights(customer_id) -> CustomerAIInsights`.
 
 `generate_insights` SHALL use a hybrid approach:
 1. **Statistical insights** (computed via SQLAlchemy queries against appointments, services, and employees tables):

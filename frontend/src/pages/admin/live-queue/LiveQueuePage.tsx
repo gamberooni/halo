@@ -172,8 +172,8 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
             onClick={() => toggleStatus(key)}
             className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
               activeStatuses.has(key)
-                ? "bg-gray-900 text-white"
-                : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
+                ? "bg-primary text-primary-foreground"
+                : "bg-background text-foreground border border-border hover:bg-muted"
             }`}
           >
             {label}

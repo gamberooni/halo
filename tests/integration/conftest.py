@@ -7,10 +7,10 @@ import pytest_asyncio
 from sqlalchemy import text
 from httpx import ASGITransport
 
-from booking_agent.api.app import create_app
-from booking_agent.domain.auth.models import User, UserRole
-from booking_agent.domain.auth.service import hash_password
-from booking_agent.infrastructure.database import Database
+from halo.api.app import create_app
+from halo.domain.auth.models import User, UserRole
+from halo.domain.auth.service import hash_password
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
@@ -37,8 +37,8 @@ async def _setup_db(tables: str = ALL_TABLES) -> Database:
 
 
 async def _create_admin_user(db: Database) -> tuple[User, str]:
-    from booking_agent.domain.auth.dao import UserDAO
-    from booking_agent.domain.auth.service import AuthService
+    from halo.domain.auth.dao import UserDAO
+    from halo.domain.auth.service import AuthService
 
     async with db.session() as session:
         dao = UserDAO(session)
@@ -53,11 +53,11 @@ async def _create_admin_user(db: Database) -> tuple[User, str]:
 @pytest_asyncio.fixture
 async def client():
     db = await _setup_db()
-    import booking_agent.api.deps as deps
+    import halo.api.deps as deps
 
     deps._db = db
 
-    from booking_agent.api.limiter import limiter
+    from halo.api.limiter import limiter
 
     limiter._storage.reset()
 
@@ -73,11 +73,11 @@ async def client():
 @pytest_asyncio.fixture
 async def auth_client():
     db = await _setup_db()
-    import booking_agent.api.deps as deps
+    import halo.api.deps as deps
 
     deps._db = db
 
-    from booking_agent.api.limiter import limiter
+    from halo.api.limiter import limiter
 
     limiter._storage.reset()
 

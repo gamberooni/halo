@@ -10,7 +10,9 @@ interface Outlet {
   id: string;
   name: string;
   address: string | null;
+  phone: string | null;
   is_active: boolean;
+  outlet_admin_email: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -25,16 +27,24 @@ export default function OutletsPage() {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [editOutlet, setEditOutlet] = useState<Outlet | null>(null);
-  const [name, setName] = useState("");
-  const [address, setAddress] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // Detail state
+  // Create sheet
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createAddress, setCreateAddress] = useState("");
+  const [createPhone, setCreatePhone] = useState("");
+
+  // Manage / detail sheet
   const [detailOutlet, setDetailOutlet] = useState<Outlet | null>(null);
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<Set<string>>(new Set());
   const [unassignedEmployees, setUnassignedEmployees] = useState<Employee[]>([]);
+
+  // Inline edit state within manage sheet
+  const [editName, setEditName] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editError, setEditError] = useState("");
 
   const fuse = useMemo(
     () => new Fuse(outlets, { keys: ["name", "address"], threshold: 0.3 }),
@@ -64,39 +74,40 @@ export default function OutletsPage() {
     fetchEmployees();
   }, []);
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (editOutlet) {
-      await api.patch(`/outlets/${editOutlet.id}`, { name, address: address || null });
-    } else {
-      await api.post("/outlets", { name, address: address || null });
+    await api.post("/outlets", { name: createName, address: createAddress || null, phone: createPhone || null });
+    setCreateOpen(false);
+    setCreateName(""); setCreateAddress(""); setCreatePhone("");
+    fetchOutlets();
+    toast("Outlet created");
+  }
+
+  async function handleEditSave(e: FormEvent) {
+    e.preventDefault();
+    if (!detailOutlet) return;
+    setEditError("");
+    try {
+      await api.patch(`/outlets/${detailOutlet.id}`, {
+        name: editName,
+        address: editAddress || null,
+        phone: editPhone || null,
+      });
+      const updated = { ...detailOutlet, name: editName, address: editAddress || null, phone: editPhone || null };
+      setDetailOutlet(updated);
+      setOutlets((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      toast("Outlet updated");
+    } catch {
+      setEditError("Failed to save changes");
     }
-    setSheetOpen(false);
-    setEditOutlet(null);
-    setName(""); setAddress("");
-    fetchOutlets();
-  }
-
-  function openEdit(outlet: Outlet) {
-    setEditOutlet(outlet);
-    setName(outlet.name);
-    setAddress(outlet.address || "");
-    setSheetOpen(true);
-  }
-
-  function openCreate() {
-    setEditOutlet(null);
-    setName(""); setAddress("");
-    setSheetOpen(true);
-  }
-
-  async function toggleActive(outlet: Outlet) {
-    await api.patch(`/outlets/${outlet.id}`, { is_active: !outlet.is_active });
-    fetchOutlets();
   }
 
   async function openDetail(outlet: Outlet) {
     setDetailOutlet(outlet);
+    setEditName(outlet.name);
+    setEditAddress(outlet.address || "");
+    setEditPhone(outlet.phone || "");
+    setEditError("");
     try {
       const empRes = await api.get<string[]>(`/outlets/${outlet.id}/employees`);
       const assigned = new Set<string>(empRes.data);
@@ -110,6 +121,13 @@ export default function OutletsPage() {
 
   function closeDetail() {
     setDetailOutlet(null);
+  }
+
+  async function toggleActive(outlet: Outlet) {
+    await api.patch(`/outlets/${outlet.id}`, { is_active: !outlet.is_active });
+    closeDetail();
+    fetchOutlets();
+    toast(outlet.is_active ? "Outlet deactivated" : "Outlet reactivated");
   }
 
   async function assignEmployee(employeeId: string) {
@@ -131,14 +149,13 @@ export default function OutletsPage() {
     if (emp) setUnassignedEmployees([...unassignedEmployees, emp].sort((a, b) => a.name.localeCompare(b.name)));
   }
 
-  const selectClass =
-    "h-10 rounded-md border border-gray-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500";
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Outlets</h1>
-        <Button onClick={openCreate}>Add Outlet</Button>
+        <Button size="lg" onClick={() => { setCreateName(""); setCreateAddress(""); setCreateOpen(true); }}>
+          Add Outlet
+        </Button>
       </div>
       <div className="mb-4">
         <Input
@@ -148,46 +165,53 @@ export default function OutletsPage() {
         />
       </div>
 
-      {displayedOutlets.length === 0 && !isLoading ? (
-        <p className="text-sm text-gray-500">No outlets found.</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell colSpan={4}>
-                    <Skeleton className="h-10 w-full" />
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : displayedOutlets.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={4} className="py-12 text-center">
-                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                    <Building2 className="size-10 opacity-40" />
-                    <div>
-                      <p className="font-medium">No outlets found</p>
-                      <p className="text-sm">Add an outlet to get started</p>
-                    </div>
-                  </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Address</TableHead>
+            <TableHead>Phone</TableHead>
+            <TableHead>Admin</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={i}>
+                <TableCell colSpan={6}>
+                  <Skeleton className="h-10 w-full" />
                 </TableCell>
               </TableRow>
-            ) : (
+            ))
+          ) : displayedOutlets.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={6} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <Building2 className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No outlets found</p>
+                    <p className="text-sm">Add an outlet to get started</p>
+                  </div>
+                </div>
+              </TableCell>
+            </TableRow>
+          ) : (
             displayedOutlets.map((outlet) => (
               <TableRow key={outlet.id} className={!outlet.is_active ? "opacity-50" : ""}>
                 <TableCell className="font-medium">{outlet.name}</TableCell>
                 <TableCell>{outlet.address || "-"}</TableCell>
+                <TableCell>{outlet.phone || "-"}</TableCell>
                 <TableCell>
-                  <Badge variant={outlet.is_active ? "success" : "destructive"}>
+                  {outlet.outlet_admin_email ? (
+                    <span className="text-sm">{outlet.outlet_admin_email}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={outlet.is_active ? "status-active" : "status-cancelled"}>
                     {outlet.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
@@ -195,6 +219,7 @@ export default function OutletsPage() {
                   <div className="flex gap-2">
                     <Button
                       variant="default"
+                      size="sm"
                       onClick={() => {
                         sessionStorage.setItem("admin_outlet_override", outlet.id);
                         navigate("/outlet/appointments");
@@ -202,100 +227,144 @@ export default function OutletsPage() {
                     >
                       Enter outlet view →
                     </Button>
-                    <Button variant="ghost" onClick={() => openDetail(outlet)}>Manage</Button>
-                    <Button variant="ghost" onClick={() => openEdit(outlet)}>Edit</Button>
-                    <Button variant="ghost" onClick={() => toggleActive(outlet)}>
-                      {outlet.is_active ? "Deactivate" : "Reactivate"}
-                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => openDetail(outlet)}>Manage</Button>
                   </div>
                 </TableCell>
               </TableRow>
             ))
-            )}
-          </TableBody>
-        </Table>
-      )}
+          )}
+        </TableBody>
+      </Table>
 
-      {/* Create/Edit Sheet */}
-      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editOutlet ? "Edit Outlet" : "Add Outlet"}>
-        <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Create Sheet */}
+      <Sheet open={createOpen} onClose={() => setCreateOpen(false)} title="Add Outlet">
+        <form onSubmit={handleCreate} className="flex flex-col gap-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Name</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required />
+            <label className="block text-sm font-medium mb-1.5">Name</label>
+            <Input value={createName} onChange={(e) => setCreateName(e.target.value)} required placeholder="e.g. Orchard Branch" />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Address</label>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} />
+            <label className="block text-sm font-medium mb-1.5">Address</label>
+            <Input value={createAddress} onChange={(e) => setCreateAddress(e.target.value)} placeholder="e.g. 123 Orchard Road" />
           </div>
-          <Button type="submit" className="w-full">
-            {editOutlet ? "Update" : "Create"}
-          </Button>
+          <div>
+            <label className="block text-sm font-medium mb-1.5">Phone</label>
+            <Input value={createPhone} onChange={(e) => setCreatePhone(e.target.value)} placeholder="e.g. +60 3-2382 8800" type="tel" />
+          </div>
+          <Button type="submit" className="w-full">Create Outlet</Button>
         </form>
       </Sheet>
 
-      {/* Detail Sheet */}
+      {/* Manage / Detail Sheet */}
       {detailOutlet && (
-        <Sheet open={true} onClose={closeDetail} title={`Outlet: ${detailOutlet.name}`}>
-          <div className="space-y-6">
+        <Sheet open={true} onClose={closeDetail} title={`Manage: ${detailOutlet.name}`}>
+          <div className="flex flex-col gap-6">
+
+            {/* Edit name, address & phone */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-500 mb-1">Info</h3>
-              <p className="text-sm">Address: {detailOutlet.address || "—"}</p>
-              <p className="text-sm">
-                Status:{" "}
-                <Badge variant={detailOutlet.is_active ? "success" : "destructive"}>
-                  {detailOutlet.is_active ? "Active" : "Inactive"}
-                </Badge>
-              </p>
+              <p className="text-sm font-semibold mb-3">Details</p>
+              <form onSubmit={handleEditSave} className="flex flex-col gap-3">
+                {editError && (
+                  <p className="text-sm text-destructive">{editError}</p>
+                )}
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">Name</label>
+                  <Input value={editName} onChange={(e) => setEditName(e.target.value)} required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">Address</label>
+                  <Input value={editAddress} onChange={(e) => setEditAddress(e.target.value)} placeholder="Optional" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1.5">Phone</label>
+                  <Input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="Optional" type="tel" />
+                </div>
+                <Button type="submit" variant="outline" className="w-full">Save Changes</Button>
+              </form>
             </div>
+
+            <hr className="border-border" />
+
+            {/* Outlet Admin */}
+            <div>
+              <p className="text-sm font-semibold mb-1">Outlet Admin</p>
+              {detailOutlet.outlet_admin_email ? (
+                <p className="text-sm">{detailOutlet.outlet_admin_email}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">No outlet admin linked — assign one in User Management.</p>
+              )}
+            </div>
+
+            <hr className="border-border" />
 
             {/* Assigned Employees */}
             <div>
-              <h3 className="text-sm font-semibold text-gray-500 mb-2">
+              <p className="text-sm font-semibold mb-2">
                 Assigned Employees ({assignedEmployeeIds.size})
-              </h3>
+              </p>
               {assignedEmployeeIds.size === 0 ? (
-                <p className="text-sm text-gray-400">No employees assigned</p>
+                <p className="text-sm text-muted-foreground">No employees assigned</p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="flex flex-col gap-1">
                   {[...assignedEmployeeIds].map((empId) => (
                     <li key={empId} className="flex items-center justify-between text-sm">
                       <span>{employees.find((e) => e.id === empId)?.name ?? empId}</span>
-                      <Button variant="ghost" onClick={() => unassignEmployee(empId)}>
+                      <Button variant="ghost" size="sm" onClick={() => unassignEmployee(empId)}>
                         Remove
                       </Button>
                     </li>
                   ))}
                 </ul>
               )}
+              {unassignedEmployees.length > 0 && (
+                <div className="mt-3">
+                  <select
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    onChange={(e) => { if (e.target.value) assignEmployee(e.target.value); }}
+                    value=""
+                  >
+                    <option value="">Assign an employee...</option>
+                    {unassignedEmployees.map((e) => (
+                      <option key={e.id} value={e.id}>{e.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
-            {/* Assign employee */}
-            {unassignedEmployees.length > 0 && (
-              <div>
-                <h3 className="text-sm font-semibold text-gray-500 mb-2">Assign Employee</h3>
-                <select
-                  className={selectClass + " w-full"}
-                  onChange={(e) => { if (e.target.value) assignEmployee(e.target.value); }}
-                  value=""
-                >
-                  <option value="">Select an employee...</option>
-                  {unassignedEmployees.map((e) => (
-                    <option key={e.id} value={e.id}>{e.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
+            <hr className="border-border" />
 
-            {/* Closures — managed from dedicated page */}
-            <div className="rounded-md border border-gray-200 p-3 flex items-center justify-between">
+            {/* Closures */}
+            <div className="rounded-lg border border-border p-3 flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium">Closures</p>
-                <p className="text-xs text-gray-500 mt-0.5">Manage this outlet's closures from the Closures page.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Manage this outlet's closures from the Closures page.</p>
               </div>
-              <Button variant="outline" onClick={() => { closeDetail(); navigate("/admin/closures"); }}>
+              <Button variant="outline" size="sm" onClick={() => { closeDetail(); navigate("/admin/closures"); }}>
                 Go to Closures →
               </Button>
             </div>
+
+            <hr className="border-border" />
+
+            {/* Deactivate / Reactivate */}
+            {detailOutlet.is_active ? (
+              <Button
+                variant="destructive"
+                className="w-full"
+                onClick={() => toggleActive(detailOutlet)}
+              >
+                Deactivate Outlet
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => toggleActive(detailOutlet)}
+              >
+                Reactivate Outlet
+              </Button>
+            )}
           </div>
         </Sheet>
       )}

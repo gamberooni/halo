@@ -34,10 +34,10 @@ winget install Cloudflare.cloudflared
 
 ### 2. Start the tunnel
 
-First, make sure your booking-agent server is running:
+First, make sure your halo server is running:
 
 ```bash
-uv run booking-agent serve
+uv run halo serve
 ```
 
 Then, in a separate terminal, start the tunnel:
@@ -64,7 +64,7 @@ Copy the `https://random-words-abc123.trycloudflare.com` URL — this is your pu
 3. If not already set up, click **Add Callback URL**
 4. Enter:
    - **Callback URL**: `https://<your-tunnel-url>/webhook/meta`
-   - **Verify Token**: the value of your `BOOKING_AGENT__META__VERIFY_TOKEN` env var
+   - **Verify Token**: the value of your `HALO__META__VERIFY_TOKEN` env var
 5. Click **Verify and Save**
 
 Meta will send a `GET` request to verify. If it succeeds, the webhook is active.
@@ -80,9 +80,9 @@ To avoid this, you can create a **named persistent tunnel** (requires a free Clo
 
 ```bash
 cloudflared tunnel login                  # authenticate once
-cloudflared tunnel create booking-agent   # creates a named tunnel
-cloudflared tunnel route dns booking-agent booking-agent.yourdomain.com
-cloudflared tunnel run booking-agent      # starts the tunnel — same URL every time
+cloudflared tunnel create halo   # creates a named tunnel
+cloudflared tunnel route dns halo halo.yourdomain.com
+cloudflared tunnel run halo      # starts the tunnel — same URL every time
 ```
 
 This is optional for development but recommended if you restart frequently.
@@ -146,9 +146,9 @@ Follow this order every time you start a development session:
    docker compose up -d
    ```
 
-2. **Start the booking-agent server**
+2. **Start the halo server**
    ```bash
-   uv run booking-agent serve
+   uv run halo serve
    ```
 
 3. **Start the tunnel** (in a separate terminal)

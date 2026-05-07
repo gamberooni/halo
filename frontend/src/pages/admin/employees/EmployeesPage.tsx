@@ -235,7 +235,7 @@ export default function EmployeesPage({
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Employees</h1>
-        <Button onClick={openCreate}>Add Employee</Button>
+        <Button size="lg" onClick={openCreate}>Add Employee</Button>
       </div>
       <div className="mb-4">
         <Input
@@ -288,33 +288,33 @@ export default function EmployeesPage({
               <TableCell>{emp.email}</TableCell>
               <TableCell>{emp.phone || "-"}</TableCell>
               <TableCell>
-                <Badge variant={emp.is_active ? "success" : "destructive"}>
+                <Badge variant={emp.is_active ? "status-active" : "status-cancelled"}>
                   {emp.is_active ? "Active" : "Inactive"}
                 </Badge>
               </TableCell>
               <TableCell>
                 {emp.linked ? (
-                  <Badge variant="default">Linked</Badge>
+                  <Badge variant="linked">Linked</Badge>
                 ) : (
-                  <span className="text-gray-400">-</span>
+                  <span className="text-muted-foreground">-</span>
                 )}
               </TableCell>
               <TableCell>{emp.service_ids.length} assigned</TableCell>
               {!hideOutletColumn && (
                 <TableCell>
                   {emp.outlet_ids.length === 0 ? (
-                    <span className="text-gray-400">-</span>
+                    <span className="text-muted-foreground">-</span>
                   ) : emp.outlet_ids.length === 1 ? (
-                    <Badge variant="secondary">
+                    <Badge variant="outline">
                       {allOutlets.find((o) => o.id === emp.outlet_ids[0])?.name ?? emp.outlet_ids[0]}
                     </Badge>
                   ) : (
                     <div className="group relative inline-block">
-                      <Badge variant="secondary" className="cursor-default">
+                      <Badge variant="outline" className="cursor-default">
                         {emp.outlet_ids.length} outlets
                       </Badge>
-                      <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-max max-w-xs rounded-md border border-gray-200 bg-white px-3 py-2 shadow-lg group-hover:block">
-                        <ul className="space-y-1 text-xs text-gray-700">
+                      <div className="pointer-events-none absolute left-0 top-full z-50 mt-1 hidden w-max max-w-xs rounded-md border border-border bg-card px-3 py-2 shadow-lg group-hover:block">
+                        <ul className="space-y-1 text-xs text-foreground">
                           {emp.outlet_ids.map((oid) => (
                             <li key={oid}>
                               {allOutlets.find((o) => o.id === oid)?.name ?? oid}
@@ -328,9 +328,9 @@ export default function EmployeesPage({
               )}
               <TableCell>
                 <div className="flex gap-2">
-                  <Button variant="ghost" onClick={() => openEdit(emp)}>Edit</Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(emp)}>Edit</Button>
                   {!emp.is_active && (
-                    <Button variant="ghost" onClick={() => toggleActive(emp)}>Reactivate</Button>
+                    <Button variant="ghost" size="sm" onClick={() => toggleActive(emp)}>Reactivate</Button>
                   )}
                 </div>
               </TableCell>
@@ -491,7 +491,7 @@ export default function EmployeesPage({
                         {lv.from_date} → {lv.to_date}{" "}
                         <Badge variant="warning">{leaveTypeLabel(lv.leave_type)}</Badge>
                       </span>
-                      <Button variant="ghost" onClick={() => deleteLeave(lv.id)}>
+                      <Button variant="ghost" size="sm" onClick={() => deleteLeave(lv.id)}>
                         ✕
                       </Button>
                     </li>

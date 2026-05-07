@@ -3,7 +3,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Briefcase } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { Button, Input, Textarea, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 
 interface Service {
   id: string;
@@ -116,13 +116,14 @@ export default function ServicesPage({ outletId: _outletId }: { outletId?: strin
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Services</h1>
         <div className="flex gap-2">
-          <button
-            className={`h-9 rounded-md border px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 ${showInactive ? "bg-gray-900 text-white border-gray-900" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
+          <Button
+            size="lg"
+            variant={showInactive ? "default" : "outline"}
             onClick={() => setShowInactive((v) => !v)}
           >
             {showInactive ? "Hide inactive" : "Show inactive"}
-          </button>
-          <Button onClick={() => { setEditService(null); setName(""); setDescription(""); setDuration(60); setDialogOpen(true); }}>Add Service</Button>
+          </Button>
+          <Button size="lg" onClick={() => { setEditService(null); setName(""); setDescription(""); setDuration(60); setDialogOpen(true); }}>Add Service</Button>
         </div>
       </div>
       <Table>
@@ -163,8 +164,8 @@ export default function ServicesPage({ outletId: _outletId }: { outletId?: strin
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">
-                  {svc.is_active && <Button variant="ghost" onClick={() => openEdit(svc)}>Edit</Button>}
-                  {!svc.is_active && <Button variant="outline" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
+                  {svc.is_active && <Button variant="ghost" size="sm" onClick={() => openEdit(svc)}>Edit</Button>}
+                  {!svc.is_active && <Button variant="outline" size="sm" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
                 </div>
               </TableCell>
             </TableRow>
@@ -175,25 +176,41 @@ export default function ServicesPage({ outletId: _outletId }: { outletId?: strin
 
       {/* Create / Edit dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editService ? "Edit Service" : "Add Service"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div><label className="block text-sm font-medium mb-1">Name</label><Input value={name} onChange={(e) => setName(e.target.value)} required /></div>
-            <div><label className="block text-sm font-medium mb-1">Description</label><Input value={description} onChange={(e) => setDescription(e.target.value)} /></div>
-            <div><label className="block text-sm font-medium mb-1">Duration (min)</label><Input type="number" value={duration} onChange={(e) => setDuration(Number(e.target.value))} required min={1} /></div>
-            <Button type="submit" className="w-full">{editService ? "Update" : "Create"}</Button>
-            {editService && (
-              <Button
-                type="button"
-                variant="destructive"
-                className="w-full"
-                onClick={() => { setDialogOpen(false); openDeleteDialog(editService); }}
-              >
-                Deactivate
-              </Button>
-            )}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5 pt-1">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Name</label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder="e.g. Deep Tissue Massage" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Description</label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe the service, what it includes, and any notes for staff…"
+                className="min-h-32 resize-y"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Duration (minutes)</label>
+              <Input type="number" value={duration} onChange={(e) => setDuration(Number(e.target.value))} required min={1} className="max-w-40" />
+            </div>
+            <div className="flex flex-col gap-2 pt-1">
+              <Button type="submit" className="w-full">{editService ? "Update Service" : "Create Service"}</Button>
+              {editService && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="w-full"
+                  onClick={() => { setDialogOpen(false); openDeleteDialog(editService); }}
+                >
+                  Deactivate Service
+                </Button>
+              )}
+            </div>
           </form>
         </DialogContent>
       </Dialog>

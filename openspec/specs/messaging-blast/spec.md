@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Blast domain model represents a bulk messaging operation
-The system SHALL define a `Blast` Pydantic `BaseModel` in `booking_agent.domain.blasts.models` with fields: `id: str`, `platform: Platform`, `message_type: Literal["text", "template", "image", "video", "document", "template_media", "interactive", "carousel"]`, `message_body: str | None`, `template_name: str | None`, `template_variables: list[str]`, `media_url: str | None`, `media_id: str | None`, `buttons: list[dict] | None`, `cards: list[dict] | None`, `filter_criteria: dict`, `status: BlastStatus`, `recipient_count: int`, `sent_count: int`, `failed_count: int`, `skipped_count: int`, `created_by: str`, `created_at: datetime`, `updated_at: datetime`. `BlastStatus` SHALL be a `str` enum with values `draft`, `pending`, `sending`, `complete`, `failed`. The model SHALL expose a `new(platform, message_type, *, message_body, template_name, template_variables, media_url, media_id, buttons, cards, filter_criteria, created_by, draft)` classmethod that sets `status=draft` when `draft=True` else `status=pending`.
+The system SHALL define a `Blast` Pydantic `BaseModel` in `halo.domain.blasts.models` with fields: `id: str`, `platform: Platform`, `message_type: Literal["text", "template", "image", "video", "document", "template_media", "interactive", "carousel"]`, `message_body: str | None`, `template_name: str | None`, `template_variables: list[str]`, `media_url: str | None`, `media_id: str | None`, `buttons: list[dict] | None`, `cards: list[dict] | None`, `filter_criteria: dict`, `status: BlastStatus`, `recipient_count: int`, `sent_count: int`, `failed_count: int`, `skipped_count: int`, `created_by: str`, `created_at: datetime`, `updated_at: datetime`. `BlastStatus` SHALL be a `str` enum with values `draft`, `pending`, `sending`, `complete`, `failed`. The model SHALL expose a `new(platform, message_type, *, message_body, template_name, template_variables, media_url, media_id, buttons, cards, filter_criteria, created_by, draft)` classmethod that sets `status=draft` when `draft=True` else `status=pending`.
 
 #### Scenario: Create text blast
 - **WHEN** `Blast.new(platform=MESSENGER, message_type="text", message_body="Hello!", draft=False, ...)` is called
@@ -20,7 +20,7 @@ The system SHALL define a `Blast` Pydantic `BaseModel` in `booking_agent.domain.
 - **THEN** a `Blast` with `media_url` and `media_id` populated and all other media fields `None` is returned
 
 ### Requirement: BlastRecipient tracks per-customer delivery and engagement status
-The system SHALL define a `BlastRecipient` Pydantic `BaseModel` in `booking_agent.domain.blasts.models` with fields: `id: str`, `blast_id: str`, `customer_id: str`, `platform_conversation_id: str`, `source: Literal["filter", "manual"]`, `status: RecipientStatus`, `error: str | None`, `sent_at: datetime | None`, `meta_message_id: str | None`, `delivery_status: DeliveryStatus | None`, `delivered_at: datetime | None`, `read_at: datetime | None`. `RecipientStatus` SHALL be a `str` enum with values `pending`, `sent`, `failed`, `skipped`. `DeliveryStatus` SHALL be a `str` enum with values `pending`, `delivered`, `read`.
+The system SHALL define a `BlastRecipient` Pydantic `BaseModel` in `halo.domain.blasts.models` with fields: `id: str`, `blast_id: str`, `customer_id: str`, `platform_conversation_id: str`, `source: Literal["filter", "manual"]`, `status: RecipientStatus`, `error: str | None`, `sent_at: datetime | None`, `meta_message_id: str | None`, `delivery_status: DeliveryStatus | None`, `delivered_at: datetime | None`, `read_at: datetime | None`. `RecipientStatus` SHALL be a `str` enum with values `pending`, `sent`, `failed`, `skipped`. `DeliveryStatus` SHALL be a `str` enum with values `pending`, `delivered`, `read`.
 
 #### Scenario: Recipient starts as pending
 - **WHEN** `BlastRecipient.new(blast_id, customer_id, platform_conversation_id, source)` is called
@@ -31,7 +31,7 @@ The system SHALL define a `BlastRecipient` Pydantic `BaseModel` in `booking_agen
 - **THEN** `BlastRecipient.new(..., status=skipped, error="opted_out")` represents that recipient
 
 ### Requirement: BlastOptOut tracks per-platform opt-out state
-The system SHALL define a `BlastOptOut` Pydantic `BaseModel` in `booking_agent.domain.blasts.models` with fields: `id: str`, `customer_id: str`, `platform: Platform`, `opted_out_at: datetime`, `created_at: datetime`. The model SHALL expose a `new(customer_id, platform)` classmethod.
+The system SHALL define a `BlastOptOut` Pydantic `BaseModel` in `halo.domain.blasts.models` with fields: `id: str`, `customer_id: str`, `platform: Platform`, `opted_out_at: datetime`, `created_at: datetime`. The model SHALL expose a `new(customer_id, platform)` classmethod.
 
 #### Scenario: Create opt-out
 - **WHEN** `BlastOptOut.new(customer_id="c1", platform=WHATSAPP)` is called
@@ -60,7 +60,7 @@ The system SHALL define:
 - **THEN** the matching `BlastRecipient` is returned, or `None` if not found
 
 ### Requirement: BlastService orchestrates blast creation, draft management, and recipient resolution
-The system SHALL define `BlastService(@dataclass)` in `booking_agent.domain.blasts.service` with methods:
+The system SHALL define `BlastService(@dataclass)` in `halo.domain.blasts.service` with methods:
 - `create_blast(platform, message_type, ..., manual_customer_ids, created_by, draft: bool = False) -> tuple[Blast, list[str]]` — resolves recipients (excluding opt-outs), persists blast + recipients, returns blast and warning list
 - `update_draft(blast_id, **fields) -> Blast` — validates `status=draft`, updates fields, re-resolves recipients if filter or manual list changed
 - `send_draft(blast_id) -> Blast` — validates `status=draft`, transitions to `pending`
@@ -99,7 +99,7 @@ The `create_blast` method SHALL:
 - **THEN** a `ValueError` is raised
 
 ### Requirement: Blast dispatch uses DBOS for durable per-recipient delivery
-The system SHALL define `dispatch_blast_workflow(blast_id: str)` decorated with `@DBOS.workflow()` and `_send_recipient_step(recipient_id, blast_id, ...)` decorated with `@DBOS.step()` in `booking_agent.domain.blasts._dispatch`. The workflow SHALL:
+The system SHALL define `dispatch_blast_workflow(blast_id: str)` decorated with `@DBOS.workflow()` and `_send_recipient_step(recipient_id, blast_id, ...)` decorated with `@DBOS.step()` in `halo.domain.blasts._dispatch`. The workflow SHALL:
 1. Set `blast.status = sending`
 2. Fetch all `pending` recipients for the blast
 3. For each recipient, call `_send_recipient_step()`; sleep `1.0 / settings.meta.blast_messages_per_second` between steps

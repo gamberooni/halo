@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.domain.customers.models import Customer
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.models import Customer
 
 
 class TestCustomerDAO:

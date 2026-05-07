@@ -1,10 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: User entity stores admin and staff accounts
-The system SHALL define a `UserRole` string enum (`admin`, `staff`) and a `User` Pydantic `BaseModel` in `booking_agent.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `created_at: datetime`, `updated_at: datetime`. The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
+The system SHALL define a `UserRole` string enum (`admin`, `staff`) and a `User` Pydantic `BaseModel` in `halo.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `created_at: datetime`, `updated_at: datetime`. The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
 
 ### Requirement: Passwords are hashed with bcrypt
-The system SHALL define `hash_password(plain: str) -> str` and `verify_password(plain: str, hashed: str) -> bool` functions in `booking_agent.domain.auth.service` using the `bcrypt` package directly (`bcrypt.hashpw` / `bcrypt.checkpw`). Plain-text passwords SHALL never be stored.
+The system SHALL define `hash_password(plain: str) -> str` and `verify_password(plain: str, hashed: str) -> bool` functions in `halo.domain.auth.service` using the `bcrypt` package directly (`bcrypt.hashpw` / `bcrypt.checkpw`). Plain-text passwords SHALL never be stored.
 
 #### Scenario: Password verification
 - **WHEN** a password is hashed and then verified with the correct plain text
@@ -50,7 +50,7 @@ The system SHALL expose `POST /auth/refresh`. It SHALL read the `refresh_token` 
 The system SHALL expose `POST /auth/logout`. It SHALL delete the `refresh_token` cookie and return HTTP 204.
 
 ### Requirement: Protected routes require a valid Bearer token
-The system SHALL define a `get_current_user` FastAPI dependency in `booking_agent.api.deps` that reads the `Authorization: Bearer <token>` header, calls `AuthService.verify_access_token()`, and returns the `User`. If the header is missing or invalid, it SHALL raise `HTTPException(401)`. Admin-only routes SHALL additionally check `user.role == UserRole.ADMIN` and raise `HTTPException(403)` if not.
+The system SHALL define a `get_current_user` FastAPI dependency in `halo.api.deps` that reads the `Authorization: Bearer <token>` header, calls `AuthService.verify_access_token()`, and returns the `User`. If the header is missing or invalid, it SHALL raise `HTTPException(401)`. Admin-only routes SHALL additionally check `user.role == UserRole.ADMIN` and raise `HTTPException(403)` if not.
 
 #### Scenario: Valid token grants access
 - **WHEN** a request includes a valid non-expired Bearer token

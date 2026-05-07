@@ -5,10 +5,10 @@ from datetime import datetime, UTC
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from booking_agent.domain.outlets.models import Outlet
-from booking_agent.domain.closures.models import BusinessClosure, ClosureType
-from booking_agent.domain.leaves.models import EmployeeLeave, LeaveType
-from booking_agent.domain.availability.service import AvailabilityService
+from halo.domain.outlets.models import Outlet
+from halo.domain.closures.models import BusinessClosure, ClosureType
+from halo.domain.leaves.models import EmployeeLeave, LeaveType
+from halo.domain.availability.service import AvailabilityService
 from datetime import date
 
 

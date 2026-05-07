@@ -74,11 +74,11 @@ const INSIGHT_CATEGORIES: InsightCategory[] = [
 
 const statusVariant = (s: string) => {
   switch (s) {
-    case "active": return "success";
-    case "pending_human": return "warning";
-    case "human_active": return "secondary";
-    case "resolved": return "default";
-    default: return "default";
+    case "active":       return "status-active" as const;
+    case "pending_human": return "status-pending" as const;
+    case "human_active": return "status-in-progress" as const;
+    case "resolved":     return "status-resolved" as const;
+    default:             return "outline" as const;
   }
 };
 
@@ -163,8 +163,8 @@ function CustomerChatHistorySheet({ customer, onClose }: { customer: Customer; o
                   onClick={() => setActivePlatform(p)}
                   className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
                     activePlatform === p
-                      ? "bg-gray-900 text-white"
-                      : "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-background text-foreground border border-border hover:bg-muted"
                   }`}
                 >
                   {CHAT_PLATFORM_LABELS[p] ?? p}
@@ -248,7 +248,7 @@ function OptOutSection({ customerId }: { customerId: string }) {
         {optOuts.map((oo) => (
           <div key={oo.platform} className="flex items-center justify-between bg-yellow-50 border border-yellow-200 rounded px-3 py-1.5">
             <span className="text-xs font-medium capitalize">{oo.platform}</span>
-            <Button variant="outline" className="text-xs h-7" onClick={() => clearOptOut(oo.platform)}>
+            <Button variant="outline" size="sm" onClick={() => clearOptOut(oo.platform)}>
               Clear opt-out
             </Button>
           </div>
@@ -291,7 +291,7 @@ function InsightsPanel({ customerId }: { customerId: string }) {
     <div>
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-gray-900">AI Insights</h3>
-        <Button variant="ghost" onClick={handleRefresh} disabled={refreshing} className="text-xs h-7 px-2">
+        <Button variant="ghost" onClick={handleRefresh} disabled={refreshing} size="sm">
           {refreshing ? "Refreshing..." : "↻ Refresh"}
         </Button>
       </div>
@@ -300,7 +300,7 @@ function InsightsPanel({ customerId }: { customerId: string }) {
       ) : insights === null ? (
         <div className="space-y-2">
           <p className="text-xs text-gray-400">No insights yet.</p>
-          <Button variant="outline" onClick={handleRefresh} disabled={refreshing} className="text-xs h-7">
+          <Button variant="outline" onClick={handleRefresh} disabled={refreshing} size="sm">
             Generate now
           </Button>
         </div>
@@ -385,8 +385,8 @@ function NotesPanel({ customerId }: { customerId: string }) {
                   onChange={(e) => setEditContent(e.target.value)}
                 />
                 <div className="flex gap-2">
-                  <Button onClick={() => handleSaveEdit(note.id)} className="text-xs h-7 px-3">Save</Button>
-                  <Button variant="ghost" onClick={() => setEditingId(null)} className="text-xs h-7 px-3">Cancel</Button>
+                  <Button onClick={() => handleSaveEdit(note.id)} size="sm">Save</Button>
+                  <Button variant="ghost" onClick={() => setEditingId(null)} size="sm">Cancel</Button>
                 </div>
               </div>
             ) : (
@@ -397,8 +397,8 @@ function NotesPanel({ customerId }: { customerId: string }) {
                     — {note.author_name ?? "Unknown"}, {new Date(note.created_at).toLocaleDateString()}
                   </p>
                   <div className="flex gap-1">
-                    <Button variant="ghost" className="text-xs h-6 px-2" onClick={() => { setEditingId(note.id); setEditContent(note.content); }}>✏️</Button>
-                    <Button variant="ghost" className="text-xs h-6 px-2" onClick={() => handleDelete(note.id)}>🗑️</Button>
+                    <Button variant="ghost" size="xs" onClick={() => { setEditingId(note.id); setEditContent(note.content); }}>✏️</Button>
+                    <Button variant="ghost" size="xs" onClick={() => handleDelete(note.id)}>🗑️</Button>
                   </div>
                 </div>
               </>
@@ -416,8 +416,8 @@ function NotesPanel({ customerId }: { customerId: string }) {
               autoFocus
             />
             <div className="flex gap-2">
-              <Button onClick={handleAdd} className="text-xs h-7 px-3">Save</Button>
-              <Button variant="ghost" onClick={() => { setAddingNote(false); setNewContent(""); }} className="text-xs h-7 px-3">Cancel</Button>
+              <Button onClick={handleAdd} size="sm">Save</Button>
+              <Button variant="ghost" onClick={() => { setAddingNote(false); setNewContent(""); }} size="sm">Cancel</Button>
             </div>
           </div>
         ) : (
@@ -502,7 +502,7 @@ function PreferredChannelSection({
         <div className="relative">
           <Button
             variant="ghost"
-            className="text-xs h-7 px-2"
+            size="sm"
             onClick={() => setDropdownOpen((prev) => !prev)}
           >
             <span className="sr-only">Edit preferred channel</span>
@@ -646,10 +646,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 </TableCell>
                 <TableCell>
                   <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button variant="ghost" onClick={() => setChatHistoryCustomer(cust)}>History</Button>
-                    {!cust.is_active && (
-                      <Button variant="ghost" onClick={(e) => toggleActive(cust, e)}>Reactivate</Button>
-                    )}
+                    <Button variant="ghost" size="sm" onClick={() => setChatHistoryCustomer(cust)}>History</Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -700,7 +697,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
             <NotesPanel customerId={selectedCustomer.id} />
 
-            {selectedCustomer.is_active && (
+            {selectedCustomer.is_active ? (
               <>
                 <hr className="border-gray-200" />
                 <Button
@@ -713,6 +710,22 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                   }}
                 >
                   Deactivate Customer
+                </Button>
+              </>
+            ) : (
+              <>
+                <hr className="border-gray-200" />
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={async () => {
+                    await api.post(`/customers/${selectedCustomer.id}/reactivate`);
+                    const updated = { ...selectedCustomer, is_active: true };
+                    setSelectedCustomer(updated);
+                    fetchCustomers();
+                  }}
+                >
+                  Reactivate Customer
                 </Button>
               </>
             )}

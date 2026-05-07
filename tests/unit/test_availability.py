@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from booking_agent.domain.availability.models import EmployeeSchedule, AvailabilityOverride
+from halo.domain.availability.models import EmployeeSchedule, AvailabilityOverride
 
 
 class TestEmployeeScheduleNew:

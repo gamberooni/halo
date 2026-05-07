@@ -3,14 +3,14 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.domain.availability.dao import AvailabilityRuleDAO
-from booking_agent.domain.availability.models import AvailabilityRule
-from booking_agent.domain.availability.service import AvailabilityService
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.employees.models import Employee
-from booking_agent.domain.services.dao import ServiceDAO
-from booking_agent.domain.services.models import Service
-from booking_agent.infrastructure.orm import AvailabilityRuleService
+from halo.domain.availability.dao import AvailabilityRuleDAO
+from halo.domain.availability.models import AvailabilityRule
+from halo.domain.availability.service import AvailabilityService
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.employees.models import Employee
+from halo.domain.services.dao import ServiceDAO
+from halo.domain.services.models import Service
+from halo.infrastructure.orm import AvailabilityRuleService
 
 
 async def _make_employee(session: AsyncSession, name: str = "Alice") -> Employee:

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from booking_agent.domain.chat.models import Platform
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.domain.customers.models import Customer
-from booking_agent.domain.customers.service import CustomerService
+from halo.domain.chat.models import Platform
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.models import Customer
+from halo.domain.customers.service import CustomerService
 
 
 class TestPreferredChannelAutoDetect:

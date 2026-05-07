@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from booking_agent.domain.chat.dao import ConversationDAO, MessageDAO
-from booking_agent.domain.chat.models import (
+from halo.domain.chat.dao import ConversationDAO, MessageDAO
+from halo.domain.chat.models import (
     Conversation,
     ConversationStatus,
     Message,
     MessageRole,
 )
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.domain.customers.models import Customer
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.models import Customer
 
 
 async def _create_customer(customer_dao: CustomerDAO) -> Customer:

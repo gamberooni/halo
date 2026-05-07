@@ -62,11 +62,11 @@ function OutletSwitcher() {
 
   return (
     <div className="px-3 pt-2">
-      <label className="block text-xs text-gray-400 mb-0.5">Outlet</label>
+      <label className="block text-xs text-muted-foreground mb-0.5">Outlet</label>
       <select
         value={selectedOutletId ?? ""}
         onChange={(e) => setSelectedOutletId(e.target.value)}
-        className="w-full text-xs border border-gray-300 rounded px-2 py-1.5 bg-white focus:outline-none focus:ring-1 focus:ring-gray-400"
+        className="w-full text-xs border border-border rounded px-2 py-1.5 bg-background focus:outline-none focus:ring-1 focus:ring-ring"
       >
         {switchableOutlets.map((o) => (
           <option key={o.id} value={o.id}>
@@ -100,8 +100,8 @@ function OutletBanner() {
   const { selectedOutletName } = useOutlet();
   if (!selectedOutletName) return null;
   return (
-    <div className="flex items-center gap-2 px-6 py-2 bg-gray-900 text-white text-sm border-b border-gray-700 shrink-0">
-      <span className="text-gray-400 text-xs uppercase tracking-wide font-medium">Outlet</span>
+    <div className="flex items-center gap-2 px-6 py-2 bg-primary text-primary-foreground text-sm border-b border-primary/20 shrink-0">
+      <span className="text-primary-foreground/60 text-xs uppercase tracking-wide font-medium">Outlet</span>
       <span className="font-semibold">{selectedOutletName}</span>
     </div>
   );
@@ -134,14 +134,14 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="flex h-screen overflow-hidden bg-background">
       <aside
-        className={`relative flex-shrink-0 flex flex-col h-full bg-white border-r border-gray-200 transition-all duration-200 ${
+        className={`relative flex-shrink-0 flex flex-col h-full bg-card border-r border-border transition-all duration-200 ${
           collapsed ? "w-0 overflow-hidden border-r-0" : "w-60"
         }`}
       >
-        <div className="flex items-center border-b border-gray-200 h-14 px-6">
-          <h1 className="text-lg font-bold truncate">Booking Agent</h1>
+        <div className="flex items-center border-b border-border h-14 px-6">
+          <h1 className="text-lg font-bold truncate">Halo</h1>
         </div>
 
         {hasOutletContext && <AdminReturnButton />}
@@ -155,7 +155,7 @@ export default function AdminLayout() {
               end={item.label === "Appointments"}
               className={({ isActive }) =>
                 `flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors ${
-                  isActive ? "bg-primary/10 text-primary font-medium" : "text-gray-600 hover:bg-gray-50"
+                  isActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:bg-muted"
                 }`
               }
             >
@@ -170,10 +170,10 @@ export default function AdminLayout() {
           ))}
         </nav>
 
-        <div className="flex-shrink-0 border-t border-gray-200 p-3">
+        <div className="flex-shrink-0 border-t border-border p-3">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700"
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
           >
             <LogOut className="shrink-0 size-4" />
             Sign Out
@@ -184,7 +184,7 @@ export default function AdminLayout() {
       <button
         onClick={() => setCollapsed((v) => !v)}
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        className="flex-shrink-0 self-center -ml-px z-10 flex h-8 w-4 items-center justify-center border border-gray-200 bg-white text-gray-400 hover:text-gray-700 shadow-sm rounded-r-md text-xs"
+        className="flex-shrink-0 self-center -ml-px z-10 flex h-8 w-4 items-center justify-center border border-border bg-card text-muted-foreground hover:text-foreground shadow-sm rounded-r-md text-xs"
       >
         {collapsed ? "›" : "‹"}
       </button>

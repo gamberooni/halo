@@ -5,8 +5,8 @@ import os
 import pytest_asyncio
 from sqlalchemy import text
 
-from booking_agent.domain.services.service import ServiceService
-from booking_agent.infrastructure.database import Database
+from halo.domain.services.service import ServiceService
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"

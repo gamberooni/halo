@@ -145,11 +145,11 @@ Status events with other values (e.g. `sent`, `failed`) SHALL be logged at DEBUG
 The system SHALL support an optional `meta` section in `Settings` with type `MetaSettings | None = None`. When `None`, all Meta-related features (webhook, client, scheduler) SHALL be completely disabled. `MetaSettings` SHALL contain: `verify_token: str`, `app_secret: str`, `page_access_tokens: dict[str, str]`, `phone_number_ids: dict[str, str]`, `graph_api_version: str = "v21.0"`, template name fields (`template_booking_confirmation`, `template_booking_cancellation`, `template_appointment_updated`, `template_appointment_reminder`, `template_re_engagement`), `template_language_code: str = "en_US"`, and `reminder_hours_before: int = 24`.
 
 #### Scenario: Meta disabled when settings absent
-- **WHEN** `BOOKING_AGENT__META__*` environment variables are not set
+- **WHEN** `HALO__META__*` environment variables are not set
 - **THEN** `settings.meta` is `None`, no webhook router is mounted, no outbound Meta calls are attempted, no scheduler runs
 
 #### Scenario: Meta enabled when settings present
-- **WHEN** `BOOKING_AGENT__META__VERIFY_TOKEN` and `BOOKING_AGENT__META__APP_SECRET` are set
+- **WHEN** `HALO__META__VERIFY_TOKEN` and `HALO__META__APP_SECRET` are set
 - **THEN** `settings.meta` is a `MetaSettings` instance and the webhook router is mounted at `/webhook/meta`
 
 ### Requirement: MetaClient provides outbound Graph API communication

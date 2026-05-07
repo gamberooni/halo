@@ -18,7 +18,7 @@ When the agent's response includes appointment details (from listing or booking)
 The system SHALL support a `--message` / `-m` flag that sends a single message to the agent, prints the response, and exits (non-interactive mode).
 
 #### Scenario: One-shot query
-- **WHEN** user runs `booking-agent -m "what's available tomorrow?"`
+- **WHEN** user runs `halo -m "what's available tomorrow?"`
 - **THEN** the agent processes the message, prints the response, and exits
 
 ### Requirement: CLI loads configuration from a config file
@@ -37,7 +37,7 @@ The system SHALL display a brief banner on startup showing the agent name, confi
 
 #### Scenario: Normal startup
 - **WHEN** the CLI starts successfully
-- **THEN** a banner is printed: "Booking Agent | Timezone: America/New_York | Model: openai:gpt-4o-mini"
+- **THEN** a banner is printed: "Halo | Timezone: America/New_York | Model: openai:gpt-4o-mini"
 
 #### Scenario: Dry run startup
 - **WHEN** the CLI starts with `--dry-run`
@@ -47,28 +47,28 @@ The system SHALL display a brief banner on startup showing the agent name, confi
 The system SHALL accept a `--dry-run` flag that sets `dry_run=True` in the `BookingDeps` passed to all agent runs. When active, mutation tool functions SHALL return preview descriptions without persisting changes. All dry run responses SHALL be prefixed with "DRY RUN — no changes were made".
 
 #### Scenario: Dry run booking
-- **WHEN** user runs `booking-agent --dry-run` and asks to "book a meeting tomorrow at 2pm"
+- **WHEN** user runs `halo --dry-run` and asks to "book a meeting tomorrow at 2pm"
 - **THEN** the agent shows what it would book (title, time, duration) but does not persist the appointment, and the response includes a dry run disclaimer
 
 #### Scenario: Dry run cancellation
-- **WHEN** user runs `booking-agent --dry-run` and asks to cancel an appointment
+- **WHEN** user runs `halo --dry-run` and asks to cancel an appointment
 - **THEN** the agent shows which appointment it would cancel but does not change its status
 
 #### Scenario: Dry run with read-only operations
-- **WHEN** user runs `booking-agent --dry-run` and asks "what's available tomorrow?"
+- **WHEN** user runs `halo --dry-run` and asks "what's available tomorrow?"
 - **THEN** the agent checks and returns availability normally (read-only operations are unaffected by dry run)
 
 ### Requirement: CLI provides a `serve` subcommand to start the HTTP server
-The system SHALL add a `serve` subcommand to the `booking-agent` CLI that starts the FastAPI HTTP server using uvicorn. The command SHALL accept `--host` (default `0.0.0.0`) and `--port` (default `8000`) options.
+The system SHALL add a `serve` subcommand to the `halo` CLI that starts the FastAPI HTTP server using uvicorn. The command SHALL accept `--host` (default `0.0.0.0`) and `--port` (default `8000`) options.
 
 #### Scenario: Start server with defaults
-- **WHEN** the user runs `booking-agent serve`
+- **WHEN** the user runs `halo serve`
 - **THEN** uvicorn starts serving the FastAPI application on `0.0.0.0:8000` and logs the address
 
 #### Scenario: Start server on custom port
-- **WHEN** the user runs `booking-agent serve --port 9000`
+- **WHEN** the user runs `halo serve --port 9000`
 - **THEN** uvicorn starts on port 9000
 
 #### Scenario: Serve command is listed in CLI help
-- **WHEN** the user runs `booking-agent --help`
+- **WHEN** the user runs `halo --help`
 - **THEN** `serve` is listed as an available command alongside the existing REPL and seed commands

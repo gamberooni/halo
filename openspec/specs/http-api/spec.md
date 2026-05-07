@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FastAPI application is created via a factory function
-The system SHALL expose a `create_app() -> FastAPI` factory in `booking_agent.api.app` that registers all routers, configures CORS, and sets up a lifespan context manager that opens and closes the database connection.
+The system SHALL expose a `create_app() -> FastAPI` factory in `halo.api.app` that registers all routers, configures CORS, and sets up a lifespan context manager that opens and closes the database connection.
 
 #### Scenario: App factory returns configured application
 - **WHEN** `create_app()` is called
@@ -39,7 +39,7 @@ The `create_app()` lifespan SHALL construct a single `Agent` instance via `creat
 - `api/ws/chat.py` — WebSocket route at `/ws/chat/{conversation_id}`
 
 ### Requirement: Auth settings added to application configuration
-`settings.py` SHALL gain an `auth` section (nested `BaseModel`) with: `secret_key: str`, `algorithm: str = "HS256"`, `access_token_expire_minutes: int = 15`, `refresh_token_expire_days: int = 7`. These SHALL be configurable via `BOOKING_AGENT__AUTH__SECRET_KEY` etc.
+`settings.py` SHALL gain an `auth` section (nested `BaseModel`) with: `secret_key: str`, `algorithm: str = "HS256"`, `access_token_expire_minutes: int = 15`, `refresh_token_expire_days: int = 7`. These SHALL be configurable via `HALO__AUTH__SECRET_KEY` etc.
 
 ### Requirement: Appointments are managed via REST endpoints
 The system SHALL expose the following HTTP endpoints under `/appointments`:

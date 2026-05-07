@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Employee entity stores personnel profile data
-The system SHALL define an `Employee` Pydantic `BaseModel` in `booking_agent.domain.employees.models` with fields: `id: str`, `name: str`, `email: str`, `phone: str | None`, `created_at: datetime`, `updated_at: datetime`. Emails SHALL be unique across all employees. The model SHALL expose a `new(name, email, phone)` classmethod and a `to_orm()` method.
+The system SHALL define an `Employee` Pydantic `BaseModel` in `halo.domain.employees.models` with fields: `id: str`, `name: str`, `email: str`, `phone: str | None`, `created_at: datetime`, `updated_at: datetime`. Emails SHALL be unique across all employees. The model SHALL expose a `new(name, email, phone)` classmethod and a `to_orm()` method.
 
 #### Scenario: Create employee
 - **WHEN** `Employee.new("Alice", "alice@example.com", "+60123456789")` is called
@@ -12,7 +12,7 @@ The system SHALL define an `Employee` Pydantic `BaseModel` in `booking_agent.dom
 - **THEN** the DAO raises `ValueError` indicating email is already in use
 
 ### Requirement: EmployeeDAO persists employee data
-The system SHALL define an `EmployeeDAO(@dataclass, session: AsyncSession)` in `booking_agent.domain.employees.dao` with methods: `create(employee) -> Employee`, `get_by_id(id) -> Employee | None`, `get_by_email(email) -> Employee | None`, `list_all() -> list[Employee]`, `update(employee) -> Employee`, `delete(id) -> bool`.
+The system SHALL define an `EmployeeDAO(@dataclass, session: AsyncSession)` in `halo.domain.employees.dao` with methods: `create(employee) -> Employee`, `get_by_id(id) -> Employee | None`, `get_by_email(email) -> Employee | None`, `list_all() -> list[Employee]`, `update(employee) -> Employee`, `delete(id) -> bool`.
 
 #### Scenario: Create and retrieve by id
 - **WHEN** an employee is created and retrieved by id
@@ -23,7 +23,7 @@ The system SHALL define an `EmployeeDAO(@dataclass, session: AsyncSession)` in `
 - **THEN** all 3 are returned ordered by name
 
 ### Requirement: EmployeeService manages employee operations
-The system SHALL define an `EmployeeService(@dataclass, session: AsyncSession)` in `booking_agent.domain.employees.service` with methods: `create(name, email, phone) -> Employee`, `get(employee_id) -> Employee`, `list() -> list[Employee]`, `update(employee_id, name, email, phone) -> Employee`, `delete(employee_id) -> bool`. It SHALL raise `ValueError` for not-found operations.
+The system SHALL define an `EmployeeService(@dataclass, session: AsyncSession)` in `halo.domain.employees.service` with methods: `create(name, email, phone) -> Employee`, `get(employee_id) -> Employee`, `list() -> list[Employee]`, `update(employee_id, name, email, phone) -> Employee`, `delete(employee_id) -> bool`. It SHALL raise `ValueError` for not-found operations.
 
 #### Scenario: Create raises on duplicate email
 - **WHEN** `create()` is called with an email already used by another employee

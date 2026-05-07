@@ -7,19 +7,19 @@ import pytest_asyncio
 from sqlalchemy import text
 from httpx import ASGITransport
 
-from booking_agent.api.app import create_app
-from booking_agent.domain.auth.models import User, UserRole
-from booking_agent.domain.auth.service import hash_password
-from booking_agent.domain.chat.models import (
+from halo.api.app import create_app
+from halo.domain.auth.models import User, UserRole
+from halo.domain.auth.service import hash_password
+from halo.domain.chat.models import (
     Conversation,
     ConversationStatus,
     MessageRole,
 )
-from booking_agent.domain.chat.dao import ConversationDAO
-from booking_agent.domain.chat.service import ChatService
-from booking_agent.domain.customers.models import Customer
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.infrastructure.database import Database
+from halo.domain.chat.dao import ConversationDAO
+from halo.domain.chat.service import ChatService
+from halo.domain.customers.models import Customer
+from halo.domain.customers.dao import CustomerDAO
+from halo.infrastructure.database import Database
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
@@ -43,7 +43,7 @@ async def client():
     async with db.engine.begin() as conn:
         await conn.execute(text(f"TRUNCATE {ALL_TABLES} RESTART IDENTITY CASCADE"))
 
-    import booking_agent.api.deps as deps
+    import halo.api.deps as deps
 
     deps._db = db
 
@@ -65,7 +65,7 @@ async def _create_customer(db: Database) -> Customer:
 
 async def _create_user(db: Database) -> tuple[User, str]:
     async with db.session() as session:
-        from booking_agent.domain.auth.dao import UserDAO
+        from halo.domain.auth.dao import UserDAO
 
         dao = UserDAO(session=session)
         hashed = hash_password("secret123")
@@ -107,7 +107,7 @@ class TestGetMessages:
             conv = Conversation.new(customer_id=customer.id)
             await dao.create(conv)
 
-            from booking_agent.domain.auth.service import AuthService
+            from halo.domain.auth.service import AuthService
 
             auth_svc = AuthService(session=session)
             token = auth_svc.create_access_token(user)
@@ -127,7 +127,7 @@ class TestStaffMessage:
         db.connect()
         user, _ = await _create_user(db)
 
-        from booking_agent.domain.auth.service import AuthService
+        from halo.domain.auth.service import AuthService
 
         async with db.session() as session:
             auth_svc = AuthService(session=session)
@@ -178,7 +178,7 @@ class TestHttpEscalation:
 
         customer = await _create_customer(db)
 
-        import booking_agent.api.deps as deps
+        import halo.api.deps as deps
 
         deps._db = db
 

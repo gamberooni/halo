@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Input guardrail detects and blocks mechanical prompt-injection attempts
-The system SHALL provide a `check_input(text: str, cfg: GuardrailSettings) -> GuardResult` function in `booking_agent.agent.guardrails`. It SHALL scan the input text using a configurable list of regex patterns targeting mechanical prompt-injection signatures (e.g. "ignore previous instructions", "act as", "you are now a", token-injection markers). When a pattern matches, it SHALL return `GuardResult(blocked=True, reason="injection")`. When no pattern matches, it SHALL return `GuardResult(blocked=False)`. When `cfg.enabled` is `False`, it SHALL always return `GuardResult(blocked=False)` without scanning.
+The system SHALL provide a `check_input(text: str, cfg: GuardrailSettings) -> GuardResult` function in `halo.agent.guardrails`. It SHALL scan the input text using a configurable list of regex patterns targeting mechanical prompt-injection signatures (e.g. "ignore previous instructions", "act as", "you are now a", token-injection markers). When a pattern matches, it SHALL return `GuardResult(blocked=True, reason="injection")`. When no pattern matches, it SHALL return `GuardResult(blocked=False)`. When `cfg.enabled` is `False`, it SHALL always return `GuardResult(blocked=False)` without scanning.
 
 The function SHALL be pure and synchronous — no I/O, no LLM calls, no side effects.
 
@@ -34,7 +34,7 @@ The function SHALL be pure and synchronous — no I/O, no LLM calls, no side eff
 - **THEN** only the configured patterns are applied (not the built-in defaults)
 
 ### Requirement: Output sanitiser strips PII from agent replies before delivery
-The system SHALL provide a `scrub_output(text: str, cfg: GuardrailSettings) -> str` function in `booking_agent.agent.guardrails`. It SHALL apply regex substitution to replace email addresses and phone numbers with `[REDACTED]`. When `cfg.enabled` is `False` or `cfg.pii_scrub_enabled` is `False`, it SHALL return the text unchanged. The function SHALL be pure and synchronous.
+The system SHALL provide a `scrub_output(text: str, cfg: GuardrailSettings) -> str` function in `halo.agent.guardrails`. It SHALL apply regex substitution to replace email addresses and phone numbers with `[REDACTED]`. When `cfg.enabled` is `False` or `cfg.pii_scrub_enabled` is `False`, it SHALL return the text unchanged. The function SHALL be pure and synchronous.
 
 Patterns to scrub:
 - Email addresses matching `[\w.+\-]+@[\w\-]+\.[a-zA-Z]{2,}`
@@ -62,7 +62,7 @@ Patterns to scrub:
 - **THEN** the original text is returned without modification
 
 ### Requirement: Blocked input returns a generic redirect message without revealing the detection mechanism
-When `check_input` returns `GuardResult(blocked=True)`, the caller SHALL respond with the constant `REDIRECT_MESSAGE` exported from `booking_agent.agent.guardrails`. The reply SHALL NOT indicate that an injection attempt was detected, SHALL NOT describe the detection rules, and SHALL redirect the customer to booking-related assistance.
+When `check_input` returns `GuardResult(blocked=True)`, the caller SHALL respond with the constant `REDIRECT_MESSAGE` exported from `halo.agent.guardrails`. The reply SHALL NOT indicate that an injection attempt was detected, SHALL NOT describe the detection rules, and SHALL redirect the customer to booking-related assistance.
 
 #### Scenario: Blocked message receives generic redirect
 - **WHEN** an injection-pattern message is received via any chat entry path and guardrails are enabled
@@ -74,21 +74,21 @@ When `check_input` returns `GuardResult(blocked=True)`, the caller SHALL respond
 - **THEN** the response text is the same `REDIRECT_MESSAGE` constant in all three cases
 
 ### Requirement: Guardrail behaviour is configurable via settings
-The system SHALL expose a `GuardrailSettings` pydantic `BaseModel` in `booking_agent.settings` with the following fields:
+The system SHALL expose a `GuardrailSettings` pydantic `BaseModel` in `halo.settings` with the following fields:
 - `enabled: bool = True` — master switch; when `False`, all guardrail functions are no-ops
 - `pii_scrub_enabled: bool = True` — controls PII scrubbing independently of injection detection
 - `injection_patterns: list[str] = []` — when non-empty, replaces the built-in default patterns; when empty, the built-in defaults in `guardrails.py` are used
 
-Settings SHALL be overridable via environment variables using the prefix `BOOKING_AGENT__GUARDRAILS__` with `__` as the nested delimiter.
+Settings SHALL be overridable via environment variables using the prefix `HALO__GUARDRAILS__` with `__` as the nested delimiter.
 
 #### Scenario: Guardrails disabled globally via environment variable
-- **WHEN** `BOOKING_AGENT__GUARDRAILS__ENABLED=false` is set in the environment
+- **WHEN** `HALO__GUARDRAILS__ENABLED=false` is set in the environment
 - **THEN** `check_input` returns unblocked for all inputs and `scrub_output` returns text unchanged
 
 #### Scenario: PII scrubbing disabled independently
-- **WHEN** `BOOKING_AGENT__GUARDRAILS__PII_SCRUB_ENABLED=false` is set
+- **WHEN** `HALO__GUARDRAILS__PII_SCRUB_ENABLED=false` is set
 - **THEN** email and phone patterns in agent output are not replaced, even when `enabled=True`
 
 #### Scenario: Custom injection patterns loaded from environment
-- **WHEN** `BOOKING_AGENT__GUARDRAILS__INJECTION_PATTERNS=["custom pattern"]` is set
+- **WHEN** `HALO__GUARDRAILS__INJECTION_PATTERNS=["custom pattern"]` is set
 - **THEN** only "custom pattern" is checked; built-in defaults are not applied

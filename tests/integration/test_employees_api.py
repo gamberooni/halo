@@ -80,9 +80,9 @@ class TestEmployeeCRUD:
 
 class TestEmployeeLinked:
     async def test_linked_true_with_active_user(self, auth_client: httpx.AsyncClient):
-        from booking_agent.domain.auth.models import User, UserRole
-        from booking_agent.domain.auth.service import hash_password
-        from booking_agent.infrastructure.database import Database
+        from halo.domain.auth.models import User, UserRole
+        from halo.domain.auth.service import hash_password
+        from halo.infrastructure.database import Database
 
         db = Database(TEST_DSN)
         db.connect()
@@ -92,7 +92,7 @@ class TestEmployeeLinked:
         )
         emp_id = emp_resp.json()["id"]
 
-        from booking_agent.domain.auth.dao import UserDAO
+        from halo.domain.auth.dao import UserDAO
 
         async with db.session() as session:
             dao = UserDAO(session)
@@ -121,9 +121,9 @@ class TestEmployeeLinked:
         assert employees[emp_id]["linked"] is False
 
     async def test_linked_false_with_inactive_user(self, auth_client: httpx.AsyncClient):
-        from booking_agent.domain.auth.models import User, UserRole
-        from booking_agent.domain.auth.service import hash_password
-        from booking_agent.infrastructure.database import Database
+        from halo.domain.auth.models import User, UserRole
+        from halo.domain.auth.service import hash_password
+        from halo.infrastructure.database import Database
 
         db = Database(TEST_DSN)
         db.connect()
@@ -133,7 +133,7 @@ class TestEmployeeLinked:
         )
         emp_id = emp_resp.json()["id"]
 
-        from booking_agent.domain.auth.dao import UserDAO
+        from halo.domain.auth.dao import UserDAO
 
         async with db.session() as session:
             dao = UserDAO(session)

@@ -15,7 +15,7 @@ Before you begin, you need:
 - A **Facebook Page** (for Messenger + Instagram)
 - An **Instagram Professional account** (Business or Creator) connected to that Facebook Page
 - A **phone number** registered in Meta Business Manager (for WhatsApp Business)
-- Your booking-agent server running with a public HTTPS URL (see [local-dev-tunnels.md](./local-dev-tunnels.md) for local development)
+- Your halo server running with a public HTTPS URL (see [local-dev-tunnels.md](./local-dev-tunnels.md) for local development)
 
 ---
 
@@ -24,7 +24,7 @@ Before you begin, you need:
 1. Go to [developers.facebook.com/apps](https://developers.facebook.com/apps)
 2. Click **Create App**
 3. Select app type **Business** — this is required for Messenger and WhatsApp products
-4. Enter an app name (e.g. "Booking Agent") and your contact email
+4. Enter an app name (e.g. "Halo") and your contact email
 5. Select your Business Manager account
 6. Click **Create App** and complete any CAPTCHA
 
@@ -117,13 +117,13 @@ This step is done once — the same callback URL handles all three platforms.
 2. Click **Add Callback URL**
 3. Enter your callback URL: `https://<your-domain>/webhook/meta`
    - For local development, use the tunnel URL from [local-dev-tunnels.md](./local-dev-tunnels.md)
-4. Enter your **Verify Token** — this is a secret string you choose (e.g. `my-super-secret-verify-token`). The same value must be set in the `BOOKING_AGENT__META__VERIFY_TOKEN` environment variable
+4. Enter your **Verify Token** — this is a secret string you choose (e.g. `my-super-secret-verify-token`). The same value must be set in the `HALO__META__VERIFY_TOKEN` environment variable
 5. Click **Verify and Save** — Meta will send a `GET` request to your URL. If your server is running and the token matches, verification succeeds
 6. After verification, subscribe to the webhook fields listed in sections 2.3, 3.3, and 4.4
 
 If verification fails, check that:
 - Your server is running and accessible at the URL
-- The `BOOKING_AGENT__META__VERIFY_TOKEN` env var matches the token you entered
+- The `HALO__META__VERIFY_TOKEN` env var matches the token you entered
 - The URL ends with `/webhook/meta`
 
 ---
@@ -265,44 +265,44 @@ Hi {{1}}, thanks for visiting {{2}}! We'd love to see you again. Reply to book y
 
 ## 7. Environment Variables Reference
 
-Add these to your `.env` file. All variables use the `BOOKING_AGENT__META__` prefix with `__` as the nested delimiter.
+Add these to your `.env` file. All variables use the `HALO__META__` prefix with `__` as the nested delimiter.
 
 ### Required (core)
 
 | Variable | Description | Where to find |
 |---|---|---|
-| `BOOKING_AGENT__META__VERIFY_TOKEN` | Secret you chose for webhook verification | You choose this — any string |
-| `BOOKING_AGENT__META__APP_SECRET` | App secret for signature verification | App dashboard → Settings → Basic → App Secret |
-| `BOOKING_AGENT__META__PAGE_ACCESS_TOKENS__<PAGE_ID>` | Page access token for Messenger + Instagram | See section 2.2 — replace `<PAGE_ID>` with your Page's numeric ID |
+| `HALO__META__VERIFY_TOKEN` | Secret you chose for webhook verification | You choose this — any string |
+| `HALO__META__APP_SECRET` | App secret for signature verification | App dashboard → Settings → Basic → App Secret |
+| `HALO__META__PAGE_ACCESS_TOKENS__<PAGE_ID>` | Page access token for Messenger + Instagram | See section 2.2 — replace `<PAGE_ID>` with your Page's numeric ID |
 
 ### Required for WhatsApp
 
 | Variable | Description | Where to find |
 |---|---|---|
-| `BOOKING_AGENT__META__PHONE_NUMBER_IDS__<PHONE_NUMBER_ID>` | Access token for WhatsApp messaging | See section 4.2 — replace `<PHONE_NUMBER_ID>` with the numeric phone number ID |
+| `HALO__META__PHONE_NUMBER_IDS__<PHONE_NUMBER_ID>` | Access token for WhatsApp messaging | See section 4.2 — replace `<PHONE_NUMBER_ID>` with the numeric phone number ID |
 
 ### Optional (tuning)
 
 | Variable | Default | Description |
 |---|---|---|
-| `BOOKING_AGENT__META__GRAPH_API_VERSION` | `v21.0` | Meta Graph API version |
-| `BOOKING_AGENT__META__TEMPLATE_BOOKING_CONFIRMATION` | `booking_confirmation` | Template name — must match the name in Business Manager |
-| `BOOKING_AGENT__META__TEMPLATE_BOOKING_CANCELLATION` | `booking_cancellation` | Template name |
-| `BOOKING_AGENT__META__TEMPLATE_APPOINTMENT_UPDATED` | `appointment_updated` | Template name — sent when appointment is edited |
-| `BOOKING_AGENT__META__TEMPLATE_APPOINTMENT_REMINDER` | `appointment_reminder` | Template name |
-| `BOOKING_AGENT__META__TEMPLATE_RE_ENGAGEMENT` | `re_engagement` | Template name |
-| `BOOKING_AGENT__META__TEMPLATE_LANGUAGE_CODE` | `en_US` | Language code for all templates |
-| `BOOKING_AGENT__META__REMINDER_HOURS_BEFORE` | `24` | Hours before appointment to send reminder |
+| `HALO__META__GRAPH_API_VERSION` | `v21.0` | Meta Graph API version |
+| `HALO__META__TEMPLATE_BOOKING_CONFIRMATION` | `booking_confirmation` | Template name — must match the name in Business Manager |
+| `HALO__META__TEMPLATE_BOOKING_CANCELLATION` | `booking_cancellation` | Template name |
+| `HALO__META__TEMPLATE_APPOINTMENT_UPDATED` | `appointment_updated` | Template name — sent when appointment is edited |
+| `HALO__META__TEMPLATE_APPOINTMENT_REMINDER` | `appointment_reminder` | Template name |
+| `HALO__META__TEMPLATE_RE_ENGAGEMENT` | `re_engagement` | Template name |
+| `HALO__META__TEMPLATE_LANGUAGE_CODE` | `en_US` | Language code for all templates |
+| `HALO__META__REMINDER_HOURS_BEFORE` | `24` | Hours before appointment to send reminder |
 
 ### Example `.env` entries
 
 ```bash
 # Meta Business Suite
-BOOKING_AGENT__META__VERIFY_TOKEN=my-super-secret-verify-token
-BOOKING_AGENT__META__APP_SECRET=abcdef1234567890abcdef1234567890
-BOOKING_AGENT__META__PAGE_ACCESS_TOKENS__123456789012345=EAAxxxxxxxxxxxxxx
-BOOKING_AGENT__META__PHONE_NUMBER_IDS__9876543210=EAAyyyyyyyyyyyyyy
-BOOKING_AGENT__META__REMINDER_HOURS_BEFORE=24
+HALO__META__VERIFY_TOKEN=my-super-secret-verify-token
+HALO__META__APP_SECRET=abcdef1234567890abcdef1234567890
+HALO__META__PAGE_ACCESS_TOKENS__123456789012345=EAAxxxxxxxxxxxxxx
+HALO__META__PHONE_NUMBER_IDS__9876543210=EAAyyyyyyyyyyyyyy
+HALO__META__REMINDER_HOURS_BEFORE=24
 ```
 
 To get your Page ID: go to your Facebook Page → **About** → **Page ID**, or use the Meta Business Manager.
@@ -315,7 +315,7 @@ Every `POST /webhook/meta` request from Meta includes an `X-Hub-Signature-256` h
 
 - The `APP_SECRET` is found in your app dashboard: **Settings → Basic → App Secret**
 - This ensures that incoming requests are genuinely from Meta, not from a third party
-- You do not need to do anything special — the app handles this automatically as long as `BOOKING_AGENT__META__APP_SECRET` is set correctly
+- You do not need to do anything special — the app handles this automatically as long as `HALO__META__APP_SECRET` is set correctly
 
 ---
 
@@ -323,7 +323,7 @@ Every `POST /webhook/meta` request from Meta includes an `X-Hub-Signature-256` h
 
 ### Webhook verification fails (GET returns 403)
 
-- **Wrong verify token**: ensure the value in `BOOKING_AGENT__META__VERIFY_TOKEN` exactly matches what you entered in the Meta Portal
+- **Wrong verify token**: ensure the value in `HALO__META__VERIFY_TOKEN` exactly matches what you entered in the Meta Portal
 - **Server not reachable**: confirm your tunnel is running and the URL is correct — open `https://<your-url>/webhook/meta?hub.mode=subscribe&hub.verify_token=<your-token>&hub.challenge=test` in a browser; you should see `test` in the response
 - **Wrong URL path**: the path must be exactly `/webhook/meta`
 
@@ -342,7 +342,7 @@ Every `POST /webhook/meta` request from Meta includes an `X-Hub-Signature-256` h
 
 ### Images or voice notes not processed
 
-- **Azure OpenAI not configured**: media transcription requires the same `BOOKING_AGENT__AZURE_OPENAI__*` settings used for the agent. Ensure these are set and the model supports vision/audio
+- **Azure OpenAI not configured**: media transcription requires the same `HALO__AZURE_OPENAI__*` settings used for the agent. Ensure these are set and the model supports vision/audio
 - **Media download fails**: WhatsApp media URLs expire quickly. The app downloads media immediately upon receiving the webhook event
 
 ### Staff replies not reaching the customer on Meta

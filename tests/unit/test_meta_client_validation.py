@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from booking_agent.integrations.meta.client import MetaClient, MetaClientError
+from halo.integrations.meta.client import MetaClient, MetaClientError
 
 
 @pytest.fixture

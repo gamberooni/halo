@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.employees.models import Employee
-from booking_agent.domain.services.models import Service
-from booking_agent.domain.services.dao import ServiceDAO
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.employees.models import Employee
+from halo.domain.services.models import Service
+from halo.domain.services.dao import ServiceDAO
 
 
 class TestEmployeeDAO:

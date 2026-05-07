@@ -6,10 +6,10 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.domain.availability.dao import EmployeeScheduleDAO, AvailabilityOverrideDAO
-from booking_agent.domain.availability.models import EmployeeSchedule, AvailabilityOverride
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.employees.models import Employee
+from halo.domain.availability.dao import EmployeeScheduleDAO, AvailabilityOverrideDAO
+from halo.domain.availability.models import EmployeeSchedule, AvailabilityOverride
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.employees.models import Employee
 
 
 @pytest_asyncio.fixture

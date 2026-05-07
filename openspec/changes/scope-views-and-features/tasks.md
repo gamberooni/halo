@@ -1,20 +1,20 @@
 ## 1. Backend — Add `outlet_admin` Role
 
-- [x] 1.1 Add `OUTLET_ADMIN = "outlet_admin"` to `UserRole` enum in `src/booking_agent/domain/auth/models.py`
-- [x] 1.2 Add `outlet_ids: list[str] = []` field to `User` domain model in `src/booking_agent/domain/auth/models.py`
-- [x] 1.3 Add `outlet_ids: list[str] = []` to `UserBasicOut` and `UserOut` in `src/booking_agent/api/models/auth.py`
+- [x] 1.1 Add `OUTLET_ADMIN = "outlet_admin"` to `UserRole` enum in `src/halo/domain/auth/models.py`
+- [x] 1.2 Add `outlet_ids: list[str] = []` field to `User` domain model in `src/halo/domain/auth/models.py`
+- [x] 1.3 Add `outlet_ids: list[str] = []` to `UserBasicOut` and `UserOut` in `src/halo/api/models/auth.py`
 - [x] 1.4 Update `UserDAO.get_by_id` and `UserDAO.list_all` to populate `outlet_ids` by joining `employee_outlets` via the user's `employee_id`
 - [x] 1.5 Update `POST /auth/login` route to populate `outlet_ids` on the returned `UserBasicOut`
-- [x] 1.6 Add `GET /auth/me` endpoint in `src/booking_agent/api/routes/auth.py` returning `UserBasicOut` with `outlet_ids`
+- [x] 1.6 Add `GET /auth/me` endpoint in `src/halo/api/routes/auth.py` returning `UserBasicOut` with `outlet_ids`
 - [x] 1.7 Update admin-only route dependency to also permit `outlet_admin` where appropriate; add `require_outlet_admin_or_admin` dependency for outlet-scoped endpoints
 
 ## 2. Backend — Employee `outlet_ids` Surface
 
-- [x] 2.1 Add `outlet_ids: list[str] = []` field to `Employee` domain model in `src/booking_agent/domain/employees/models.py`
+- [x] 2.1 Add `outlet_ids: list[str] = []` field to `Employee` domain model in `src/halo/domain/employees/models.py`
 - [x] 2.2 Add `list_outlets(employee_id: str) -> list[str]` method to `EmployeeDAO`
 - [x] 2.3 Add `assign_outlet(employee_id, outlet_id) -> None` and `unassign_outlet(employee_id, outlet_id) -> None` methods to `EmployeeDAO`
 - [x] 2.4 Update all `EmployeeDAO` fetch methods (`get_by_id`, `get_by_email`, `list_all`) to populate `outlet_ids`
-- [x] 2.5 Add `outlet_ids: list[str] = []` to `EmployeeOut` in `src/booking_agent/api/models/employees.py`
+- [x] 2.5 Add `outlet_ids: list[str] = []` to `EmployeeOut` in `src/halo/api/models/employees.py`
 - [x] 2.6 Update employee API routes to populate `outlet_ids` on all `EmployeeOut` responses
 - [x] 2.7 Add `outlet_id` optional query param to `GET /employees` to filter by outlet membership
 - [x] 2.8 Add outlet assignment endpoints: `POST /employees/{id}/outlets/{outlet_id}` and `DELETE /employees/{id}/outlets/{outlet_id}`
@@ -39,7 +39,7 @@
 - [x] 4.1 Generate Alembic migration: create `outlet_services` table with `(outlet_id, service_id)` PK, `is_active BOOLEAN DEFAULT TRUE`, FKs with CASCADE
 - [ ] 4.2 Add `outlet_services` to `_ALL_TABLES` in `tests/conftest.py` and `ALL_TABLES` in `tests/integration/conftest.py`
 - [ ] 4.3 Run `make test-db-migrate` to apply migration to the test DB
-- [x] 4.4 Add `OutletServiceORM` mapped class to `src/booking_agent/infrastructure/orm.py`
+- [x] 4.4 Add `OutletServiceORM` mapped class to `src/halo/infrastructure/orm.py`
 - [x] 4.5 Create `OutletService` domain model (or dataclass) with `outlet_id`, `service_id`, `is_active`
 - [x] 4.6 Create `OutletServiceDAO` with `list_for_outlet(outlet_id) -> list[OutletService]` and `upsert(outlet_id, service_id, is_active) -> OutletService`
 - [x] 4.7 Add `OutletServiceOut` DTO (extends `ServiceOut` with `outlet_is_active: bool`) in API models
@@ -52,7 +52,7 @@
 - [x] 5.2 Add `GET /outlets/{outlet_id}/employees` route: returns employees assigned to that outlet; same auth enforcement
 - [x] 5.3 Add `GET /outlets/{outlet_id}/customers` route: returns customers with at least one appointment at that outlet; same auth enforcement
 - [x] 5.4 Add `GET /outlets/{outlet_id}/conversations` route: returns live-queue conversations for that outlet; same auth enforcement
-- [x] 5.5 Add `require_staff_scope` FastAPI dependency in `src/booking_agent/api/deps.py`: for `staff` role, overrides `employee_id` param with `current_user.employee_id`; returns HTTP 403 if `current_user.employee_id` is null; no-op for `admin` and `outlet_admin`
+- [x] 5.5 Add `require_staff_scope` FastAPI dependency in `src/halo/api/deps.py`: for `staff` role, overrides `employee_id` param with `current_user.employee_id`; returns HTTP 403 if `current_user.employee_id` is null; no-op for `admin` and `outlet_admin`
 - [x] 5.6 Apply `require_staff_scope` dependency to the existing `GET /appointments` endpoint
 
 ## 6. Backend — Tests

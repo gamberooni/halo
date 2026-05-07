@@ -70,7 +70,7 @@ The system SHALL define an `ErrorDetail` Pydantic `BaseModel` with fields: `code
 ## MODIFIED Requirements
 
 ### Requirement: New request models for employee, customer, service creation and update
-The system SHALL define in `booking_agent.api.models`:
+The system SHALL define in `halo.api.models`:
 
 - `EmployeeCreate(BaseModel)`: `name: str`, `email: str`, `phone: str | None = None`
 - `EmployeeUpdate(BaseModel)`: all fields optional

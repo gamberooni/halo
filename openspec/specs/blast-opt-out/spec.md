@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Per-platform opt-out model tracks customer consent state
-The system SHALL define a `BlastOptOut` Pydantic `BaseModel` in `booking_agent.domain.blasts.models` representing a customer's opt-out from blast messages on a specific platform. The model SHALL have fields: `id: str`, `customer_id: str`, `platform: Platform`, `opted_out_at: datetime`, `created_at: datetime`. The model SHALL expose a `new(customer_id, platform)` classmethod.
+The system SHALL define a `BlastOptOut` Pydantic `BaseModel` in `halo.domain.blasts.models` representing a customer's opt-out from blast messages on a specific platform. The model SHALL have fields: `id: str`, `customer_id: str`, `platform: Platform`, `opted_out_at: datetime`, `created_at: datetime`. The model SHALL expose a `new(customer_id, platform)` classmethod.
 
 The corresponding ORM model `BlastOptOutRow` SHALL be persisted to the `blast_opt_outs` table with a unique constraint on `(customer_id, platform)`.
 
@@ -14,7 +14,7 @@ The corresponding ORM model `BlastOptOutRow` SHALL be persisted to the `blast_op
 - **THEN** the existing record is returned (upsert semantics) and no error is raised
 
 ### Requirement: OptOutDAO persists and queries opt-out records
-The system SHALL define `OptOutDAO(@dataclass)` in `booking_agent.domain.blasts.dao` with methods:
+The system SHALL define `OptOutDAO(@dataclass)` in `halo.domain.blasts.dao` with methods:
 - `create(opt_out: BlastOptOut) -> BlastOptOut` — insert or upsert on `(customer_id, platform)` conflict
 - `get(customer_id: str, platform: Platform) -> BlastOptOut | None`
 - `list_by_customer(customer_id: str) -> list[BlastOptOut]` — returns all platforms the customer has opted out of

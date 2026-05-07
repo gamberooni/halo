@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from booking_agent.domain.availability.models import (
+from halo.domain.availability.models import (
     AvailabilityOverride,
     EmployeeSchedule,
     AvailabilityRule,
 )
-from booking_agent.domain.availability.service import AvailabilityService
+from halo.domain.availability.service import AvailabilityService
 
 TZ = timezone(timedelta(hours=0))
 

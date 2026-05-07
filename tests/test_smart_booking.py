@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from booking_agent.domain.appointments.models import ConflictError
-from booking_agent.domain.availability.models import AvailabilityRule
-from booking_agent.domain.employees.models import Employee
-from booking_agent.domain.services.models import Service
-from booking_agent.domain.smart_booking.service import SmartBookingService
+from halo.domain.appointments.models import ConflictError
+from halo.domain.availability.models import AvailabilityRule
+from halo.domain.employees.models import Employee
+from halo.domain.services.models import Service
+from halo.domain.smart_booking.service import SmartBookingService
 
 TZ = timezone(timedelta(hours=8))
 

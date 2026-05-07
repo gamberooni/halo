@@ -69,14 +69,14 @@ The `availability_rules` table SHALL gain a nullable `employee_id` column (FK �
 - **THEN** existing availability rules have `employee_id = NULL` and continue to function as global rules
 
 ### Requirement: New ORM classes in infrastructure/orm.py
-The system SHALL add `Employee`, `Customer`, `Service`, and `EmployeeService` ORM classes to `booking_agent.infrastructure.orm`, all using `BaseEntityMixin`. `EmployeeService` (junction table) SHALL NOT use `BaseEntityMixin` (no timestamps needed on a junction row).
+The system SHALL add `Employee`, `Customer`, `Service`, and `EmployeeService` ORM classes to `halo.infrastructure.orm`, all using `BaseEntityMixin`. `EmployeeService` (junction table) SHALL NOT use `BaseEntityMixin` (no timestamps needed on a junction row).
 
 #### Scenario: ORM classes are importable and map to correct tables
-- **WHEN** `Employee`, `Customer`, `Service` are imported from `booking_agent.infrastructure.orm`
+- **WHEN** `Employee`, `Customer`, `Service` are imported from `halo.infrastructure.orm`
 - **THEN** they map to `employees`, `customers`, `services` respectively
 
 ### Requirement: New ORM classes for conversations, messages, and users
-The system SHALL add to `booking_agent.infrastructure.orm`:
+The system SHALL add to `halo.infrastructure.orm`:
 
 - `Conversation(BaseEntityMixin, Base)`: `id`, `customer_id` (FK → customers), `platform` (String, NOT NULL), `platform_conversation_id` (String, nullable), `status` (String, NOT NULL, DEFAULT `active`), `handover_summary` (Text, nullable), with a UNIQUE constraint on `(platform, platform_conversation_id)`
 - `Message(Base)`: `id`, `conversation_id` (FK → conversations), `role` (String, NOT NULL), `content` (Text, NOT NULL), `created_at` (server_default=now()); no `updated_at` — messages are immutable; no `BaseEntityMixin`

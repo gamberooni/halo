@@ -81,7 +81,7 @@ export function MultiSelectFilter<T extends { id: string; name: string }>({
               {visible.length > 0 && (
                 <CommandItem
                   onSelect={toggleAll}
-                  className="text-xs text-muted-foreground font-medium"
+                  className="text-muted-foreground font-medium"
                 >
                   <span
                     className={cn(

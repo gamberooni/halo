@@ -1,7 +1,7 @@
 [project]
-name = "booking-agent"
+name = "halo"
 version = "0.1.0"
-description = "Add your description here"
+description = "Halo — AI-powered appointment scheduling"
 readme = "README.md"
 authors = [
     { name = "gamberooni", email = "zhaoyoong@gmail.com" }
@@ -37,7 +37,7 @@ dev = [
 ]
 
 [project.scripts]
-booking-agent = "booking_agent.cli.main:cli"
+halo = "halo.cli.main:cli"
 
 [build-system]
 requires = ["hatchling"]
@@ -66,8 +66,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"src/booking_agent/api/**/*.py" = ["B008"]
-"src/booking_agent/cli/seed.py" = ["E501"]
+"src/halo/api/**/*.py" = ["B008"]
+"src/halo/cli/seed.py" = ["E501"]
 
 [tool.ruff.format]
 quote-style = "double"

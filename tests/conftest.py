@@ -7,22 +7,22 @@ import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from booking_agent.infrastructure.database import Database
-from booking_agent.domain.appointments.dao import AppointmentDAO
-from booking_agent.domain.availability.dao import AvailabilityRuleDAO
-from booking_agent.domain.employees.dao import EmployeeDAO
-from booking_agent.domain.customers.dao import CustomerDAO
-from booking_agent.domain.services.dao import ServiceDAO
-from booking_agent.domain.appointments.service import AppointmentService
-from booking_agent.domain.availability.service import AvailabilityService
-from booking_agent.domain.employees.service import EmployeeService
-from booking_agent.domain.customers.service import CustomerService
-from booking_agent.domain.services.service import ServiceService
-from booking_agent.domain.smart_booking.service import SmartBookingService
-from booking_agent.domain.chat.dao import ConversationDAO, MessageDAO
-from booking_agent.domain.chat.service import ChatService
-from booking_agent.domain.auth.dao import UserDAO
-from booking_agent.domain.auth.service import AuthService
+from halo.infrastructure.database import Database
+from halo.domain.appointments.dao import AppointmentDAO
+from halo.domain.availability.dao import AvailabilityRuleDAO
+from halo.domain.employees.dao import EmployeeDAO
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.services.dao import ServiceDAO
+from halo.domain.appointments.service import AppointmentService
+from halo.domain.availability.service import AvailabilityService
+from halo.domain.employees.service import EmployeeService
+from halo.domain.customers.service import CustomerService
+from halo.domain.services.service import ServiceService
+from halo.domain.smart_booking.service import SmartBookingService
+from halo.domain.chat.dao import ConversationDAO, MessageDAO
+from halo.domain.chat.service import ChatService
+from halo.domain.auth.dao import UserDAO
+from halo.domain.auth.service import AuthService
 
 _DEFAULT_TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
 

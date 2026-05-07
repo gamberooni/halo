@@ -5,7 +5,7 @@
 uv sync --group dev                    # install all deps
 docker compose up -d                   # start dev PostgreSQL (port 5432)
 uv run alembic upgrade head            # apply migrations (dev DB)
-uv run booking-agent seed              # seed demo data
+uv run halo seed              # seed demo data
 make serve-reload                      # uvicorn --reload (hot reload)
 ```
 

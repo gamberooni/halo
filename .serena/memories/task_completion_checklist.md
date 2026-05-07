@@ -10,7 +10,7 @@ When a coding task is finished, run these in order:
 
 ### When adding a new DB table:
 1. Create the Alembic migration: `make db-migrate MSG="description"`
-2. Register ORM model in `src/booking_agent/infrastructure/orm.py`
+2. Register ORM model in `src/halo/infrastructure/orm.py`
 3. Update `_ALL_TABLES` in `tests/conftest.py` AND `ALL_TABLES` in `tests/integration/conftest.py`
 4. Run `make test-db-migrate` to apply to test DB
 
