@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from slowapi import _rate_limit_exceeded_handler
@@ -99,27 +99,30 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    app.include_router(appointments.router)
-    app.include_router(availability.router)
-    app.include_router(app_config.router)
-    app.include_router(employees.router)
-    app.include_router(customers.router)
-    app.include_router(services.router)
-    app.include_router(smart_booking.router)
-    app.include_router(auth.router)
-    app.include_router(chat.router)
-    app.include_router(notifications.router)
-    app.include_router(admin_users.router)
-    app.include_router(outlets.router)
-    app.include_router(leave.router)
-    app.include_router(ws_chat.router)
+    api_router = APIRouter(prefix="/api")
+    api_router.include_router(appointments.router)
+    api_router.include_router(availability.router)
+    api_router.include_router(app_config.router)
+    api_router.include_router(employees.router)
+    api_router.include_router(customers.router)
+    api_router.include_router(services.router)
+    api_router.include_router(smart_booking.router)
+    api_router.include_router(auth.router)
+    api_router.include_router(chat.router)
+    api_router.include_router(notifications.router)
+    api_router.include_router(admin_users.router)
+    api_router.include_router(outlets.router)
+    api_router.include_router(leave.router)
+    api_router.include_router(ws_chat.router)
     from halo.api.routes import templates
 
-    app.include_router(templates.router)
+    api_router.include_router(templates.router)
 
     from halo.api.routes import blasts
 
-    app.include_router(blasts.router)
+    api_router.include_router(blasts.router)
+
+    app.include_router(api_router)
 
     if settings.meta is not None:
         from halo.integrations.meta.webhook import create_meta_router
@@ -132,6 +135,8 @@ def create_app() -> FastAPI:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def static_or_spa(full_path: str) -> Response:
+        if full_path.startswith("api/") or full_path.startswith("webhook/"):
+            return Response(status_code=404)
         candidate = frontend_dist / full_path
         if candidate.is_file():
             return FileResponse(candidate)

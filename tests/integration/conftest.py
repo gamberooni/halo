@@ -63,7 +63,7 @@ async def client():
 
     app = create_app()
     transport = ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+    async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
         yield c
 
     deps._db = None
@@ -87,7 +87,7 @@ async def auth_client():
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(
         transport=transport,
-        base_url="http://test",
+        base_url="http://test/api",
         headers={"Authorization": f"Bearer {token}"},
     ) as c:
         yield c
