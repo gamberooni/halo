@@ -364,8 +364,8 @@ export default function AppointmentsPage({
               <div key={a.id} className="flex items-center justify-between bg-white rounded border border-amber-200 px-3 py-2">
                 <div className="text-sm">
                   <span className="font-medium">{a.customer_name || a.title}</span>
-                  {a.employee_name && <span className="text-gray-500"> · {a.employee_name}</span>}
-                  <span className="text-gray-500"> · {new Date(a.start_time).toLocaleString()}</span>
+                  {a.employee_name && <span className="text-muted-foreground"> · {a.employee_name}</span>}
+                  <span className="text-muted-foreground"> · {new Date(a.start_time).toLocaleString()}</span>
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <Button
@@ -432,7 +432,7 @@ export default function AppointmentsPage({
         />
         {hasFilters && (
           <button
-            className="text-sm text-gray-500 hover:text-gray-700 underline"
+            className="text-sm text-muted-foreground hover:text-foreground underline"
             onClick={() => { setFilterEmployees(new Set()); setFilterCustomers(new Set()); setFilterServices(new Set()); }}
           >
             Clear filters
@@ -503,26 +503,33 @@ export default function AppointmentsPage({
         {selectedAppt && !isEditing && (
           <div className="space-y-4">
             <div>
-              <p className="text-sm text-gray-500">Customer</p>
+              <p className="text-sm text-muted-foreground mb-1">Customer</p>
               <p className="font-medium">{selectedAppt.customer_name || "(no customer)"}</p>
-              {selectedAppt.customer_email && <p className="text-sm text-gray-600">{selectedAppt.customer_email}</p>}
-              {selectedAppt.customer_phone && <p className="text-sm text-gray-600">{selectedAppt.customer_phone}</p>}
+              {selectedAppt.customer_email && (
+                <p className="text-sm text-muted-foreground mt-0.5">{selectedAppt.customer_email}</p>
+              )}
+              {selectedAppt.customer_phone && (
+                <p className="text-sm text-muted-foreground mt-0.5">{selectedAppt.customer_phone}</p>
+              )}
+              {!selectedAppt.customer_email && !selectedAppt.customer_phone && (
+                <p className="text-sm text-muted-foreground mt-0.5">No contact details</p>
+              )}
             </div>
             <div>
-              <p className="text-sm text-gray-500">Service</p>
+              <p className="text-sm text-muted-foreground mb-1">Service</p>
               <p className="font-medium">{selectedAppt.service_name || selectedAppt.title || "(no service)"}</p>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Employee</p>
+              <p className="text-sm text-muted-foreground mb-1">Employee</p>
               <p className="font-medium">{selectedAppt.employee_name || "(unassigned)"}</p>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Time</p>
+              <p className="text-sm text-muted-foreground mb-1">Time</p>
               <p>{new Date(selectedAppt.start_time).toLocaleString()}</p>
               <p>to {new Date(selectedAppt.end_time).toLocaleString()}</p>
             </div>
             <div>
-              <p className="text-sm text-gray-500">Status</p>
+              <p className="text-sm text-muted-foreground mb-1">Status</p>
               <Badge variant={
                 selectedAppt.status === "cancelled" ? "destructive"
                 : selectedAppt.status === "pending_confirmation" ? "warning"
@@ -551,7 +558,7 @@ export default function AppointmentsPage({
         {selectedAppt && isEditing && (
           <div className="space-y-4">
             {editError && (
-              <p className="text-sm text-red-600 bg-red-50 p-2 rounded">{editError}</p>
+              <p className="text-sm text-destructive bg-destructive/10 p-2 rounded-lg">{editError}</p>
             )}
 
             <div>
@@ -591,7 +598,7 @@ export default function AppointmentsPage({
                 ))}
               </select>
               {availableEmployees.length > 0 && (
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Showing employees available for the selected service and time.
                 </p>
               )}

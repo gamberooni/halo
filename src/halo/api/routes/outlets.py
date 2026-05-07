@@ -416,6 +416,8 @@ async def list_outlet_appointments(
                 appointment=a,
                 employee_name=emp.name if emp else None,
                 customer_name=cust.name if cust else None,
+                customer_email=cust.email if cust else None,
+                customer_phone=cust.phone if cust else None,
             )
         )
 
