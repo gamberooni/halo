@@ -1,14 +1,22 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Fuse from "fuse.js";
-import { UserCircle } from "lucide-react";
+import { MoreHorizontal, UserCircle, Link2, Unlink } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
-  Button, Input, Badge, Sheet, Skeleton,
-  Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
+  Button, Input, Badge, Sheet, Skeleton, Separator,
+  Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption,
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  Dialog,
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuSeparator,
 } from "../../../components/ui";
+
+interface LinkedTo {
+  id: string;
+  name: string;
+}
 
 interface Customer {
   id: string;
@@ -18,6 +26,15 @@ interface Customer {
   is_active: boolean;
   preferred_channel: string | null;
   preferred_channel_manual: boolean;
+  linked_to: LinkedTo | null;
+}
+
+interface CustomerLink {
+  id: string;
+  primary_customer_id: string;
+  linked_customer_id: string;
+  linked_by: string | null;
+  created_at: string;
 }
 
 interface CustomerNote {
@@ -43,6 +60,25 @@ interface Message {
   role: string;
   content: string;
   created_at: string;
+}
+
+interface MergeSuggestion {
+  id: string;
+  customer_id: string;
+  suspected_customer_id: string;
+  source: string;
+  created_at: string;
+  primary_profile: { id: string; name: string; email: string; phone: string | null } | null;
+  suspected_profile: { id: string; name: string; email: string; phone: string | null } | null;
+}
+
+interface MergePreview {
+  primary: { id: string; name: string; email: string; phone: string | null };
+  linked: { id: string; name: string; email: string; phone: string | null };
+  appointments: number;
+  conversations: number;
+  notes: number;
+  blasts: number;
 }
 
 interface InsightCategory {
@@ -550,18 +586,337 @@ function PreferredChannelSection({
   );
 }
 
+function LinkedAccountsSection({ customer, onRefresh }: { customer: Customer; onRefresh: () => void }) {
+  const [linkedCustomers, setLinkedCustomers] = useState<(Customer & { linked_to?: LinkedTo | null })[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  async function loadLinked() {
+    setLoading(true);
+    try {
+      const res = await api.get(`/customers/${customer.id}/linked`);
+      setLinkedCustomers(res.data);
+    } catch {
+      setLinkedCustomers([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadLinked(); }, [customer.id]);
+
+  async function handleUnlink(linkedId: string) {
+    try {
+      await api.delete(`/customers/merge/${linkedId}`);
+      toast.success("Customer unlinked");
+      loadLinked();
+      onRefresh();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to unlink";
+      toast.error(msg);
+    }
+  }
+
+  if (loading) return <p className="text-xs text-gray-400">Loading linked accounts...</p>;
+
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-gray-900 mb-3">Linked Accounts</h3>
+      {linkedCustomers.length === 0 ? (
+        <p className="text-xs text-gray-400">No linked accounts</p>
+      ) : (
+        <div className="space-y-2">
+          {linkedCustomers.map((linked) => (
+            <div key={linked.id} className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">{linked.name}</p>
+                <p className="text-xs text-gray-500">{linked.email}</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleUnlink(linked.id)}
+                title="Unlink"
+              >
+                <Unlink className="size-4 text-red-500" />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MergeDialog({
+  customer,
+  onRefresh,
+  onClose,
+}: {
+  customer: Customer;
+  onRefresh: () => void;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState<"select" | "preview">("select");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<Customer[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [targetCustomer, setTargetCustomer] = useState<Customer | null>(null);
+  const [preview, setPreview] = useState<MergePreview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSearch(query: string) {
+    setSearchQuery(query);
+    if (query.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    setSearching(true);
+    try {
+      const res = await api.get("/customers", { params: { search: query } });
+      setSearchResults(res.data.filter((c: Customer) => c.id !== customer.id));
+    } catch {
+      setSearchResults([]);
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function handleSelectTarget(cust: Customer) {
+    setTargetCustomer(cust);
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.post("/customers/merge/preview", {
+        primary_id: customer.id,
+        linked_id: cust.id,
+      });
+      setPreview(res.data);
+      setStep("preview");
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to load preview";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleExecute() {
+    if (!targetCustomer) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await api.post("/customers/merge/execute", {
+        primary_id: customer.id,
+        linked_id: targetCustomer.id,
+      });
+      toast.success(`Linked ${targetCustomer.name} to ${customer.name}`);
+      onRefresh();
+      onClose();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to merge";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Dialog open={true} onClose={onClose} title="Link Account">
+      {step === "select" ? (
+        <div className="space-y-4">
+          <Input
+            placeholder="Search by name, email, or phone..."
+            value={searchQuery}
+            onChange={(e) => handleSearch(e.target.value)}
+          />
+          {searching && <p className="text-sm text-gray-400">Searching...</p>}
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          {searchResults.length > 0 && (
+            <div className="space-y-1 max-h-64 overflow-y-auto border rounded-md">
+              {searchResults.map((c) => (
+                <button
+                  key={c.id}
+                  className="w-full text-left px-3 py-2 hover:bg-gray-50 flex items-center justify-between"
+                  onClick={() => handleSelectTarget(c)}
+                  disabled={loading}
+                >
+                  <div>
+                    <p className="text-sm font-medium">{c.name}</p>
+                    <p className="text-xs text-gray-500">{c.email}</p>
+                  </div>
+                  <span className="text-xs text-blue-500">Select →</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm font-semibold text-gray-900">Merge Preview</p>
+          {preview && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="border rounded-md p-3 bg-blue-50">
+                  <p className="text-xs font-semibold text-blue-600 mb-1">Primary (kept)</p>
+                  <p className="text-sm font-medium">{preview.primary.name}</p>
+                  <p className="text-xs text-gray-500">{preview.primary.email}</p>
+                  <p className="text-xs text-gray-500">{preview.primary.phone || "—"}</p>
+                </div>
+                <div className="border rounded-md p-3 bg-gray-50">
+                  <p className="text-xs font-semibold text-gray-600 mb-1">Linked (alias)</p>
+                  <p className="text-sm font-medium">{preview.linked.name}</p>
+                  <p className="text-xs text-gray-500">{preview.linked.email}</p>
+                  <p className="text-xs text-gray-500">{preview.linked.phone || "—"}</p>
+                </div>
+              </div>
+              <div className="bg-gray-50 rounded-md p-3 text-sm space-y-1">
+                <p className="font-semibold mb-2">Combined Totals</p>
+                <p>Appointments: {preview.appointments}</p>
+                <p>Conversations: {preview.conversations}</p>
+                <p>Notes: {preview.notes}</p>
+                <p>Blasts: {preview.blasts}</p>
+              </div>
+            </>
+          )}
+          {error && (
+            <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+          <div className="flex gap-2 justify-between pt-2">
+            <Button variant="outline" onClick={() => setStep("select")} disabled={loading}>
+              Back
+            </Button>
+            <Button onClick={handleExecute} disabled={loading}>
+              {loading ? "Linking..." : "Confirm Link"}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => void; onRefresh: () => void }) {
+  const [suggestions, setSuggestions] = useState<MergeSuggestion[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const res = await api.get("/customers/merge/suggestions");
+      setSuggestions(res.data);
+    } catch {
+      setSuggestions([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  async function handleAccept(primaryId: string, linkedId: string) {
+    setLoading(true);
+    setError(null);
+    try {
+      await api.post("/customers/merge/execute", { primary_id: primaryId, linked_id: linkedId });
+      toast.success("Merge completed");
+      load();
+      onRefresh();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to merge";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Dialog open={true} onClose={onClose} title="Suggested Merges">
+      {loading && <p className="text-sm text-gray-400">Loading suggestions...</p>}
+      {error && (
+        <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {!loading && suggestions.length === 0 && (
+        <p className="text-sm text-gray-400">
+          No suggestions yet. The AI agent will flag potential duplicates during conversations.
+        </p>
+      )}
+      {suggestions.map((s) => (
+        <div key={s.id} className="border rounded-md p-3 space-y-2">
+          <div className="grid grid-cols-2 gap-3">
+            {s.primary_profile && (
+              <div className="bg-blue-50 rounded p-2">
+                <p className="text-xs font-semibold text-blue-600">Primary</p>
+                <p className="text-sm">{s.primary_profile.name}</p>
+                <p className="text-xs text-gray-500">{s.primary_profile.email}</p>
+              </div>
+            )}
+            {s.suspected_profile && (
+              <div className="bg-orange-50 rounded p-2">
+                <p className="text-xs font-semibold text-orange-600">Suspected Duplicate</p>
+                <p className="text-sm">{s.suspected_profile.name}</p>
+                <p className="text-xs text-gray-500">{s.suspected_profile.email}</p>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="text-xs text-gray-400">
+              Flagged by {s.source} • {new Date(s.created_at).toLocaleDateString()}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                onClick={() => handleAccept(s.customer_id, s.suspected_customer_id)}
+                disabled={loading}
+              >
+                Accept
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSuggestions((prev) => prev.filter((x) => x.id !== s.id));
+                }}
+              >
+                Ignore
+              </Button>
+            </div>
+          </div>
+        </div>
+      ))}
+    </Dialog>
+  );
+}
+
 export default function CustomersPage({ outletId }: { outletId?: string } = {}) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [showLinkedFilter, setShowLinkedFilter] = useState<"all" | "primary" | "aliases">("all");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [chatHistoryCustomer, setChatHistoryCustomer] = useState<Customer | null>(null);
+  const [showMergeDialog, setShowMergeDialog] = useState(false);
+  const [showSuggestedMerges, setShowSuggestedMerges] = useState(false);
 
   const fuse = useMemo(
     () => new Fuse(customers, { keys: ["name", "email", "phone"], threshold: 0.3 }),
     [customers],
   );
-  const displayedCustomers = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : customers;
+
+  const filteredCustomers = useMemo(() => {
+    let result = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : customers;
+    if (showLinkedFilter === "primary") {
+      result = result.filter((c) => !c.linked_to);
+    } else if (showLinkedFilter === "aliases") {
+      result = result.filter((c) => !!c.linked_to);
+    }
+    return result;
+  }, [customers, searchQuery, showLinkedFilter, fuse]);
 
   async function fetchCustomers() {
     setIsLoading(true);
@@ -579,8 +934,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
   useEffect(() => { fetchCustomers(); }, [outletId]);
 
-  async function toggleActive(cust: Customer, e: React.MouseEvent) {
-    e.stopPropagation();
+  async function toggleActive(cust: Customer) {
     if (cust.is_active) {
       await api.delete(`/customers/${cust.id}`);
     } else {
@@ -591,70 +945,123 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
   return (
     <div>
-      <h1 className="text-2xl font-bold mb-6">Customers</h1>
-      <div className="mb-4">
-        <Input
-          placeholder="Search by name, email, or phone..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold">Customers</h1>
+        <Button variant="outline" size="sm" onClick={() => setShowSuggestedMerges(true)}>
+          <Link2 className="size-4 mr-2" />
+          Suggested Merges
+        </Button>
       </div>
-      {displayedCustomers.length === 0 && !isLoading ? (
-        <p className="text-sm text-gray-500">No customers found.</p>
-      ) : (
-        <Table>
-          <TableHeader>
+      <div className="mb-4 flex gap-2">
+        <div className="flex-1">
+          <Input
+            placeholder="Search by name, email, or phone..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <select
+          className="rounded-md border border-gray-300 px-3 py-2 text-sm bg-white"
+          value={showLinkedFilter}
+          onChange={(e) => setShowLinkedFilter(e.target.value as "all" | "primary" | "aliases")}
+        >
+          <option value="all">Show All</option>
+          <option value="primary">Primary Only</option>
+          <option value="aliases">Aliases Only</option>
+        </select>
+      </div>
+      <Table>
+        <TableCaption className="sr-only">A list of customers.</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-[200px]">Name</TableHead>
+            <TableHead className="w-[260px]">Email</TableHead>
+            <TableHead className="w-[140px]">Phone</TableHead>
+            <TableHead className="w-[90px]">Status</TableHead>
+            <TableHead className="w-[70px]"><span className="sr-only">Actions</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {isLoading ? (
+            Array.from({ length: 5 }).map((_, i) => (
+              <TableRow key={`sk-${i}`}>
+                <TableCell><Skeleton className="h-5 w-28" /></TableCell>
+                <TableCell><Skeleton className="h-5 w-48" /></TableCell>
+                <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+                <TableCell><Skeleton className="h-5 w-16" /></TableCell>
+                <TableCell><Skeleton className="h-8 w-8 rounded-md" /></TableCell>
+              </TableRow>
+            ))
+          ) : filteredCustomers.length === 0 ? (
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableCell colSpan={5} className="py-12 text-center">
+                <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                  <UserCircle className="size-10 opacity-40" />
+                  <div>
+                    <p className="font-medium">No customers found</p>
+                    <p className="text-sm">Customers appear here after their first booking or chat</p>
+                  </div>
+                </div>
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  <TableCell colSpan={5}>
-                    <Skeleton className="h-10 w-full" />
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : displayedCustomers.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-12 text-center">
-                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                    <UserCircle className="size-10 opacity-40" />
-                    <div>
-                      <p className="font-medium">No customers found</p>
-                      <p className="text-sm">Customers appear here after their first booking or chat</p>
-                    </div>
+          ) : (
+            filteredCustomers.map((cust) => (
+              <TableRow key={cust.id} onClick={() => setSelectedCustomer(cust)} className="cursor-pointer">
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate">{cust.name}</span>
+                    {cust.linked_to && (
+                      <Badge variant="outline" className="shrink-0 text-xs text-blue-600 border-blue-300">
+                        ↳ {cust.linked_to.name}
+                      </Badge>
+                    )}
                   </div>
                 </TableCell>
-              </TableRow>
-            ) : (
-            displayedCustomers.map((cust) => (
-              <TableRow key={cust.id} onClick={() => setSelectedCustomer(cust)}>
-                <TableCell className="font-medium">{cust.name}</TableCell>
-                <TableCell>{cust.email}</TableCell>
-                <TableCell>{cust.phone || "-"}</TableCell>
+                <TableCell className="truncate max-w-[260px]">{cust.email}</TableCell>
+                <TableCell>{cust.phone || "—"}</TableCell>
                 <TableCell>
                   <Badge variant={cust.is_active ? "success" : "destructive"}>
                     {cust.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                    <Button variant="ghost" size="sm" onClick={() => setChatHistoryCustomer(cust)}>History</Button>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-8">
+                          <MoreHorizontal className="size-4" />
+                          <span className="sr-only">Actions</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setChatHistoryCustomer(cust)}>
+                          View History
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setSelectedCustomer(cust)}>
+                          View Details
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {cust.is_active ? (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onClick={() => toggleActive(cust)}
+                          >
+                            Deactivate
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem onClick={() => toggleActive(cust)}>
+                            Reactivate
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </TableCell>
               </TableRow>
             ))
-            )}
-          </TableBody>
-        </Table>
-      )}
+          )}
+        </TableBody>
+      </Table>
 
       <Sheet
         open={!!selectedCustomer}
@@ -674,9 +1081,15 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
               {selectedCustomer.phone && (
                 <p className="text-sm text-gray-600">{selectedCustomer.phone}</p>
               )}
+              {selectedCustomer.linked_to && (
+                <div className="mt-2 flex items-center gap-1 text-sm text-blue-600 bg-blue-50 rounded-md px-2 py-1 w-fit">
+                  <Link2 className="size-3" />
+                  Linked to {selectedCustomer.linked_to.name}
+                </div>
+              )}
             </div>
 
-            <hr className="border-gray-200" />
+            <Separator />
 
             <PreferredChannelSection
               customer={selectedCustomer}
@@ -685,21 +1098,40 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
               }}
             />
 
-            <hr className="border-gray-200" />
+            <Separator />
+
+            <LinkedAccountsSection
+              customer={selectedCustomer}
+              onRefresh={() => {
+                fetchCustomers();
+              }}
+            />
+
+            <Button
+              variant="outline"
+              className="w-full"
+              size="sm"
+              onClick={() => setShowMergeDialog(true)}
+            >
+              <Link2 className="size-4 mr-2" />
+              Link Another Account
+            </Button>
+
+            <Separator />
 
             <OptOutSection customerId={selectedCustomer.id} />
 
-            <hr className="border-gray-200" />
+            <Separator />
 
             <InsightsPanel customerId={selectedCustomer.id} />
 
-            <hr className="border-gray-200" />
+            <Separator />
 
             <NotesPanel customerId={selectedCustomer.id} />
 
             {selectedCustomer.is_active ? (
               <>
-                <hr className="border-gray-200" />
+                <Separator />
                 <Button
                   variant="destructive"
                   className="w-full"
@@ -714,7 +1146,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
               </>
             ) : (
               <>
-                <hr className="border-gray-200" />
+                <Separator />
                 <Button
                   variant="outline"
                   className="w-full"
@@ -737,6 +1169,21 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
         <CustomerChatHistorySheet
           customer={chatHistoryCustomer}
           onClose={() => setChatHistoryCustomer(null)}
+        />
+      )}
+
+      {showMergeDialog && selectedCustomer && (
+        <MergeDialog
+          customer={selectedCustomer}
+          onRefresh={fetchCustomers}
+          onClose={() => setShowMergeDialog(false)}
+        />
+      )}
+
+      {showSuggestedMerges && (
+        <SuggestedMergesDialog
+          onClose={() => setShowSuggestedMerges(false)}
+          onRefresh={fetchCustomers}
         />
       )}
     </div>

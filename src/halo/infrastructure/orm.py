@@ -78,6 +78,7 @@ class Employee(BaseEntityMixin, Base):
 
 class Customer(BaseEntityMixin, Base):
     __tablename__ = "customers"
+    __table_args__ = (sa.Index("idx_customers_phone", "phone"),)
 
     id: Mapped[str] = mapped_column(sa.String, primary_key=True)
     name: Mapped[str] = mapped_column(sa.String, nullable=False)
@@ -89,6 +90,9 @@ class Customer(BaseEntityMixin, Base):
     preferred_channel_manual: Mapped[bool] = mapped_column(
         sa.Boolean, nullable=False, server_default=sa.false()
     )
+    whatsapp_id: Mapped[str | None] = mapped_column(sa.String, nullable=True, index=True)
+    messenger_id: Mapped[str | None] = mapped_column(sa.String, nullable=True, index=True)
+    instagram_id: Mapped[str | None] = mapped_column(sa.String, nullable=True, index=True)
 
 
 class Service(BaseEntityMixin, Base):
@@ -447,6 +451,33 @@ class BlastOptOut(Base):
     platform: Mapped[str] = mapped_column(sa.String, nullable=False)
     opted_out_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )
+
+
+class CustomerLink(Base):
+    """No BaseEntityMixin — only created_at, no updated_at (immutable link)."""
+
+    __tablename__ = "customer_links"
+    __table_args__ = (
+        sa.UniqueConstraint("linked_customer_id", name="uq_customer_links_linked"),
+        sa.CheckConstraint(
+            "primary_customer_id <> linked_customer_id",
+            name="ck_customer_links_no_self_link",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    primary_customer_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("customers.id"), nullable=False
+    )
+    linked_customer_id: Mapped[str] = mapped_column(
+        sa.String, sa.ForeignKey("customers.id"), nullable=False
+    )
+    linked_by: Mapped[str | None] = mapped_column(
+        sa.String, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()

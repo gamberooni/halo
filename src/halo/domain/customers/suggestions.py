@@ -1,0 +1,23 @@
+from __future__ import annotations
+
+from datetime import datetime, UTC
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+
+class MergeSuggestion(BaseModel):
+    id: str
+    customer_id: str
+    suspected_customer_id: str
+    source: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @classmethod
+    def new(cls, customer_id: str, suspected_customer_id: str, source: str) -> MergeSuggestion:
+        return cls(
+            id=str(uuid4()),
+            customer_id=customer_id,
+            suspected_customer_id=suspected_customer_id,
+            source=source,
+        )

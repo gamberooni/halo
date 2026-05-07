@@ -22,6 +22,12 @@ interface Employee {
   name: string;
 }
 
+interface AdminUser {
+  id: string;
+  email: string;
+  employee_id: string | null;
+}
+
 export default function OutletsPage() {
   const navigate = useNavigate();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
@@ -39,6 +45,8 @@ export default function OutletsPage() {
   const [detailOutlet, setDetailOutlet] = useState<Outlet | null>(null);
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<Set<string>>(new Set());
   const [unassignedEmployees, setUnassignedEmployees] = useState<Employee[]>([]);
+  const [outletAdminUsers, setOutletAdminUsers] = useState<AdminUser[]>([]);
+  const [changingAdmin, setChangingAdmin] = useState(false);
 
   // Inline edit state within manage sheet
   const [editName, setEditName] = useState("");
@@ -117,6 +125,15 @@ export default function OutletsPage() {
       setAssignedEmployeeIds(new Set());
       setUnassignedEmployees([]);
     }
+    try {
+      const usersRes = await api.get<{ id: string; email: string; role: string; employee_id: string | null }[]>("/admin/users");
+      const admins = usersRes.data
+        .filter((u) => u.role === "outlet_admin")
+        .map((u) => ({ id: u.id, email: u.email, employee_id: u.employee_id }));
+      setOutletAdminUsers(admins);
+    } catch {
+      setOutletAdminUsers([]);
+    }
   }
 
   function closeDetail() {
@@ -147,6 +164,40 @@ export default function OutletsPage() {
     setAssignedEmployeeIds(next);
     const emp = employees.find((e) => e.id === employeeId);
     if (emp) setUnassignedEmployees([...unassignedEmployees, emp].sort((a, b) => a.name.localeCompare(b.name)));
+  }
+
+  async function handleChangeAdmin(newAdminUserId: string) {
+    if (!detailOutlet || !newAdminUserId) return;
+    setChangingAdmin(true);
+    try {
+      const currentAdmin = outletAdminUsers.find((u) => u.email === detailOutlet.outlet_admin_email);
+      if (currentAdmin?.employee_id) {
+        try {
+          await api.delete(`/outlets/${detailOutlet.id}/employees/${currentAdmin.employee_id}`);
+        } catch {
+          // Old assignment may already not exist — ignore
+        }
+      }
+
+      const newAdmin = outletAdminUsers.find((u) => u.id === newAdminUserId);
+      if (newAdmin?.employee_id) {
+        await api.post(`/outlets/${detailOutlet.id}/employees/${newAdmin.employee_id}`);
+      }
+
+      const updated = { ...detailOutlet, outlet_admin_email: newAdmin?.email ?? null };
+      setDetailOutlet(updated);
+      setOutlets((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      toast.success(`Outlet admin changed to ${newAdmin?.email ?? "none"}`);
+
+      const empRes = await api.get<string[]>(`/outlets/${detailOutlet.id}/employees`);
+      const assigned = new Set<string>(empRes.data);
+      setAssignedEmployeeIds(assigned);
+      setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
+    } catch {
+      toast.error("Failed to change outlet admin");
+    } finally {
+      setChangingAdmin(false);
+    }
   }
 
   return (
@@ -287,11 +338,33 @@ export default function OutletsPage() {
 
             {/* Outlet Admin */}
             <div>
-              <p className="text-sm font-semibold mb-1">Outlet Admin</p>
-              {detailOutlet.outlet_admin_email ? (
-                <p className="text-sm">{detailOutlet.outlet_admin_email}</p>
+              <p className="text-sm font-semibold mb-2">Outlet Admin</p>
+              {outletAdminUsers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No outlet admin users available. Create one in User Management.
+                </p>
               ) : (
-                <p className="text-sm text-muted-foreground">No outlet admin linked — assign one in User Management.</p>
+                <select
+                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                  value={outletAdminUsers.find((u) => u.email === detailOutlet.outlet_admin_email)?.id ?? ""}
+                  onChange={(e) => handleChangeAdmin(e.target.value)}
+                  disabled={changingAdmin}
+                >
+                  <option value="" disabled>
+                    {changingAdmin ? "Changing..." : "Select outlet admin..."}
+                  </option>
+                  {outletAdminUsers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.email}
+                      {!u.employee_id ? " (no employee linked)" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!detailOutlet.outlet_admin_email && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  No admin assigned — select one above.
+                </p>
               )}
             </div>
 

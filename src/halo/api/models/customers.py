@@ -90,3 +90,84 @@ class CustomerInsightsOut(BaseModel):
     @classmethod
     def from_domain(cls, record: CustomerAIInsights) -> CustomerInsightsOut:
         return cls(insights=record.insights, generated_at=record.generated_at)
+
+
+class MergePreviewRequest(BaseModel):
+    primary_id: str
+    linked_id: str
+
+
+class MergeExecuteRequest(BaseModel):
+    primary_id: str
+    linked_id: str
+
+
+class MergeFlagRequest(BaseModel):
+    primary_id: str
+    suspected_id: str
+
+
+class CustomerProfileOut(BaseModel):
+    id: str
+    name: str
+    email: str
+    phone: str | None = None
+
+
+class MergePreviewOut(BaseModel):
+    primary: CustomerProfileOut
+    linked: CustomerProfileOut
+    appointments: int
+    conversations: int
+    notes: int
+    blasts: int
+
+
+class CustomerLinkOut(BaseModel):
+    id: str
+    primary_customer_id: str
+    linked_customer_id: str
+    linked_by: str | None = None
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, link) -> CustomerLinkOut:
+        return cls(
+            id=link.id,
+            primary_customer_id=link.primary_customer_id,
+            linked_customer_id=link.linked_customer_id,
+            linked_by=link.linked_by,
+            created_at=link.created_at,
+        )
+
+
+class MergeSuggestionOut(BaseModel):
+    id: str
+    customer_id: str
+    suspected_customer_id: str
+    source: str
+    created_at: datetime
+    primary_profile: CustomerProfileOut | None = None
+    suspected_profile: CustomerProfileOut | None = None
+
+
+class CustomerSearchOut(CustomerOut):
+    linked_to: dict | None = None
+
+    @classmethod
+    def from_domain_with_link(
+        cls, customer: Customer, linked_to: dict | None = None
+    ) -> CustomerSearchOut:
+        return cls(
+            id=customer.id,
+            name=customer.name,
+            email=customer.email,
+            phone=customer.phone,
+            notes=customer.notes,
+            is_active=customer.is_active,
+            preferred_channel=customer.preferred_channel,
+            preferred_channel_manual=customer.preferred_channel_manual,
+            created_at=customer.created_at,
+            updated_at=customer.updated_at,
+            linked_to=linked_to,
+        )

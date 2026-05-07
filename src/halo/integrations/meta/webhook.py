@@ -319,7 +319,23 @@ async def _get_or_create_meta_customer(
     event: MetaEvent,
 ):
     phone = event.sender_id if event.platform == Platform.WHATSAPP else None
-    return await customer_svc.get_or_create(name=name, email=email, phone=phone)
+    whatsapp_id = None
+    messenger_id = None
+    instagram_id = None
+    if event.platform == Platform.WHATSAPP:
+        whatsapp_id = event.sender_id
+    elif event.platform == Platform.MESSENGER:
+        messenger_id = event.sender_id
+    elif event.platform == Platform.INSTAGRAM:
+        instagram_id = event.sender_id
+    return await customer_svc.get_or_create(
+        name=name,
+        email=email,
+        phone=phone,
+        whatsapp_id=whatsapp_id,
+        messenger_id=messenger_id,
+        instagram_id=instagram_id,
+    )
 
 
 async def _update_preferred_channel(

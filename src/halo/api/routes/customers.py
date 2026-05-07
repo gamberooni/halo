@@ -14,16 +14,28 @@ from halo.api.deps import (
 from halo.api.models.customers import (
     CustomerCreate,
     CustomerInsightsOut,
+    CustomerLinkOut,
     CustomerNoteCreate,
     CustomerNoteOut,
     CustomerNoteUpdate,
     CustomerOut,
+    CustomerProfileOut,
+    CustomerSearchOut,
     CustomerUpdate,
+    MergeExecuteRequest,
+    MergeFlagRequest,
+    MergePreviewOut,
+    MergePreviewRequest,
+    MergeSuggestionOut,
 )
 from halo.api.models.errors import ErrorDetail
 from halo.domain.auth.models import User
+from halo.domain.customers.dao import CustomerLinkDAO
 from halo.domain.customers.insights import CustomerInsightsService
+from halo.domain.customers.merge_service import CustomerMergeService
 from halo.domain.customers.service import CustomerService
+from halo.domain.customers.suggestions import MergeSuggestion
+from halo.domain.customers.suggestion_store import SuggestionStore
 from halo.infrastructure.orm import User as UserORM
 
 router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depends(require_staff)])
@@ -33,13 +45,75 @@ router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depend
 async def list_customers(
     include_inactive: bool = False,
     email: str | None = None,
+    search: str | None = None,
     service: CustomerService = Depends(get_customer_service),
-) -> list[CustomerOut]:
+    session: AsyncSession = Depends(get_db),
+) -> list[CustomerSearchOut]:
     if email is not None:
         customer = await service._dao.get_by_email(email)
-        return [CustomerOut.from_domain(customer)] if customer else []
+        if customer is None:
+            return []
+        link_dao = CustomerLinkDAO(session)
+        link_info = await _get_link_info(customer.id, service, link_dao)
+        return [CustomerSearchOut.from_domain_with_link(customer, link_info)]
+    if search is not None:
+        results = await _search_customers(search, service, session)
+        return results
     customers = await service.list(include_inactive=include_inactive)
-    return [CustomerOut.from_domain(c) for c in customers]
+    return [CustomerSearchOut.from_domain_with_link(c) for c in customers]
+
+
+async def _search_customers(
+    query: str, service: CustomerService, session: AsyncSession
+) -> list[CustomerSearchOut]:
+    link_dao = CustomerLinkDAO(session)
+    seen = set()
+    results = []
+
+    by_name = await service._dao.search_by_name(query)
+    for c in by_name:
+        if c.id not in seen:
+            seen.add(c.id)
+            link_info = await _get_link_info(c.id, service, link_dao)
+            if link_info is not None:
+                primary = await service._dao.get_by_id(link_info["id"])
+                if primary is not None:
+                    results.append(CustomerSearchOut.from_domain_with_link(c, link_info))
+            else:
+                results.append(CustomerSearchOut.from_domain_with_link(c))
+
+    by_phone = await service._dao.search_by_phone(query)
+    for c in by_phone:
+        if c.id not in seen:
+            seen.add(c.id)
+            link_info = await _get_link_info(c.id, service, link_dao)
+            if link_info is not None:
+                results.append(CustomerSearchOut.from_domain_with_link(c, link_info))
+            else:
+                results.append(CustomerSearchOut.from_domain_with_link(c))
+
+    by_email = await service._dao.get_by_email(query)
+    if by_email is not None and by_email.id not in seen:
+        link_info = await _get_link_info(by_email.id, service, link_dao)
+        if link_info is not None:
+            results.append(CustomerSearchOut.from_domain_with_link(by_email, link_info))
+        else:
+            results.append(CustomerSearchOut.from_domain_with_link(by_email))
+
+    return results
+
+
+async def _get_link_info(
+    customer_id: str, service: CustomerService, link_dao: CustomerLinkDAO
+) -> dict | None:
+    is_linked = await link_dao.is_linked(customer_id)
+    if is_linked:
+        link = await link_dao.get_link(customer_id)
+        if link is not None:
+            primary = await service._dao.get_by_id(link.primary_customer_id)
+            if primary is not None:
+                return {"id": primary.id, "name": primary.name}
+    return None
 
 
 @router.post("", status_code=201)
@@ -231,6 +305,147 @@ async def refresh_insights(
     svc = CustomerInsightsService(session=session)
     record = await svc.refresh_insights(customer_id)
     return CustomerInsightsOut.from_domain(record)
+
+
+# --- Merge / Link endpoints ---
+
+
+@router.post("/merge/preview")
+async def merge_preview(
+    body: MergePreviewRequest,
+    service: CustomerService = Depends(get_customer_service),
+    session: AsyncSession = Depends(get_db),
+) -> MergePreviewOut:
+    try:
+        merge_svc = CustomerMergeService(session=session)
+        preview = await merge_svc.preview(body.primary_id, body.linked_id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
+        ) from e
+    return MergePreviewOut(
+        primary=CustomerProfileOut(
+            id=preview.primary.id,
+            name=preview.primary.name,
+            email=preview.primary.email,
+            phone=preview.primary.phone,
+        ),
+        linked=CustomerProfileOut(
+            id=preview.linked.id,
+            name=preview.linked.name,
+            email=preview.linked.email,
+            phone=preview.linked.phone,
+        ),
+        appointments=preview.appointments,
+        conversations=preview.conversations,
+        notes=preview.notes,
+        blasts=preview.blasts,
+    )
+
+
+@router.post("/merge/execute")
+async def merge_execute(
+    body: MergeExecuteRequest,
+    service: CustomerService = Depends(get_customer_service),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> CustomerLinkOut:
+    try:
+        merge_svc = CustomerMergeService(session=session)
+        link = await merge_svc.execute(body.primary_id, body.linked_id, current_user.id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
+        ) from e
+    return CustomerLinkOut.from_domain(link)
+
+
+@router.delete("/merge/{linked_customer_id}")
+async def merge_unlink(
+    linked_customer_id: str,
+    service: CustomerService = Depends(get_customer_service),
+) -> dict:
+    try:
+        await service.unlink(linked_customer_id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
+        ) from e
+    return {"status": "unlinked"}
+
+
+@router.get("/{customer_id}/linked")
+async def get_linked_customers(
+    customer_id: str,
+    service: CustomerService = Depends(get_customer_service),
+) -> list[CustomerOut]:
+    try:
+        linked = await service.get_linked(customer_id)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
+        ) from e
+    return [CustomerOut.from_domain(c) for c in linked]
+
+
+@router.post("/merge/flag")
+async def flag_merge(
+    body: MergeFlagRequest,
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> dict:
+    suggestion = MergeSuggestion.new(
+        customer_id=body.primary_id,
+        suspected_customer_id=body.suspected_id,
+        source="agent-conversation",
+    )
+    SuggestionStore.add(suggestion)
+    return {"status": "flagged", "suggestion_id": suggestion.id}
+
+
+@router.get("/merge/suggestions")
+async def get_suggestions(
+    service: CustomerService = Depends(get_customer_service),
+    session: AsyncSession = Depends(get_db),
+) -> list[MergeSuggestionOut]:
+    suggestions = SuggestionStore.list_all()
+    results = []
+    for s in suggestions:
+        primary_customer = await service._dao.get_by_id(s.customer_id)
+        suspected_customer = await service._dao.get_by_id(s.suspected_customer_id)
+        results.append(
+            MergeSuggestionOut(
+                id=s.id,
+                customer_id=s.customer_id,
+                suspected_customer_id=s.suspected_customer_id,
+                source=s.source,
+                created_at=s.created_at,
+                primary_profile=CustomerProfileOut(
+                    id=primary_customer.id,
+                    name=primary_customer.name,
+                    email=primary_customer.email,
+                    phone=primary_customer.phone,
+                )
+                if primary_customer
+                else None,
+                suspected_profile=CustomerProfileOut(
+                    id=suspected_customer.id,
+                    name=suspected_customer.name,
+                    email=suspected_customer.email,
+                    phone=suspected_customer.phone,
+                )
+                if suspected_customer
+                else None,
+            )
+        )
+    return results
+
+
+# --- Merge / Link endpoints end ---
 
 
 @router.post("/{customer_id}/opt-out", status_code=204)

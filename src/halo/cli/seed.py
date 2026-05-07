@@ -32,8 +32,10 @@ from halo.domain.blasts.models import (
 )
 from halo.domain.closures.models import BusinessClosure, ClosureType
 from halo.domain.closures.dao import BusinessClosureDAO
-from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.dao import CustomerDAO, CustomerLinkDAO
 from halo.domain.customers.models import Customer
+from halo.domain.customers.suggestions import MergeSuggestion
+from halo.domain.customers.suggestion_store import SuggestionStore
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.models import Employee
 from halo.domain.leaves.dao import EmployeeLeaveDAO
@@ -639,6 +641,10 @@ async def _seed() -> None:  # noqa: C901
                     customer_objects[email] = c
                     click.echo(f"  added {name}")
 
+            # ── Customer Links ──────────────────────────────────────────────────
+            click.echo("\n── Customer Links ─────────────────────────────────────")
+            await _seed_customer_links(session, customer_objects)
+
             # ── Users ──────────────────────────────────────────────────────────
             click.echo("\n── Users ─────────────────────────────────────────────")
             for email, password, role, emp_email in [
@@ -676,8 +682,13 @@ async def _seed() -> None:  # noqa: C901
 
             for outlet_name, outlet_address, outlet_phone in _OUTLETS:
                 if outlet_name in existing_outlets:
-                    click.echo(f"  skip  {outlet_name}")
-                    outlet_objects[outlet_name] = existing_outlets[outlet_name]
+                    existing = existing_outlets[outlet_name]
+                    outlet_objects[outlet_name] = existing
+                    if not existing.phone:
+                        await outlet_dao.update(existing.id, phone=outlet_phone)
+                        click.echo(f"  updated phone {outlet_name}: {outlet_phone}")
+                    else:
+                        click.echo(f"  skip  {outlet_name}")
                 else:
                     o = Outlet.new(name=outlet_name, address=outlet_address, phone=outlet_phone)
                     await outlet_dao.create(o)
@@ -1444,3 +1455,75 @@ async def _seed_blasts(
 
     if added == 0:
         click.echo("  all blasts already seeded")
+
+
+async def _seed_customer_links(
+    session,
+    customer_objects: dict[str, Customer],
+) -> None:
+    """Seed linked customers and merge suggestions for testing the identity linking feature."""
+    from sqlalchemy import select
+    from halo.infrastructure.orm import Customer as CustomerORM
+    from halo.infrastructure.orm import CustomerLink as CustomerLinkORM
+
+    link_dao = CustomerLinkDAO(session)
+
+    # --- Set platform IDs on existing customers to simulate multi-channel ---
+    sarah = customer_objects.get("sarah.tan@email.com")
+    chloe = customer_objects.get("chloe.wong@email.com")
+    jessica = customer_objects.get("jessica.lim@email.com")
+    nadia = customer_objects.get("nadia.aziz@email.com")
+
+    platform_updates = [
+        (sarah, "whatsapp_id", "whatsapp:60187654321"),
+        (chloe, "messenger_id", "messenger:chloe.wong.profile"),
+        (jessica, "instagram_id", "instagram:jessica_lim_kl"),
+        (nadia, "whatsapp_id", "whatsapp:60187654327"),
+    ]
+
+    for cust, attr, val in platform_updates:
+        if cust is None:
+            continue
+        result = await session.execute(select(CustomerORM).where(CustomerORM.id == cust.id))
+        row = result.scalar_one_or_none()
+        if row and getattr(row, attr) != val:
+            setattr(row, attr, val)
+            await session.flush()
+            click.echo(f"  set {attr}={val} on {cust.name}")
+
+    await session.commit()
+
+    # --- Link customers ---
+    existing_links = await session.execute(select(CustomerLinkORM.linked_customer_id))
+    linked_ids = {row[0] for row in existing_links.all()}
+
+    if jessica and chloe and jessica.id not in linked_ids and chloe.id not in linked_ids:
+        await link_dao.link(jessica.id, chloe.id, None)
+        await session.commit()
+        click.echo(f"  linked {chloe.name} → {jessica.name} (primary)")
+
+    if nadia and nadia.id not in linked_ids:
+        already_linked = await session.execute(select(CustomerLinkORM.linked_customer_id))
+        current_linked = {row[0] for row in already_linked.all()}
+        if nadia.id not in current_linked and sarah and sarah.id not in current_linked:
+            await link_dao.link(sarah.id, nadia.id, None)
+            await session.commit()
+            click.echo(f"  linked {nadia.name} → {sarah.name} (primary)")
+
+    # --- Flag a merge suggestion ---
+    nurul = customer_objects.get("nurul.huda@email.com")
+    fatimah = customer_objects.get("fatimah.zahra@email.com")
+    if nurul and fatimah:
+        existing_suggestions = SuggestionStore.list_all()
+        already_suggested = any(
+            s.customer_id == nurul.id and s.suspected_customer_id == fatimah.id
+            for s in existing_suggestions
+        )
+        if not already_suggested:
+            suggestion = MergeSuggestion.new(
+                customer_id=nurul.id,
+                suspected_customer_id=fatimah.id,
+                source="agent-conversation",
+            )
+            SuggestionStore.add(suggestion)
+            click.echo(f"  flagged {nurul.name} ↔ {fatimah.name} for admin review")

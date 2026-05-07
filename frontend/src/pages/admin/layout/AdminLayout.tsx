@@ -39,12 +39,12 @@ const allNavItems: NavItem[] = [
   { to: "/admin/blasts",        label: "Blasts",       roles: ["admin"],                         Icon: Megaphone },
   { to: "/admin/users",         label: "Users",        roles: ["admin"],                         Icon: ShieldUser },
   // Outlet view items
-  { to: "/outlet/appointments", label: "Appointments", roles: ["outlet_admin", "staff"],         Icon: CalendarCheck },
-  { to: "/outlet/employees",    label: "Employees",    roles: ["outlet_admin"],                  Icon: Users },
-  { to: "/outlet/services",     label: "Services",     roles: ["outlet_admin"],                  Icon: Briefcase },
-  { to: "/outlet/customers",    label: "Customers",    roles: ["outlet_admin"],                  Icon: UserCircle },
-  { to: "/outlet/availability", label: "Availability", roles: ["outlet_admin"],                  Icon: CalendarClock },
-  { to: "/outlet/live-queue",   label: "Live Queue",   roles: ["outlet_admin"],                  Icon: MessageSquareWarning },
+  { to: "/outlet/appointments", label: "Appointments", roles: ["admin", "outlet_admin", "staff"],         Icon: CalendarCheck },
+  { to: "/outlet/employees",    label: "Employees",    roles: ["admin", "outlet_admin"],                  Icon: Users },
+  { to: "/outlet/services",     label: "Services",     roles: ["admin", "outlet_admin"],                  Icon: Briefcase },
+  { to: "/outlet/customers",    label: "Customers",    roles: ["admin", "outlet_admin"],                  Icon: UserCircle },
+  { to: "/outlet/availability", label: "Availability", roles: ["admin", "outlet_admin"],                  Icon: CalendarClock },
+  { to: "/outlet/live-queue",   label: "Live Queue",   roles: ["admin", "outlet_admin"],                  Icon: MessageSquareWarning },
   { to: "/staff/appointments",  label: "Appointments", roles: ["staff"],                         Icon: CalendarCheck },
 ];
 

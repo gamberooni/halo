@@ -6,8 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.chat.models import Platform
-from halo.domain.customers.models import Customer, CustomerNote
+from halo.domain.customers.models import Customer, CustomerLink, CustomerNote
 from halo.infrastructure.orm import Customer as CustomerORM
+from halo.infrastructure.orm import CustomerLink as CustomerLinkORM
 from halo.infrastructure.orm import CustomerNote as CustomerNoteORM
 
 
@@ -46,6 +47,9 @@ class CustomerDAO:
         row.notes = customer.notes
         row.preferred_channel = customer.preferred_channel
         row.preferred_channel_manual = customer.preferred_channel_manual
+        row.whatsapp_id = customer.whatsapp_id
+        row.messenger_id = customer.messenger_id
+        row.instagram_id = customer.instagram_id
         await self.session.commit()
         return customer
 
@@ -64,6 +68,39 @@ class CustomerDAO:
         row.is_active = True
         await self.session.commit()
         return True
+
+    async def search_by_name(self, query: str) -> list[Customer]:
+        stmt = (
+            select(CustomerORM)
+            .where(CustomerORM.name.ilike(f"%{query}%"))
+            .where(CustomerORM.is_active.is_(True))
+            .order_by(CustomerORM.name)
+            .limit(20)
+        )
+        result = await self.session.execute(stmt)
+        return [_from_row(r) for r in result.scalars().all()]
+
+    async def search_by_phone(self, phone: str) -> list[Customer]:
+        stmt = (
+            select(CustomerORM)
+            .where(CustomerORM.phone == phone)
+            .where(CustomerORM.is_active.is_(True))
+        )
+        result = await self.session.execute(stmt)
+        return [_from_row(r) for r in result.scalars().all()]
+
+    async def get_by_platform_id(self, platform: str, platform_id: str) -> Customer | None:
+        column_map = {
+            "whatsapp": CustomerORM.whatsapp_id,
+            "messenger": CustomerORM.messenger_id,
+            "instagram": CustomerORM.instagram_id,
+        }
+        column = column_map.get(platform)
+        if column is None:
+            raise ValueError(f"Unknown platform: {platform}")
+        result = await self.session.execute(select(CustomerORM).where(column == platform_id))
+        row = result.scalar_one_or_none()
+        return _from_row(row) if row else None
 
 
 @dataclass
@@ -115,6 +152,9 @@ def _from_row(row: CustomerORM) -> Customer:
         is_active=row.is_active,
         preferred_channel=Platform(row.preferred_channel) if row.preferred_channel else None,
         preferred_channel_manual=row.preferred_channel_manual,
+        whatsapp_id=row.whatsapp_id,
+        messenger_id=row.messenger_id,
+        instagram_id=row.instagram_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -128,4 +168,85 @@ def _note_from_row(row: CustomerNoteORM) -> CustomerNote:
         content=row.content,
         created_at=row.created_at,
         updated_at=row.updated_at,
+    )
+
+
+@dataclass
+class CustomerLinkDAO:
+    session: AsyncSession
+
+    async def link(
+        self, primary_id: str, linked_id: str, admin_user_id: str | None
+    ) -> CustomerLink:
+        link = CustomerLink.new(
+            primary_customer_id=primary_id,
+            linked_customer_id=linked_id,
+            linked_by=admin_user_id,
+        )
+        self.session.add(link.to_orm())
+        await self.session.commit()
+        return link
+
+    async def unlink(self, linked_id: str) -> bool:
+        result = await self.session.execute(
+            select(CustomerLinkORM).where(CustomerLinkORM.linked_customer_id == linked_id)
+        )
+        row = result.scalar_one_or_none()
+        if row is None:
+            return False
+        await self.session.delete(row)
+        await self.session.commit()
+        return True
+
+    async def get_primary_for(self, linked_id: str) -> Customer | None:
+        result = await self.session.execute(
+            select(CustomerLinkORM).where(CustomerLinkORM.linked_customer_id == linked_id)
+        )
+        link_row = result.scalar_one_or_none()
+        if link_row is None:
+            return None
+        customer_row = await self.session.get(CustomerORM, link_row.primary_customer_id)
+        return _from_row(customer_row) if customer_row else None
+
+    async def get_linked_ids(self, primary_id: str) -> list[str]:
+        result = await self.session.execute(
+            select(CustomerLinkORM.linked_customer_id).where(
+                CustomerLinkORM.primary_customer_id == primary_id
+            )
+        )
+        return [row[0] for row in result.all()]
+
+    async def get_link(self, linked_id: str) -> CustomerLink | None:
+        result = await self.session.execute(
+            select(CustomerLinkORM).where(CustomerLinkORM.linked_customer_id == linked_id)
+        )
+        row = result.scalar_one_or_none()
+        return _link_from_row(row) if row else None
+
+    async def is_linked(self, customer_id: str) -> bool:
+        result = await self.session.execute(
+            select(CustomerLinkORM).where(CustomerLinkORM.linked_customer_id == customer_id)
+        )
+        return result.scalar_one_or_none() is not None
+
+
+async def resolve_to_primary(session: AsyncSession, customer_id: str) -> Customer:
+    dao = CustomerLinkDAO(session)
+    primary = await dao.get_primary_for(customer_id)
+    if primary is not None:
+        return primary
+    customer_dao = CustomerDAO(session)
+    customer = await customer_dao.get_by_id(customer_id)
+    if customer is None:
+        raise ValueError(f"Customer {customer_id} not found")
+    return customer
+
+
+def _link_from_row(row: CustomerLinkORM) -> CustomerLink:
+    return CustomerLink(
+        id=row.id,
+        primary_customer_id=row.primary_customer_id,
+        linked_customer_id=row.linked_customer_id,
+        linked_by=row.linked_by,
+        created_at=row.created_at,
     )

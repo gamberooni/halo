@@ -53,6 +53,13 @@ export {
   CommandShortcut,
 } from "./command";
 export { Separator } from "./separator";
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "./dropdown-menu";
 
 // Native shadcn Sheet sub-components (for pages migrated to native API)
 export {

@@ -19,7 +19,7 @@ TEST_DSN = os.getenv(
 ALL_TABLES = (
     "appointments, availability_rule_services, availability_rules, "
     "availability_overrides, employee_schedules, employee_schedule_services, "
-    "customer_ai_insights, customer_notes, employee_services, "
+    "customer_links, customer_ai_insights, customer_notes, employee_services, "
     "employees, customers, services, conversations, messages, "
     "token_blacklist, users, "
     "meta_template_configs, reply_snippets, "
