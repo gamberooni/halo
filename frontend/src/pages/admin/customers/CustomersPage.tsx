@@ -71,6 +71,8 @@ interface MergeSuggestion {
   suspected_customer_id: string;
   source: string;
   created_at: string;
+  dismissed_at: string | null;
+  dismissed_permanently: boolean;
   primary_profile: { id: string; name: string; email: string; phone: string | null } | null;
   suspected_profile: { id: string; name: string; email: string; phone: string | null } | null;
 }
@@ -589,9 +591,10 @@ function PreferredChannelSection({
   );
 }
 
-function LinkedAccountsSection({ customer, onRefresh }: { customer: Customer; onRefresh: () => void }) {
+function LinkedAccountsSection({ customer, refreshKey, onRefresh }: { customer: Customer; refreshKey: number; onRefresh: () => void }) {
   const [linkedCustomers, setLinkedCustomers] = useState<(Customer & { linked_to?: LinkedTo | null })[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unlinkTarget, setUnlinkTarget] = useState<(Customer & { linked_to?: LinkedTo | null }) | null>(null);
 
   async function loadLinked() {
     setLoading(true);
@@ -605,7 +608,7 @@ function LinkedAccountsSection({ customer, onRefresh }: { customer: Customer; on
     }
   }
 
-  useEffect(() => { loadLinked(); }, [customer.id]);
+  useEffect(() => { loadLinked(); }, [customer.id, refreshKey]);
 
   async function handleUnlink(linkedId: string) {
     try {
@@ -637,7 +640,7 @@ function LinkedAccountsSection({ customer, onRefresh }: { customer: Customer; on
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => handleUnlink(linked.id)}
+                onClick={() => setUnlinkTarget(linked)}
                 title="Unlink"
               >
                 <Unlink className="size-4 text-red-500" />
@@ -646,6 +649,27 @@ function LinkedAccountsSection({ customer, onRefresh }: { customer: Customer; on
           ))}
         </div>
       )}
+      <AlertDialog open={!!unlinkTarget} onOpenChange={(v) => !v && setUnlinkTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unlink Customer</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to unlink <strong>{unlinkTarget?.name}</strong> ({unlinkTarget?.email})? They will become an independent customer again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (unlinkTarget) handleUnlink(unlinkTarget.id);
+                setUnlinkTarget(null);
+              }}
+            >
+              Unlink
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -804,7 +828,9 @@ function MergeDialog({
 function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => void; onRefresh: () => void }) {
   const [suggestions, setSuggestions] = useState<MergeSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scanResult, setScanResult] = useState<{ added: number } | null>(null);
 
   async function load() {
     setLoading(true);
@@ -820,8 +846,23 @@ function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => void; on
 
   useEffect(() => { load(); }, []);
 
+  async function handleScan() {
+    setScanning(true);
+    setError(null);
+    setScanResult(null);
+    try {
+      const res = await api.post("/customers/merge/scan");
+      setScanResult(res.data);
+      await load();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Scan failed";
+      setError(msg);
+    } finally {
+      setScanning(false);
+    }
+  }
+
   async function handleAccept(primaryId: string, linkedId: string) {
-    setLoading(true);
     setError(null);
     try {
       await api.post("/customers/merge/execute", { primary_id: primaryId, linked_id: linkedId });
@@ -831,67 +872,100 @@ function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => void; on
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to merge";
       setError(msg);
-    } finally {
-      setLoading(false);
+    }
+  }
+
+  async function handleDismiss(suggestionId: string, permanently: boolean) {
+    try {
+      await api.post(`/customers/merge/suggestions/${suggestionId}/dismiss`, { permanently });
+      setSuggestions((prev) => prev.filter((x) => x.id !== suggestionId));
+      toast.success(permanently ? "Suggestion permanently dismissed" : "Suggestion skipped for this scan");
+    } catch {
+      toast.error("Failed to dismiss suggestion");
     }
   }
 
   return (
-    <Dialog open={true} onClose={onClose} title="Suggested Merges">
-      {loading && <p className="text-sm text-gray-400">Loading suggestions...</p>}
-      {error && (
-        <div className="rounded-md bg-red-50 border border-red-200 p-3 text-sm text-red-700">
-          {error}
+    <Dialog open={true} onClose={onClose} title="Suggested Merges" className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="flex flex-col min-h-0 gap-3">
+        {/* Fixed header controls */}
+        <div className="flex items-center justify-between gap-3 shrink-0">
+          <p className="text-xs text-gray-500">
+            Scan for shared phone numbers, platform IDs, or matching names.
+          </p>
+          <Button size="sm" variant="outline" onClick={handleScan} disabled={scanning || loading} className="shrink-0">
+            {scanning ? "Scanning…" : "Scan Now"}
+          </Button>
         </div>
-      )}
-      {!loading && suggestions.length === 0 && (
-        <p className="text-sm text-gray-400">
-          No suggestions yet. The AI agent will flag potential duplicates during conversations.
-        </p>
-      )}
-      {suggestions.map((s) => (
-        <div key={s.id} className="border rounded-md p-3 space-y-2">
-          <div className="grid grid-cols-2 gap-3">
-            {s.primary_profile && (
-              <div className="bg-blue-50 rounded p-2">
-                <p className="text-xs font-semibold text-blue-600">Primary</p>
-                <p className="text-sm">{s.primary_profile.name}</p>
-                <p className="text-xs text-gray-500">{s.primary_profile.email}</p>
-              </div>
-            )}
-            {s.suspected_profile && (
-              <div className="bg-orange-50 rounded p-2">
-                <p className="text-xs font-semibold text-orange-600">Suspected Duplicate</p>
-                <p className="text-sm">{s.suspected_profile.name}</p>
-                <p className="text-xs text-gray-500">{s.suspected_profile.email}</p>
-              </div>
-            )}
+
+        {scanResult !== null && (
+          <div className="rounded-md bg-green-50 border border-green-200 px-3 py-2 text-sm text-green-700 shrink-0">
+            Scan complete — {scanResult.added === 0 ? "no new duplicates found" : `${scanResult.added} new suggestion${scanResult.added === 1 ? "" : "s"} added`}
           </div>
-          <div className="flex items-center justify-between">
-            <div className="text-xs text-gray-400">
-              Flagged by {s.source} • {new Date(s.created_at).toLocaleDateString()}
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                onClick={() => handleAccept(s.customer_id, s.suspected_customer_id)}
-                disabled={loading}
-              >
-                Accept
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSuggestions((prev) => prev.filter((x) => x.id !== s.id));
-                }}
-              >
-                Ignore
-              </Button>
-            </div>
+        )}
+
+        {error && (
+          <div className="rounded-md bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700 shrink-0">
+            {error}
           </div>
+        )}
+
+        {/* Scrollable suggestion list */}
+        <div className="overflow-y-auto min-h-0 flex flex-col gap-2 pr-1">
+          {loading && <p className="text-sm text-gray-400 py-2">Loading suggestions…</p>}
+
+          {!loading && suggestions.length === 0 && (
+            <p className="text-sm text-gray-400 py-2">
+              No active suggestions. Click <strong>Scan Now</strong> to detect potential duplicates.
+            </p>
+          )}
+
+          {suggestions.map((s) => (
+            <div key={s.id} className="border rounded-md p-3 shrink-0">
+              <div className="grid grid-cols-2 gap-2 mb-2">
+                {s.primary_profile && (
+                  <div className="bg-blue-50 rounded p-2">
+                    <p className="text-xs font-semibold text-blue-600 mb-0.5">Customer A</p>
+                    <p className="text-sm font-medium leading-tight">{s.primary_profile.name}</p>
+                    <p className="text-xs text-gray-500">{s.primary_profile.email}</p>
+                    {s.primary_profile.phone && <p className="text-xs text-gray-400">{s.primary_profile.phone}</p>}
+                  </div>
+                )}
+                {s.suspected_profile && (
+                  <div className="bg-orange-50 rounded p-2">
+                    <p className="text-xs font-semibold text-orange-600 mb-0.5">Customer B</p>
+                    <p className="text-sm font-medium leading-tight">{s.suspected_profile.name}</p>
+                    <p className="text-xs text-gray-500">{s.suspected_profile.email}</p>
+                    {s.suspected_profile.phone && <p className="text-xs text-gray-400">{s.suspected_profile.phone}</p>}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-gray-400 capitalize">{s.source.replace(/-/g, " ")} • {new Date(s.created_at).toLocaleDateString()}</p>
+                <div className="flex gap-1.5">
+                  <Button size="sm" onClick={() => handleAccept(s.customer_id, s.suspected_customer_id)}>
+                    Accept
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm">Ignore ▾</Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleDismiss(s.id, false)}>
+                        Skip this scan
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem className="text-red-600" onClick={() => handleDismiss(s.id, true)}>
+                        Dismiss permanently
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
-      ))}
+      </div>
     </Dialog>
   );
 }
@@ -905,6 +979,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
   const [chatHistoryCustomer, setChatHistoryCustomer] = useState<Customer | null>(null);
   const [showMergeDialog, setShowMergeDialog] = useState(false);
   const [showSuggestedMerges, setShowSuggestedMerges] = useState(false);
+  const [linkedRefreshKey, setLinkedRefreshKey] = useState(0);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [editName, setEditName] = useState("");
@@ -1224,6 +1299,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
             <LinkedAccountsSection
               customer={selectedCustomer}
+              refreshKey={linkedRefreshKey}
               onRefresh={() => {
                 fetchCustomers();
               }}
@@ -1297,7 +1373,10 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
       {showMergeDialog && selectedCustomer && (
         <MergeDialog
           customer={selectedCustomer}
-          onRefresh={fetchCustomers}
+          onRefresh={() => {
+            fetchCustomers();
+            setLinkedRefreshKey((k) => k + 1);
+          }}
           onClose={() => setShowMergeDialog(false)}
         />
       )}
@@ -1305,7 +1384,10 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
       {showSuggestedMerges && (
         <SuggestedMergesDialog
           onClose={() => setShowSuggestedMerges(false)}
-          onRefresh={fetchCustomers}
+          onRefresh={() => {
+            fetchCustomers();
+            setLinkedRefreshKey((k) => k + 1);
+          }}
         />
       )}
     </div>

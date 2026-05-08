@@ -136,28 +136,52 @@ class CustomerService:
             raise ValueError(f"Customer {linked_id} not found")
         is_linked = await self._link_dao.is_linked(linked_id)
         if is_linked:
-            raise ValueError(f"Customer {linked_id} is already linked to another primary")
+            existing_link = await self._link_dao.get_link(linked_id)
+            if existing_link:
+                parent = await self._dao.get_by_id(existing_link.primary_customer_id)
+                parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
+            else:
+                parent_label = "another customer"
+            raise ValueError(
+                f"{linked.name} ({linked.email}) is already linked as an alias of {parent_label}"
+            )
         is_linked_primary = await self._link_dao.is_linked(primary_id)
         if is_linked_primary:
-            raise ValueError(f"Customer {primary_id} is already linked as an alias")
+            existing_link = await self._link_dao.get_link(primary_id)
+            if existing_link:
+                parent = await self._dao.get_by_id(existing_link.primary_customer_id)
+                parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
+            else:
+                parent_label = "another customer"
+            raise ValueError(
+                f"{primary.name} ({primary.email}) is already linked as an alias of {parent_label}"
+            )
         return await self._link_dao.link(primary_id, linked_id, admin_id)
 
     async def unlink(self, linked_id: str) -> bool:
         existing = await self._link_dao.get_link(linked_id)
         if existing is None:
-            raise ValueError(f"Customer {linked_id} is not linked")
+            cust = await self._dao.get_by_id(linked_id)
+            label = f"{cust.name} ({cust.email})" if cust else linked_id
+            raise ValueError(f"{label} is not currently linked")
         return await self._link_dao.unlink(linked_id)
 
-    async def get_linked(self, primary_id: str) -> list[Customer]:
-        primary = await self._dao.get_by_id(primary_id)
-        if primary is None:
-            raise ValueError(f"Customer {primary_id} not found")
-        linked_ids = await self._link_dao.get_linked_ids(primary_id)
+    async def get_linked(self, customer_id: str) -> list[Customer]:
+        customer = await self._dao.get_by_id(customer_id)
+        if customer is None:
+            raise ValueError(f"Customer {customer_id} not found")
+
+        primary = await self._link_dao.get_primary_for(customer_id)
+        effective_primary_id = primary.id if primary else customer.id
+
+        linked_ids = await self._link_dao.get_linked_ids(effective_primary_id)
+        all_ids = ({effective_primary_id} | set(linked_ids)) - {customer_id}
+
         customers = []
-        for lid in linked_ids:
-            customer = await self._dao.get_by_id(lid)
-            if customer is not None:
-                customers.append(customer)
+        for cid in all_ids:
+            c = await self._dao.get_by_id(cid)
+            if c is not None:
+                customers.append(c)
         return customers
 
     async def set_preferred_channel_if_unset(self, customer_id: str, platform: Platform) -> None:

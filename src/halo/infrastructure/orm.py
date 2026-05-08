@@ -482,3 +482,40 @@ class CustomerLink(Base):
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
     )
+
+
+class MergeSuggestion(Base):
+    """Persisted duplicate-customer suggestion. Immutable once created; dismissal is in-place."""
+
+    __tablename__ = "merge_suggestions"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "customer_id", "suspected_customer_id", name="uq_merge_suggestions_pair"
+        ),
+        sa.CheckConstraint(
+            "customer_id <> suspected_customer_id",
+            name="ck_merge_suggestions_no_self",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(sa.String, primary_key=True)
+    customer_id: Mapped[str] = mapped_column(
+        sa.String,
+        sa.ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    suspected_customer_id: Mapped[str] = mapped_column(
+        sa.String,
+        sa.ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source: Mapped[str] = mapped_column(sa.String, nullable=False)
+    dismissed_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    dismissed_permanently: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.false()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+    )

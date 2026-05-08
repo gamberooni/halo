@@ -11,6 +11,8 @@ class MergeSuggestion(BaseModel):
     customer_id: str
     suspected_customer_id: str
     source: str
+    dismissed_at: datetime | None = None
+    dismissed_permanently: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @classmethod

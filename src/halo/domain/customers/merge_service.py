@@ -77,9 +77,25 @@ class CustomerMergeService:
 
         link_dao = CustomerLinkDAO(self.session)
         if await link_dao.is_linked(linked_id):
-            raise ValueError(f"Customer {linked_id} is already linked")
+            existing_link = await link_dao.get_link(linked_id)
+            if existing_link:
+                parent = await dao.get_by_id(existing_link.primary_customer_id)
+                parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
+            else:
+                parent_label = "another customer"
+            raise ValueError(
+                f"{linked.name} ({linked.email}) is already linked as an alias of {parent_label}"
+            )
         if await link_dao.is_linked(primary_id):
-            raise ValueError(f"Customer {primary_id} is linked as an alias")
+            existing_link = await link_dao.get_link(primary_id)
+            if existing_link:
+                parent = await dao.get_by_id(existing_link.primary_customer_id)
+                parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
+            else:
+                parent_label = "another customer"
+            raise ValueError(
+                f"{primary.name} ({primary.email}) is already linked as an alias of {parent_label}"
+            )
 
         return await link_dao.link(primary_id, linked_id, admin_user_id)
 

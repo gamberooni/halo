@@ -34,8 +34,7 @@ from halo.domain.closures.models import BusinessClosure, ClosureType
 from halo.domain.closures.dao import BusinessClosureDAO
 from halo.domain.customers.dao import CustomerDAO, CustomerLinkDAO
 from halo.domain.customers.models import Customer
-from halo.domain.customers.suggestions import MergeSuggestion
-from halo.domain.customers.suggestion_store import SuggestionStore
+from halo.domain.customers.suggestion_store import MergeSuggestionDAO
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.models import Employee
 from halo.domain.leaves.dao import EmployeeLeaveDAO
@@ -204,6 +203,31 @@ _CUSTOMERS: list[tuple[str, str, str | None, str | None]] = [
         "wei.ling@email.com",
         "+60187654328",
         "Monthly LED therapy + eyebrow tint combo",
+    ),
+    # ── Duplicate identities (for testing customer identity linking) ──────────
+    (
+        "Sarah T.",
+        "sarah.t@gmail.com",
+        "+60187654321",
+        None,
+    ),
+    (
+        "Jess Lim",
+        "jess.lim@email.com",
+        "+60187654329",
+        None,
+    ),
+    (
+        "Nurul H.",
+        "nurul.h@gmail.com",
+        "+60187654322",
+        None,
+    ),
+    (
+        "Chloe W.",
+        "chloe.w@hotmail.com",
+        "+60187654325",
+        "Wants hydra facial promo updates",
     ),
 ]
 
@@ -820,6 +844,10 @@ async def _seed_appointments(
     rachel = customer_objects["rachel.ng@email.com"]
     nadia = customer_objects["nadia.aziz@email.com"]
     wei = customer_objects["wei.ling@email.com"]
+    sarah_dup = customer_objects.get("sarah.t@gmail.com")
+    jess_dup = customer_objects.get("jess.lim@email.com")
+    nurul_dup = customer_objects.get("nurul.h@gmail.com")
+    chloe_dup = customer_objects.get("chloe.w@hotmail.com")
 
     classic = svc_by_name["Classic Facial"]
     bright = svc_by_name["Brightening Facial"]
@@ -881,6 +909,25 @@ async def _seed_appointments(
         ),
     ]
 
+    # Past appointments for duplicate-identity customers (simulating separate booking channels)
+    dup_records: list[tuple[date, int, int, int, object, object, object, str, str | None]] = []
+    if sarah_dup:
+        dup_records.append(
+            (nearest_weekday(-14, 2), 16, 0, 60, aisha, sarah_dup, bright, "confirmed", klcc_id)
+        )
+    if jess_dup:
+        dup_records.append(
+            (nearest_weekday(-7, 3), 11, 0, 30, priya, jess_dup, brow, "confirmed", klcc_id)
+        )
+    if nurul_dup:
+        dup_records.append(
+            (nearest_weekday(-21, 4), 14, 0, 75, aisha, nurul_dup, bright, "confirmed", klcc_id)
+        )
+    if chloe_dup:
+        dup_records.append(
+            (nearest_weekday(-14, 5), 10, 0, 90, zara, chloe_dup, hydra, "confirmed", bangsar_id)
+        )
+
     # Upcoming appointments (next 2 weeks)
     upcoming: list[tuple[date, int, int, int, object, object, object, str, str | None]] = [
         # This week (after today)
@@ -902,7 +949,7 @@ async def _seed_appointments(
         (nearest_weekday(14, 5), 11, 0, 30, priya, wei, brow, "confirmed", klcc_id),
     ]
 
-    all_appts = records + upcoming
+    all_appts = records + dup_records + upcoming
     count = 0
     for appt_date, hour, minute, duration, emp, cust, svc, status, outlet_id in all_appts:
         start = _dt(appt_date, hour, minute)
@@ -1057,6 +1104,9 @@ async def _seed_customer_notes(session, customer_objects: dict) -> None:
             "wei.ling@email.com",
             "LED + brow combo is her signature treatment. Books every 3 weeks on Friday mornings.",
         ),
+        ("sarah.t@gmail.com", "Booked via WhatsApp. Same person as Sarah Tan?"),
+        ("nurul.h@gmail.com", "Booked via WhatsApp. Same person as Nurul Huda?"),
+        ("jess.lim@email.com", "Walk-in customer, similar name to Jessica Lim."),
     ]
 
     for email, content in notes:
@@ -1325,6 +1375,51 @@ async def _seed_chat(
         ],
     )
 
+    # ── Duplicate-identity conversations ──────────────────────────────────────
+    sarah_dup = customer_objects.get("sarah.t@gmail.com")
+    nurul_dup = customer_objects.get("nurul.h@gmail.com")
+
+    await _make_conv(
+        sarah_dup,
+        ConversationStatus.RESOLVED,
+        Platform.WHATSAPP,
+        outlet_id=klcc_id,
+        messages=[
+            (
+                MessageRole.CUSTOMER,
+                "Hi, I booked a facial last time. Can I get the brightening one again?",
+            ),
+            (
+                MessageRole.ASSISTANT,
+                "Of course! I see you've had the Brightening Facial before. Aisha has a slot this Thursday at 4 PM at KLCC. Shall I book it?",
+            ),
+            (MessageRole.CUSTOMER, "Yes please!"),
+            (
+                MessageRole.ASSISTANT,
+                "Done! Brightening Facial with Aisha Rahman on Thursday at 4:00 PM at Glow Spa KLCC. See you then!",
+            ),
+        ],
+    )
+
+    await _make_conv(
+        nurul_dup,
+        ConversationStatus.RESOLVED,
+        Platform.WHATSAPP,
+        outlet_id=klcc_id,
+        messages=[
+            (MessageRole.CUSTOMER, "Hey, want to book a facial for next week."),
+            (
+                MessageRole.ASSISTANT,
+                "Sure! We have Brightening and Anti-Aging facials available. Which would you prefer?",
+            ),
+            (MessageRole.CUSTOMER, "Brightening please, afternoon if possible."),
+            (
+                MessageRole.ASSISTANT,
+                "Aisha has a Brightening Facial slot on Thursday at 2 PM at KLCC. I'll book that for you!",
+            ),
+        ],
+    )
+
 
 async def _seed_meta_configs(session) -> None:
     from halo.domain.templates.dao import MetaTemplateConfigDAO
@@ -1468,17 +1563,31 @@ async def _seed_customer_links(
 
     link_dao = CustomerLinkDAO(session)
 
-    # --- Set platform IDs on existing customers to simulate multi-channel ---
     sarah = customer_objects.get("sarah.tan@email.com")
     chloe = customer_objects.get("chloe.wong@email.com")
     jessica = customer_objects.get("jessica.lim@email.com")
     nadia = customer_objects.get("nadia.aziz@email.com")
+    nurul = customer_objects.get("nurul.huda@email.com")
+    fatimah = customer_objects.get("fatimah.zahra@email.com")
+    sarah_dup = customer_objects.get("sarah.t@gmail.com")
+    jess_dup = customer_objects.get("jess.lim@email.com")
+    nurul_dup = customer_objects.get("nurul.h@gmail.com")
+    chloe_dup = customer_objects.get("chloe.w@hotmail.com")
 
+    # --- Set platform IDs to simulate multi-channel customers ---
     platform_updates = [
         (sarah, "whatsapp_id", "whatsapp:60187654321"),
+        (sarah, "instagram_id", "instagram:sarah_tan_kl"),
         (chloe, "messenger_id", "messenger:chloe.wong.profile"),
+        (chloe, "instagram_id", "instagram:chloe_wong_my"),
         (jessica, "instagram_id", "instagram:jessica_lim_kl"),
         (nadia, "whatsapp_id", "whatsapp:60187654327"),
+        (nurul, "whatsapp_id", "whatsapp:60187654322"),
+        (fatimah, "whatsapp_id", "whatsapp:60187654324"),
+        (sarah_dup, "whatsapp_id", "whatsapp:60187654321"),
+        (jess_dup, "instagram_id", "instagram:jess_lim_kl"),
+        (nurul_dup, "whatsapp_id", "whatsapp:60187654322"),
+        (chloe_dup, "messenger_id", "messenger:chloe.w.hotmail"),
     ]
 
     for cust, attr, val in platform_updates:
@@ -1493,37 +1602,41 @@ async def _seed_customer_links(
 
     await session.commit()
 
-    # --- Link customers ---
-    existing_links = await session.execute(select(CustomerLinkORM.linked_customer_id))
-    linked_ids = {row[0] for row in existing_links.all()}
+    # --- Link customers (pre-existing links for testing) ---
+    #   Jessica (primary) ← Chloe (alias)    — multi-channel identity
+    #   Sarah   (primary) ← Nadia  (alias)   — separate scenario
+    link_pairs: list[tuple[Customer | None, Customer | None]] = [
+        (jessica, chloe),
+        (sarah, nadia),
+    ]
 
-    if jessica and chloe and jessica.id not in linked_ids and chloe.id not in linked_ids:
-        await link_dao.link(jessica.id, chloe.id, None)
+    for primary, alias in link_pairs:
+        if primary is None or alias is None:
+            continue
+        fresh = await session.execute(select(CustomerLinkORM.linked_customer_id))
+        current = {row[0] for row in fresh.all()}
+        if alias.id in current or primary.id in current:
+            continue
+        await link_dao.link(primary.id, alias.id, None)
         await session.commit()
-        click.echo(f"  linked {chloe.name} → {jessica.name} (primary)")
+        click.echo(f"  linked {alias.name} → {primary.name} (primary)")
 
-    if nadia and nadia.id not in linked_ids:
-        already_linked = await session.execute(select(CustomerLinkORM.linked_customer_id))
-        current_linked = {row[0] for row in already_linked.all()}
-        if nadia.id not in current_linked and sarah and sarah.id not in current_linked:
-            await link_dao.link(sarah.id, nadia.id, None)
+    # --- Flag merge suggestions (unlinked suspected duplicates) ---
+    #   These pairs are NOT linked yet — they appear as suggestions for admin review.
+    #   Each pair shares a phone number or has very similar names.
+    suggestion_pairs: list[tuple[Customer | None, Customer | None, str]] = [
+        (nurul, fatimah, "manual"),
+        (jessica, jess_dup, "same-phone"),
+        (nurul, nurul_dup, "same-phone"),
+        (sarah, sarah_dup, "same-phone"),
+        (chloe, chloe_dup, "same-phone"),
+    ]
+
+    suggestion_dao = MergeSuggestionDAO(session)
+    for cust_a, cust_b, source in suggestion_pairs:
+        if cust_a is None or cust_b is None:
+            continue
+        added = await suggestion_dao.add(cust_a.id, cust_b.id, source)
+        if added:
             await session.commit()
-            click.echo(f"  linked {nadia.name} → {sarah.name} (primary)")
-
-    # --- Flag a merge suggestion ---
-    nurul = customer_objects.get("nurul.huda@email.com")
-    fatimah = customer_objects.get("fatimah.zahra@email.com")
-    if nurul and fatimah:
-        existing_suggestions = SuggestionStore.list_all()
-        already_suggested = any(
-            s.customer_id == nurul.id and s.suspected_customer_id == fatimah.id
-            for s in existing_suggestions
-        )
-        if not already_suggested:
-            suggestion = MergeSuggestion.new(
-                customer_id=nurul.id,
-                suspected_customer_id=fatimah.id,
-                source="agent-conversation",
-            )
-            SuggestionStore.add(suggestion)
-            click.echo(f"  flagged {nurul.name} ↔ {fatimah.name} for admin review")
+            click.echo(f"  flagged {cust_a.name} ↔ {cust_b.name} [{source}]")

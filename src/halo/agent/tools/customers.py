@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from pydantic_ai import RunContext
 
-from halo.agent._error import _friendly_error
 from halo.deps import BookingDeps
 from halo.domain.customers.service import CustomerService
-from halo.domain.customers.suggestions import MergeSuggestion
-from halo.domain.customers.suggestion_store import SuggestionStore
 
 
 async def search_customers(ctx: RunContext[BookingDeps], query: str) -> str:
@@ -62,38 +59,3 @@ async def search_customers(ctx: RunContext[BookingDeps], query: str) -> str:
         lines.append("[DATA]")
         lines.extend(internal)
     return "\n".join(lines)
-
-
-async def flag_duplicate(ctx: RunContext[BookingDeps], primary_id: str, suspected_id: str) -> str:
-    """Flag two customers as suspected duplicates for admin review.
-
-    Use this when a customer indicates they may have another account
-    (e.g., "I think I used my work email last time"). This does NOT
-    merge the accounts — it only creates a suggestion for admin review.
-
-    Args:
-        primary_id: UUID of the primary customer
-        suspected_id: UUID of the suspected duplicate customer
-    """
-    try:
-        service = CustomerService(session=ctx.deps.session)
-        primary = await service._dao.get_by_id(primary_id)
-        suspected = await service._dao.get_by_id(suspected_id)
-        if primary is None:
-            return f"No customer found with ID {primary_id}"
-        if suspected is None:
-            return f"No customer found with ID {suspected_id}"
-
-        suggestion = MergeSuggestion.new(
-            customer_id=primary_id,
-            suspected_customer_id=suspected_id,
-            source="agent-conversation",
-        )
-        SuggestionStore.add(suggestion)
-        return (
-            f"I've flagged {primary.name} ({primary.email}) and "
-            f"{suspected.name} ({suspected.email}) as possible duplicates. "
-            f"An admin will review and merge them if appropriate."
-        )
-    except Exception as e:
-        return _friendly_error(e)

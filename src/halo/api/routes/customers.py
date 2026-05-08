@@ -22,20 +22,22 @@ from halo.api.models.customers import (
     CustomerProfileOut,
     CustomerSearchOut,
     CustomerUpdate,
+    MergeDismissRequest,
     MergeExecuteRequest,
     MergeFlagRequest,
     MergePreviewOut,
     MergePreviewRequest,
+    MergeScanResult,
     MergeSuggestionOut,
 )
 from halo.api.models.errors import ErrorDetail
 from halo.domain.auth.models import User
 from halo.domain.customers.dao import CustomerLinkDAO
+from halo.domain.customers.detection import DuplicateDetectionService
 from halo.domain.customers.insights import CustomerInsightsService
 from halo.domain.customers.merge_service import CustomerMergeService
 from halo.domain.customers.service import CustomerService
-from halo.domain.customers.suggestions import MergeSuggestion
-from halo.domain.customers.suggestion_store import SuggestionStore
+from halo.domain.customers.suggestion_store import MergeSuggestionDAO
 from halo.infrastructure.orm import User as UserORM
 
 router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depends(require_staff)])
@@ -359,6 +361,10 @@ async def merge_execute(
             status_code=400,
             detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
         ) from e
+    # Clean up any suggestion for this pair now that it's resolved
+    suggestion_dao = MergeSuggestionDAO(session)
+    await suggestion_dao.delete_for_pair(body.primary_id, body.linked_id)
+    await session.commit()
     return CustomerLinkOut.from_domain(link)
 
 
@@ -398,21 +404,34 @@ async def flag_merge(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> dict:
-    suggestion = MergeSuggestion.new(
+    dao = MergeSuggestionDAO(session)
+    suggestion = await dao.add(
         customer_id=body.primary_id,
         suspected_customer_id=body.suspected_id,
-        source="agent-conversation",
+        source="manual",
     )
-    SuggestionStore.add(suggestion)
+    await session.commit()
+    if suggestion is None:
+        return {"status": "already_exists"}
     return {"status": "flagged", "suggestion_id": suggestion.id}
 
 
-@router.get("/merge/suggestions")
+@router.post("/merge/scan", dependencies=[Depends(require_outlet_admin_or_admin)])
+async def scan_for_duplicates(
+    session: AsyncSession = Depends(get_db),
+) -> MergeScanResult:
+    svc = DuplicateDetectionService(session=session)
+    added = await svc.run()
+    return MergeScanResult(added=added)
+
+
+@router.get("/merge/suggestions", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def get_suggestions(
     service: CustomerService = Depends(get_customer_service),
     session: AsyncSession = Depends(get_db),
 ) -> list[MergeSuggestionOut]:
-    suggestions = SuggestionStore.list_all()
+    dao = MergeSuggestionDAO(session)
+    suggestions = await dao.list_active()
     results = []
     for s in suggestions:
         primary_customer = await service._dao.get_by_id(s.customer_id)
@@ -424,6 +443,8 @@ async def get_suggestions(
                 suspected_customer_id=s.suspected_customer_id,
                 source=s.source,
                 created_at=s.created_at,
+                dismissed_at=s.dismissed_at,
+                dismissed_permanently=s.dismissed_permanently,
                 primary_profile=CustomerProfileOut(
                     id=primary_customer.id,
                     name=primary_customer.name,
@@ -445,7 +466,23 @@ async def get_suggestions(
     return results
 
 
-# --- Merge / Link endpoints end ---
+@router.post(
+    "/merge/suggestions/{suggestion_id}/dismiss",
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
+async def dismiss_suggestion(
+    suggestion_id: str,
+    body: MergeDismissRequest,
+    session: AsyncSession = Depends(get_db),
+) -> dict:
+    dao = MergeSuggestionDAO(session)
+    dismissed = await dao.dismiss(suggestion_id, permanently=body.permanently)
+    if not dismissed:
+        raise HTTPException(
+            status_code=404,
+            detail=ErrorDetail(code="NOT_FOUND", message="Suggestion not found").model_dump(),
+        )
+    return {"status": "dismissed", "permanently": body.permanently}
 
 
 @router.post("/{customer_id}/opt-out", status_code=204)

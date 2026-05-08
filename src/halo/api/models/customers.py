@@ -156,8 +156,18 @@ class MergeSuggestionOut(BaseModel):
     suspected_customer_id: str
     source: str
     created_at: datetime
+    dismissed_at: datetime | None = None
+    dismissed_permanently: bool = False
     primary_profile: CustomerProfileOut | None = None
     suspected_profile: CustomerProfileOut | None = None
+
+
+class MergeDismissRequest(BaseModel):
+    permanently: bool = False
+
+
+class MergeScanResult(BaseModel):
+    added: int
 
 
 class CustomerSearchOut(CustomerOut):
