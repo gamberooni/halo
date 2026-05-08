@@ -165,6 +165,44 @@ class TestClosureAPI:
         resp = await auth_client.delete(f"/outlets/{outlet_id}/closures/nonexistent")
         assert resp.status_code == 404
 
+    async def test_multi_day_closure_overlap_query(self, auth_client: httpx.AsyncClient):
+        r = await auth_client.post("/outlets", json={"name": "OverlapOut"})
+        oid = r.json()["id"]
+        await auth_client.post(
+            f"/outlets/{oid}/closures",
+            json={
+                "from_datetime": "2026-07-01T00:00:00Z",
+                "to_datetime": "2026-07-07T23:59:00Z",
+                "name": "July Week",
+                "closure_type": "planned_closure",
+            },
+        )
+
+        resp_before = await auth_client.get(
+            f"/outlets/{oid}/closures", params={"from": "2026-06-01", "to": "2026-06-15"}
+        )
+        assert len(resp_before.json()) == 0
+
+        resp_partial = await auth_client.get(
+            f"/outlets/{oid}/closures", params={"from": "2026-06-30", "to": "2026-07-02"}
+        )
+        assert len(resp_partial.json()) == 1
+
+        resp_inside = await auth_client.get(
+            f"/outlets/{oid}/closures", params={"from": "2026-07-03", "to": "2026-07-05"}
+        )
+        assert len(resp_inside.json()) == 1
+
+        resp_exact = await auth_client.get(
+            f"/outlets/{oid}/closures", params={"from": "2026-07-01", "to": "2026-07-07"}
+        )
+        assert len(resp_exact.json()) == 1
+
+        resp_after = await auth_client.get(
+            f"/outlets/{oid}/closures", params={"from": "2026-07-08", "to": "2026-07-15"}
+        )
+        assert len(resp_after.json()) == 0
+
 
 class TestEmployeeLeaveAPI:
     async def test_create_leave_201(self, auth_client: httpx.AsyncClient):

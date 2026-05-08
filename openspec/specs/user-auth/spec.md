@@ -1,65 +1,73 @@
-## ADDED Requirements
+## MODIFIED Requirements
 
 ### Requirement: User entity stores admin and staff accounts
-The system SHALL define a `UserRole` string enum (`admin`, `staff`) and a `User` Pydantic `BaseModel` in `halo.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `created_at: datetime`, `updated_at: datetime`. The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
+The system SHALL define a `UserRole` string enum (`admin`, `outlet_admin`, `staff`) and a `User` Pydantic `BaseModel` in `halo.domain.auth.models` with fields: `id: str`, `email: str`, `password_hash: str`, `role: UserRole`, `employee_id: str | None`, `is_active: bool`, `must_change_password: bool`, `employee_name: str | None`, `outlet_ids: list[str]`, `created_at: datetime`, `updated_at: datetime`. The `outlet_ids` field SHALL be populated at query time from `employee_outlets` via the linked `employee_id` (empty list if no employee link). The model SHALL expose a `new(email, password_hash, role, employee_id)` classmethod and `to_orm()`.
 
-### Requirement: Passwords are hashed with bcrypt
-The system SHALL define `hash_password(plain: str) -> str` and `verify_password(plain: str, hashed: str) -> bool` functions in `halo.domain.auth.service` using the `bcrypt` package directly (`bcrypt.hashpw` / `bcrypt.checkpw`). Plain-text passwords SHALL never be stored.
+#### Scenario: Admin user has empty outlet_ids
+- **WHEN** a `User` with `role = "admin"` and `employee_id = null` is fetched
+- **THEN** `outlet_ids = []`
 
-#### Scenario: Password verification
-- **WHEN** a password is hashed and then verified with the correct plain text
-- **THEN** `verify_password` returns `True`
-
-#### Scenario: Wrong password rejected
-- **WHEN** `verify_password` is called with incorrect plain text
-- **THEN** it returns `False`
-
-### Requirement: UserDAO persists user accounts
-The system SHALL define a `UserDAO(@dataclass, session: AsyncSession)` with methods: `create(user) -> User`, `get_by_id(id) -> User | None`, `get_by_email(email) -> User | None`, `list_all() -> list[User]`, `update(user) -> User`, `delete(id) -> bool`.
-
-### Requirement: AuthService handles login and token issuance
-The system SHALL define an `AuthService(@dataclass, session: AsyncSession)` with `_dao: UserDAO` in `__post_init__`. Methods: `authenticate(email, password) -> User`, `create_access_token(user) -> str`, `create_refresh_token(user) -> str`, `verify_access_token(token) -> User`.
-
-`authenticate` SHALL raise `ValueError` if email not found or password is incorrect.
-
-`create_access_token` SHALL issue a JWT with `sub=user.id`, `role=user.role`, expiry of 15 minutes, signed with `settings.auth.secret_key` using `jwt.encode()` from `PyJWT`.
-
-`create_refresh_token` SHALL issue a JWT with `sub=user.id`, expiry of 7 days, using `jwt.encode()`.
-
-`verify_access_token` SHALL call `jwt.decode()` and raise `ValueError` if token is expired or invalid.
-
-#### Scenario: Successful login
-- **WHEN** `authenticate("admin@example.com", "correct_password")` is called
-- **THEN** the `User` object is returned
-
-#### Scenario: Wrong password raises ValueError
-- **WHEN** `authenticate("admin@example.com", "wrong")` is called
-- **THEN** `ValueError` is raised
-
-#### Scenario: Expired token rejected
-- **WHEN** `verify_access_token` is called with a token past its expiry
-- **THEN** `ValueError` is raised
+#### Scenario: outlet_admin user has outlet_ids from employee link
+- **WHEN** a `User` with `role = "outlet_admin"` is linked to employee `"e1"` who belongs to outlets `"o1"` and `"o2"`
+- **THEN** `outlet_ids = ["o1", "o2"]`
 
 ### Requirement: Login endpoint issues access and refresh tokens
-The system SHALL expose `POST /auth/login` accepting `{email: str, password: str}`. On success it SHALL return `{access_token: str, token_type: "bearer", user: UserOut}` in the body and set a `refresh_token` `HttpOnly` cookie (7-day expiry, `SameSite=strict`). On failure it SHALL return HTTP 401.
+The system SHALL expose `POST /auth/login` accepting `{ email: str, password: str }`. On success it SHALL return `{ access_token: str, token_type: "bearer", must_change_password: bool, user: UserBasicOut }` in the body and set a `refresh_token` HttpOnly cookie (7-day expiry, `SameSite=strict`). `UserBasicOut` SHALL include `outlet_ids: list[str]` populated from the user's linked employee's outlet assignments. On failure it SHALL return HTTP 401.
 
-### Requirement: Refresh endpoint issues a new access token
-The system SHALL expose `POST /auth/refresh`. It SHALL read the `refresh_token` cookie, verify it, and return a new `{access_token: str, token_type: "bearer"}`. If the cookie is missing or invalid, it SHALL return HTTP 401.
+#### Scenario: Login response includes outlet_ids for outlet_admin
+- **WHEN** an `outlet_admin` user logs in and their employee is assigned to outlet `"o1"`
+- **THEN** the login response `user` object includes `outlet_ids: ["o1"]`
 
-### Requirement: Logout endpoint clears the refresh token cookie
-The system SHALL expose `POST /auth/logout`. It SHALL delete the `refresh_token` cookie and return HTTP 204.
+#### Scenario: Login response includes empty outlet_ids for admin
+- **WHEN** an `admin` user logs in
+- **THEN** the login response `user` object includes `outlet_ids: []`
 
-### Requirement: Protected routes require a valid Bearer token
-The system SHALL define a `get_current_user` FastAPI dependency in `halo.api.deps` that reads the `Authorization: Bearer <token>` header, calls `AuthService.verify_access_token()`, and returns the `User`. If the header is missing or invalid, it SHALL raise `HTTPException(401)`. Admin-only routes SHALL additionally check `user.role == UserRole.ADMIN` and raise `HTTPException(403)` if not.
+## ADDED Requirements
 
-#### Scenario: Valid token grants access
-- **WHEN** a request includes a valid non-expired Bearer token
-- **THEN** the route handler receives the `User` object and processes the request
+### Requirement: GET /auth/me returns current user with outlet_ids
+The system SHALL expose `GET /auth/me` (Bearer token required). It SHALL call `get_current_user`, populate `outlet_ids` from the linked employee's outlets, and return `UserBasicOut` including `outlet_ids`. This endpoint allows the frontend to re-hydrate auth state on page refresh.
 
-#### Scenario: Missing token rejected
-- **WHEN** a request to a protected route has no Authorization header
+#### Scenario: /auth/me returns correct user data
+- **WHEN** a valid Bearer token is sent to `GET /auth/me`
+- **THEN** the response matches the user's current profile including `role`, `employee_id`, `employee_name`, and `outlet_ids`
+
+#### Scenario: /auth/me returns 401 for missing token
+- **WHEN** `GET /auth/me` is called without an Authorization header
 - **THEN** HTTP 401 is returned
 
-#### Scenario: Staff cannot access admin-only routes
-- **WHEN** a `staff` role user's token is used on an `admin`-only route
+### Requirement: outlet_admin role enforced at protected route level
+The `get_current_user` dependency SHALL accept `outlet_admin` as a valid role. A new `require_outlet_admin_or_admin` dependency SHALL raise `HTTPException(403)` if the user's role is `staff`. Outlet-scoped API routes (`GET /outlets/{outlet_id}/appointments`, `GET /outlets/{outlet_id}/employees`, `GET /outlets/{outlet_id}/customers`, `GET /outlets/{outlet_id}/conversations`) SHALL use this dependency and SHALL additionally verify that the `outlet_id` path parameter is in the caller's `outlet_ids`; if not, HTTP 403 is returned.
+
+#### Scenario: outlet_admin can access their own outlet's appointments
+- **WHEN** an `outlet_admin` with `outlet_ids = ["o1"]` calls `GET /outlets/o1/appointments`
+- **THEN** the request is processed (HTTP 200) and only appointments for outlet `"o1"` are returned
+
+#### Scenario: outlet_admin cannot access a different outlet's appointments
+- **WHEN** an `outlet_admin` with `outlet_ids = ["o1"]` calls `GET /outlets/o2/appointments`
 - **THEN** HTTP 403 is returned
+
+#### Scenario: staff cannot access outlet-scoped routes
+- **WHEN** a `staff` user calls `GET /outlets/o1/appointments`
+- **THEN** HTTP 403 is returned
+
+#### Scenario: admin can access any outlet's appointments
+- **WHEN** an `admin` calls `GET /outlets/o1/appointments`
+- **THEN** the request is processed (HTTP 200)
+
+### Requirement: UsersPage wired into admin router
+The `UsersPage` component SHALL be added to the admin router at `/admin/users` and SHALL appear in the sidebar nav for `admin` users only. The create/edit user form SHALL include `outlet_admin` as a role option. When `role = outlet_admin` is selected, the employee selector SHALL be marked as required (outlet scope is derived from `employee_id → employee_outlets`).
+
+#### Scenario: outlet_admin role option appears in user create form
+- **WHEN** an admin opens the create user Sheet
+- **THEN** the role dropdown includes "Outlet Admin" as an option alongside "Admin" and "Staff"
+
+#### Scenario: Employee field required when role is outlet_admin
+- **WHEN** an admin selects "Outlet Admin" in the role dropdown
+- **THEN** the employee selector becomes required and the submit button is disabled until an employee is selected
+
+### Requirement: ChangePasswordPage wired into admin router
+The `ChangePasswordPage` component SHALL be added to the admin router at `/admin/change-password`. It SHALL be accessible to all authenticated roles.
+
+#### Scenario: Change password page accessible to all roles
+- **WHEN** a `staff` user navigates to `/admin/change-password`
+- **THEN** the page renders the change password form

@@ -154,7 +154,7 @@ class TestCustomerServiceLinkOperations:
         await customer_dao.create(c1)
 
         svc = CustomerService(session=session)
-        with pytest.raises(ValueError, match="not linked"):
+        with pytest.raises(ValueError, match="not currently linked"):
             await svc.unlink(c1.id)
 
     async def test_get_linked_returns_aliases(self, session, customer_dao):

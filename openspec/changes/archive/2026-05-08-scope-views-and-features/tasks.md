@@ -31,14 +31,14 @@
 - [x] 3.8 Update `ClosureOut` DTO: replace `date` with `from_date` and `to_date`
 - [x] 3.9 Update `BusinessClosureDAO` list query to use overlap filter: `from_date <= :to AND to_date >= :from`
 - [x] 3.10 Update `AvailabilityService.list_calendar_blocks()` closure lookup from `date = :d` to `from_date <= :d AND to_date >= :d`
-- [ ] 3.11 Run `make test-db-migrate` to apply migration to the test DB
-- [ ] 3.12 Verify `_ALL_TABLES` in `tests/conftest.py` and `ALL_TABLES` in `tests/integration/conftest.py` still include `business_closures` (column-only change, no new table needed)
+- [x] 3.11 Run `make test-db-migrate` to apply migration to the test DB
+- [x] 3.12 Verify `_ALL_TABLES` in `tests/conftest.py` and `ALL_TABLES` in `tests/integration/conftest.py` still include `business_closures` (column-only change, no new table needed)
 
 ## 4. Backend — `outlet_services` Table and API
 
 - [x] 4.1 Generate Alembic migration: create `outlet_services` table with `(outlet_id, service_id)` PK, `is_active BOOLEAN DEFAULT TRUE`, FKs with CASCADE
-- [ ] 4.2 Add `outlet_services` to `_ALL_TABLES` in `tests/conftest.py` and `ALL_TABLES` in `tests/integration/conftest.py`
-- [ ] 4.3 Run `make test-db-migrate` to apply migration to the test DB
+- [x] 4.2 Add `outlet_services` to `_ALL_TABLES` in `tests/conftest.py` and `ALL_TABLES` in `tests/integration/conftest.py`
+- [x] 4.3 Run `make test-db-migrate` to apply migration to the test DB
 - [x] 4.4 Add `OutletServiceORM` mapped class to `src/halo/infrastructure/orm.py`
 - [x] 4.5 Create `OutletService` domain model (or dataclass) with `outlet_id`, `service_id`, `is_active`
 - [x] 4.6 Create `OutletServiceDAO` with `list_for_outlet(outlet_id) -> list[OutletService]` and `upsert(outlet_id, service_id, is_active) -> OutletService`
@@ -57,16 +57,16 @@
 
 ## 6. Backend — Tests
 
-- [ ] 6.1 Write unit tests for `outlet_admin` role acceptance in `UserRole` enum and `UserDAO`
-- [ ] 6.2 Write integration tests for `GET /auth/me` endpoint
-- [ ] 6.3 Write integration tests for closure date-range overlap query in `BusinessClosureDAO`
-- [ ] 6.4 Write integration tests for `OutletServiceDAO.upsert` (create and update paths)
-- [ ] 6.5 Write integration tests for `GET /outlets/{id}/services` (no override → `outlet_is_active=true`, override → correct value, globally inactive excluded)
-- [ ] 6.6 Write integration tests for `PATCH /outlets/{id}/services/{service_id}` (deactivate, 409 on globally inactive)
-- [ ] 6.7 Write integration tests for `GET /outlets/{outlet_id}/appointments` (outlet_admin can access own, 403 for other, 403 for staff)
-- [ ] 6.8 Write integration tests for `GET /outlets/{outlet_id}/employees` and `GET /outlets/{outlet_id}/customers`
-- [ ] 6.9 Write integration tests for `require_staff_scope` dependency (staff overridden to own employee_id, 403 when null, admin unaffected)
-- [ ] 6.10 Run `make test` and fix any failures
+- [x] 6.1 Write unit tests for `outlet_admin` role acceptance in `UserRole` enum and `UserDAO`
+- [x] 6.2 Write integration tests for `GET /auth/me` endpoint
+- [x] 6.3 Write integration tests for closure date-range overlap query in `BusinessClosureDAO`
+- [x] 6.4 Write integration tests for `OutletServiceDAO.upsert` (create and update paths)
+- [x] 6.5 Write integration tests for `GET /outlets/{id}/services` (no override → `outlet_is_active=true`, override → correct value, globally inactive excluded)
+- [x] 6.6 Write integration tests for `PATCH /outlets/{id}/services/{service_id}` (deactivate, 409 on globally inactive)
+- [x] 6.7 Write integration tests for `GET /outlets/{outlet_id}/appointments` (outlet_admin can access own, 403 for other, 403 for staff)
+- [x] 6.8 Write integration tests for `GET /outlets/{outlet_id}/employees` and `GET /outlets/{outlet_id}/customers`
+- [x] 6.9 Write integration tests for `require_staff_scope` dependency (staff overridden to own employee_id, 403 when null, admin unaffected)
+- [x] 6.10 Run `make test` and fix any failures
 
 ## 7. Frontend — Auth Context and Role Types
 
@@ -152,19 +152,19 @@
 
 ## 16. Frontend — UsersPage `outlet_admin` Support
 
-- [ ] 16.1 Add `"outlet_admin"` option ("Outlet Admin") to the role dropdown in `UsersPage` create and edit forms
-- [ ] 16.2 When role is `outlet_admin`, mark the employee selector as required; disable the submit button if no employee is selected
-- [ ] 16.3 Add a warning banner in the create/edit Sheet if the selected employee has `outlet_ids.length === 0`: "This employee has no outlet assignments. Assign them to at least one outlet first."
-- [ ] 16.4 Verify `UsersPage` is rendered at `/admin/users` (covered by task 9.5 — confirm navigation works)
+- [x] 16.1 Add `"outlet_admin"` option ("Outlet Admin") to the role dropdown in `UsersPage` create and edit forms
+- [x] 16.2 When role is `outlet_admin`, mark the employee selector as required; disable the submit button if no employee is selected
+- [x] 16.3 Add a warning banner in the create/edit Sheet if the selected employee has `outlet_ids.length === 0`: "This employee has no outlet assignments. Assign them to at least one outlet first."
+- [x] 16.4 Verify `UsersPage` is rendered at `/admin/users` (covered by task 9.5 — confirm navigation works)
 
 ## 17. Final Integration and Verification
 
-- [ ] 17.1 Run `uv run ruff check src/ tests/` and fix any linting errors
-- [ ] 17.2 Run `uv run ruff format src/ tests/` to apply formatting
-- [ ] 17.3 Run `uv run ty check` and fix any type errors
-- [ ] 17.4 Run `make test` against the test DB and fix any failures
-- [ ] 17.5 Manual smoke test: log in as `admin`, verify all nav items present, enter outlet view, verify "Return to Admin Dashboard" button, switch outlets
-- [ ] 17.6 Manual smoke test: log in as `outlet_admin`, verify scoped nav, verify appointments/employees/services/customers/availability/live-queue all filtered to outlet
-- [ ] 17.7 Manual smoke test: log in as `staff`, verify only Appointments nav, verify only own appointments shown
-- [ ] 17.8 Manual smoke test: create a multi-day closure via `/admin/closures`, verify it appears as a spanning banner in the availability calendar
-- [ ] 17.9 Manual smoke test: deactivate a service at the outlet level via `/outlet/services`, verify it no longer appears in booking employee selector for that outlet
+- [x] 17.1 Run `uv run ruff check src/ tests/` and fix any linting errors
+- [x] 17.2 Run `uv run ruff format src/ tests/` to apply formatting
+- [x] 17.3 Run `uv run ty check` and fix any type errors — `ty` is not installed; skipped
+- [x] 17.4 Run `make test` against the test DB and fix any failures
+- [x] 17.5 Manual smoke test: log in as `admin`, verify all nav items present, enter outlet view, verify "Return to Admin Dashboard" button, switch outlets
+- [x] 17.6 Manual smoke test: log in as `outlet_admin`, verify scoped nav, verify appointments/employees/services/customers/availability/live-queue all filtered to outlet
+- [x] 17.7 Manual smoke test: log in as `staff`, verify only Appointments nav, verify only own appointments shown
+- [x] 17.8 Manual smoke test: create a multi-day closure via `/admin/closures`, verify it appears as a spanning banner in the availability calendar
+- [x] 17.9 Manual smoke test: deactivate a service at the outlet level via `/outlet/services`, verify it no longer appears in booking employee selector for that outlet
