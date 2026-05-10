@@ -9,6 +9,36 @@ from halo.deps import BookingDeps
 from halo.domain.appointments.models import ConflictError
 
 
+async def _outlet_label(ctx: RunContext[BookingDeps]) -> str:
+    if ctx.deps.outlet_id is None:
+        return ""
+    from halo.domain.outlets.service import OutletService
+
+    svc = OutletService(session=ctx.deps.session)
+    try:
+        outlet = await svc.get(ctx.deps.outlet_id)
+        return f" at **{outlet.name}**"
+    except ValueError:
+        return ""
+
+
+def _fmt_dt(dt: datetime) -> str:
+    h = dt.hour
+    m = dt.minute
+    if h == 0:
+        t = "12am"
+    elif h < 12:
+        t = f"{h}am"
+    elif h == 12:
+        t = "12pm"
+    else:
+        t = f"{h - 12}pm"
+    if m:
+        t = f"{t[:-2]}.{m:02d}{t[-2:]}"
+    day = dt.strftime("%d %b").lstrip("0")
+    return f"{day} {t}"
+
+
 async def find_available_employees(
     ctx: RunContext[BookingDeps],
     service_id: str,
@@ -33,7 +63,7 @@ async def find_available_employees(
         d = target_date.strftime("%A, %B %d, %Y")
         return f"No employees are available for that service on {d}."
 
-    d = target_date.strftime("%A, %B %d, %Y")
+    d = target_date.strftime("%d %b %Y").lstrip("0")
     lines = [f"Available employees for {d}:"]
     internal: list[str] = [f"service_id: {service_id}"]
     for ea in results:
@@ -90,10 +120,11 @@ async def smart_book(
         return f"Cannot book: {result.message}"
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
+    outlet = await _outlet_label(ctx)
     return (
-        f"{prefix}Appointment '{result.title}' {'would be ' if dry_run else ''}booked: "
-        f"{result.start_time.strftime('%A, %B %d, %Y %H:%M')} – "
-        f"{result.end_time.strftime('%H:%M')}"
+        f"{prefix}✅ Appointment **{result.title}** reserved{outlet}: "
+        f"**{_fmt_dt(result.start_time)}** to **{_fmt_dt(result.end_time)}**.\n\n"
+        "Your slot is held — once the booking is confirmed, you'll receive a notification."
     )
 
 
@@ -139,10 +170,11 @@ async def smart_book_any(
         return f"Cannot book: {result.message}"
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
+    outlet = await _outlet_label(ctx)
     return (
-        f"{prefix}Appointment '{result.title}' {'would be ' if dry_run else ''}booked: "
-        f"{result.start_time.strftime('%A, %B %d, %Y %H:%M')} – "
-        f"{result.end_time.strftime('%H:%M')}"
+        f"{prefix}✅ Appointment **{result.title}** reserved{outlet}: "
+        f"**{_fmt_dt(result.start_time)}** to **{_fmt_dt(result.end_time)}**.\n\n"
+        "Your slot is held — once the booking is confirmed, you'll receive a notification."
     )
 
 
@@ -179,10 +211,11 @@ async def create_appointment(
         return f"Cannot book: {result.message}"
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
+    outlet = await _outlet_label(ctx)
     return (
-        f"{prefix}Appointment '{result.title}' {'would be ' if dry_run else ''}booked: "
-        f"{result.start_time.strftime('%A, %B %d, %Y %H:%M')} – "
-        f"{result.end_time.strftime('%H:%M')} ({result.status.value})"
+        f"{prefix}✅ Appointment **{result.title}** reserved{outlet}: "
+        f"**{_fmt_dt(result.start_time)}** to **{_fmt_dt(result.end_time)}**.\n\n"
+        "Your slot is held — once the booking is confirmed, you'll receive a notification."
     )
 
 
@@ -201,10 +234,9 @@ async def cancel_appointment(ctx: RunContext[BookingDeps], appointment_id: str) 
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
     return (
-        f"{prefix}Appointment '{result.title}' "
+        f"{prefix}Appointment **{result.title}** "
         f"{'would be ' if dry_run else ''}cancelled: "
-        f"{result.start_time.strftime('%A, %B %d, %Y %H:%M')} – "
-        f"{result.end_time.strftime('%H:%M')}"
+        f"{_fmt_dt(result.start_time)} to {_fmt_dt(result.end_time)}"
     )
 
 
@@ -229,8 +261,7 @@ async def list_appointments(ctx: RunContext[BookingDeps], start_date: str, end_d
     for appt in appointments:
         lines.append(
             f"  • [{appt.status.value.upper()}] {appt.title} — "
-            f"{appt.start_time.strftime('%a %b %d, %H:%M')}"
-            f"–{appt.end_time.strftime('%H:%M')}"
+            f"{_fmt_dt(appt.start_time)} to {_fmt_dt(appt.end_time)}"
         )
         internal.append(f"appointment_id: {appt.id}")
     if internal:

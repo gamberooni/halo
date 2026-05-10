@@ -35,6 +35,8 @@ from halo.domain.services.models import Service
 from halo.domain.services.service import ServiceService
 from halo.domain.smart_booking.service import SmartBookingService
 
+from halo.integrations.meta._templates import _send_booking_confirmation_template
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
@@ -239,6 +241,7 @@ async def cancel_appointment(
 )
 async def confirm_appointment(
     appointment_id: str,
+    background_tasks: BackgroundTasks,
     service: AppointmentService = Depends(get_booking_service),
     customer_svc: CustomerService = Depends(get_customer_service),
     employee_svc: EmployeeService = Depends(get_employee_service),
@@ -251,6 +254,15 @@ async def confirm_appointment(
             status_code=404,
             detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
         ) from e
+
+    background_tasks.add_task(
+        _notify_booking_confirmed,
+        result,
+        customer_svc,
+        employee_svc,
+        svc_svc,
+    )
+
     return await _enrich_appointment(result, customer_svc, employee_svc, svc_svc)
 
 
@@ -351,6 +363,51 @@ async def _enrich_appointment(
         employee_name=employee_name,
         service_name=service_name,
     )
+
+
+async def _notify_booking_confirmed(
+    appointment,
+    customer_svc: CustomerService,
+    employee_svc: EmployeeService,
+    svc_svc: ServiceService,
+) -> None:
+    try:
+        if not appointment.customer_id:
+            return
+
+        customer = await customer_svc.get(appointment.customer_id)
+        if customer is None:
+            return
+
+        if not customer.phone:
+            return
+
+        employee_name = "Staff"
+        if appointment.employee_id:
+            try:
+                e = await employee_svc.get(appointment.employee_id)
+                employee_name = e.name
+            except Exception:
+                pass
+
+        service_name = appointment.title
+        if appointment.service_id:
+            try:
+                s = await svc_svc.get(appointment.service_id)
+                service_name = s.name
+            except Exception:
+                pass
+
+        await _send_booking_confirmation_template(
+            appointment, customer, employee_name, service_name
+        )
+        logger.info(
+            "Booking confirmed notification sent for appointment %s to customer %s",
+            appointment.id,
+            customer.name,
+        )
+    except Exception:
+        logger.exception("Confirmation notification failed for appointment %s", appointment.id)
 
 
 async def _notify_customer_update(

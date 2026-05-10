@@ -4,7 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 import asyncio
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from halo.api.deps import get_chat_service, get_db, require_staff, require_admin
+from halo.api.deps import (
+    get_chat_service,
+    get_customer_service,
+    get_db,
+    require_admin,
+    require_staff,
+)
 from halo.api._escalation import handle_escalation
 from halo.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
 from halo.api.models.chat import (
@@ -19,6 +25,7 @@ from halo.domain.auth.models import User
 from halo.domain.chat.models import ConversationStatus, MessageRole, Platform
 from halo.domain.chat.service import ChatService
 from halo.domain.customers.dao import CustomerDAO
+from halo.domain.customers.service import CustomerService
 from halo.infrastructure.orm import Outlet as OutletORM
 from halo.settings import settings as _settings
 
@@ -73,13 +80,32 @@ async def list_conversations(
 async def create_conversation(
     body: ConversationCreateRequest,
     chat_svc: ChatService = Depends(get_chat_service),
+    customer_svc: CustomerService = Depends(get_customer_service),
+    session: AsyncSession = Depends(get_db),
 ) -> ConversationOut:
+    if _settings.app_env != "dev":
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=403, detail="Chat endpoint only available in dev mode")
+
+    customer = await customer_svc.get_or_create(
+        name=body.name,
+        email=body.email,
+    )
+    customer_dao = CustomerDAO(session=session)
+    customer_row = await customer_dao.get_by_id(customer.id)
+
     conversation = await chat_svc.get_or_create_conversation(
-        customer_id=body.customer_id,
+        customer_id=customer.id,
         platform=body.platform,
         platform_conversation_id=body.platform_conversation_id,
     )
-    return ConversationOut.from_domain(conversation)
+    return ConversationOut.from_domain(
+        conversation,
+        customer_name=customer_row.name if customer_row else body.name,
+        customer_email=customer_row.email if customer_row else body.email,
+        customer_phone=customer_row.phone if customer_row else None,
+    )
 
 
 @router.patch(
@@ -170,6 +196,7 @@ async def send_message(
         session=chat_svc.session,
         timezone=ZoneInfo(app_settings.timezone),
         outlet_id=conversation.outlet_id,
+        conversation_id=body.conversation_id,
     )
 
     try:

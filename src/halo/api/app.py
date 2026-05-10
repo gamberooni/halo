@@ -141,6 +141,8 @@ def create_app() -> FastAPI:
         if candidate.is_file():
             return FileResponse(candidate)
         if full_path in ("chat", "chat.html"):
+            if settings.app_env != "dev":
+                return Response(status_code=404)
             chat_html = frontend_dist / "chat.html"
             if chat_html.is_file():
                 return FileResponse(chat_html)

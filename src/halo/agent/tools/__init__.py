@@ -17,7 +17,7 @@ from halo.agent.tools.booking import (
     smart_book,
     smart_book_any,
 )
-from halo.agent.tools.chat import escalate_to_human
+from halo.agent.tools.chat import escalate_to_human, list_outlets, set_outlet
 from halo.agent.tools.customers import search_customers
 from halo.agent.tools.employees import create_employee, list_employees
 from halo.agent.tools.services import (
@@ -39,7 +39,7 @@ TOOL_GROUPS: dict[str, list[Callable[..., Any]]] = {
     ],
     "employees": [create_employee, list_employees],
     "services": [create_service, list_services, search_service],
-    "chat": [escalate_to_human],
+    "chat": [escalate_to_human, list_outlets, set_outlet],
     "customers": [search_customers],
 }
 

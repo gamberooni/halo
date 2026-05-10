@@ -66,6 +66,7 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
         session=chat_svc.session,
         timezone=ZoneInfo(settings.timezone),
         outlet_id=conversation.outlet_id,
+        conversation_id=conversation_id,
     )
 
     calls_this_minute = 0
@@ -261,6 +262,21 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                         "content": reply_text,
                     }
                 )
+
+            from halo.domain.chat.service import detect_outlet_in_message
+            from halo.infrastructure.orm import Outlet as OutletORM
+
+            detected_outlet_id = await detect_outlet_in_message(data, chat_svc.session)
+            if detected_outlet_id is not None and detected_outlet_id != conversation.outlet_id:
+                await chat_svc.set_outlet(conversation_id, detected_outlet_id)
+                deps.outlet_id = detected_outlet_id
+                outlet_row = await chat_svc.session.get(OutletORM, detected_outlet_id)
+                outlet_name = outlet_row.name if outlet_row else "the requested branch"
+                ack = (
+                    f"\n\nI see you're enquiring about our {outlet_name} branch — "
+                    f"I'll route you to their team."
+                )
+                reply_text += ack
 
             await chat_svc.add_message(
                 conversation_id=conversation_id,

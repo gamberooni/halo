@@ -18,7 +18,10 @@ api.interceptors.response.use(
   (err) => {
     if (err.response?.status === 401) {
       window.__auth_token__ = null;
-      if (!window.location.pathname.includes("/admin/login")) {
+      if (
+        !window.location.pathname.includes("/admin/login") &&
+        !window.location.pathname.startsWith("/chat")
+      ) {
         window.location.href = "/admin/login";
       }
     }

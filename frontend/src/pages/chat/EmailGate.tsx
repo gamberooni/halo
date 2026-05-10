@@ -15,20 +15,11 @@ export default function EmailGate({
     e.preventDefault();
     setLoading(true);
     try {
-      const custRes = await api.get("/customers", { params: { email } });
-      const customers: { id: string; linked_to?: { id: string; name: string } | null }[] = custRes.data;
-      let customerId: string;
-      if (Array.isArray(customers) && customers.length > 0) {
-        const cust = customers[0];
-        customerId = cust.linked_to ? cust.linked_to.id : cust.id;
-      } else {
-        const createRes = await api.post("/customers", { name, email });
-        customerId = createRes.data.id;
-      }
       const convRes = await api.post("/chat/conversations", {
-        customer_id: customerId,
         name,
         email,
+        customer_id: "",
+        platform: "web",
       });
       onConversationCreated(convRes.data.id);
     } catch {

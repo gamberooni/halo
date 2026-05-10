@@ -20,4 +20,5 @@ class BookingDeps:
     dry_run: bool = False
     timezone: tzinfo = field(default_factory=lambda: ZoneInfo("Asia/Kuala_Lumpur"))
     outlet_id: str | None = None
+    conversation_id: str | None = None
     pending_confirmation: bool = True
