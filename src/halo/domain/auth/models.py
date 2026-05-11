@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from halo.infrastructure.orm import User as UserORM
 
 
-class UserRole(str, Enum):
+class UserRole(StrEnum):
     ADMIN = "admin"
     OUTLET_ADMIN = "outlet_admin"
     STAFF = "staff"
@@ -26,7 +26,7 @@ class User(BaseModel):
     is_active: bool = True
     must_change_password: bool = False
     employee_name: str | None = None
-    outlet_ids: list[str] = []
+    outlet_ids: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

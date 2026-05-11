@@ -1,7 +1,6 @@
-import { toast } from "sonner";
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { Button, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 
 interface Message { id: string; role: string; content: string; created_at: string; }
 interface ReplySnippet { id: string; title: string; category: string; content: string; }
@@ -57,7 +56,9 @@ export default function TakeoverPanel({
         const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
         if (found) setConv(found);
       }
-    } catch { /* non-critical */ }
+    } catch (err) {
+      console.warn("Failed to fetch conversation details", err);
+    }
   }
 
   async function fetchSnippets() {
@@ -66,7 +67,9 @@ export default function TakeoverPanel({
         params: { is_active: true },
       });
       setSnippets(res.data);
-    } catch { /* optional */ }
+    } catch (err) {
+      console.warn("Failed to fetch reply snippets", err);
+    }
   }
 
   useEffect(() => {

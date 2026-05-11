@@ -89,8 +89,8 @@ export {
 
 // ── Backward-compatible wrappers (old onClose/title API) ────────────────────
 // Pages using <Dialog open onClose title> and <Sheet open onClose title>
-// continue to work. Phase 4 removes Toast; phases 3+ remove compat wrappers.
-export { Dialog, Sheet, Toast } from "./compat";
+// continue to work. Phase 3+ removes compat wrappers.
+export { Dialog, Sheet } from "./compat";
 
 // ── Legacy custom components ─────────────────────────────────────────────────
 export { MultiSelectFilter } from "./CustomerSearchInput";

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class MetaSettings(BaseModel):
     verify_token: str
     app_secret: str
     waba_id: str | None = None
-    page_access_tokens: dict[str, str] = {}
-    phone_number_ids: dict[str, str] = {}
+    page_access_tokens: dict[str, str] = Field(default_factory=dict)
+    phone_number_ids: dict[str, str] = Field(default_factory=dict)
     graph_api_version: str = "v21.0"
     template_booking_confirmation: str = "booking_confirmation"
     template_booking_cancellation: str = "booking_cancellation"

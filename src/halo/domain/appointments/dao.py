@@ -104,7 +104,7 @@ class AppointmentDAO:
             .order_by(AppointmentORM.start_time)
         )
         if exclude_cancelled:
-            stmt = stmt.where(AppointmentORM.status != "cancelled")
+            stmt = stmt.where(AppointmentORM.status != AppointmentStatus.CANCELLED.value)
         result = await self.session.execute(stmt)
         return [_from_row(r) for r in result.scalars().all()]
 

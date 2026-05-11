@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import FullCalendar from "@fullcalendar/react";
@@ -295,10 +294,11 @@ export default function AppointmentsPage({
       setIsEditing(false);
       setEditError("");
       fetchAppointments();
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { detail?: Record<string, unknown> | string } } };
+      const detail = axiosErr.response?.data?.detail;
       setEditError(
-        typeof detail === "object" ? detail.message : detail || "Save failed"
+        typeof detail === "object" && detail !== null ? String(detail.message ?? "") : (detail as string) || "Save failed"
       );
     } finally {
       setEditLoading(false);

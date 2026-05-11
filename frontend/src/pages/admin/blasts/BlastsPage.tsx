@@ -1,5 +1,4 @@
-import { toast } from "sonner";
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect } from "react";
 import { Megaphone } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
@@ -105,7 +104,6 @@ export default function BlastsPage() {
     buttons: { type: string; title: string; url?: string }[];
   }[]>([]);
   const [filterCriteria, setFilterCriteria] = useState("");
-  const [manualIds, setManualIds] = useState("");
   const [composing, setComposing] = useState(false);
 
   // Detail state
@@ -132,7 +130,9 @@ export default function BlastsPage() {
     try {
       const res = await api.get("/customers");
       setCustomers(res.data);
-    } catch { /* ignore */ }
+    } catch (err) {
+      console.warn("Failed to fetch customers for blasts", err);
+    }
   }
 
   async function fetchBlasts() {
@@ -148,7 +148,9 @@ export default function BlastsPage() {
         const res = await api.get("/blasts", { params });
         setBlasts(res.data);
       }
-    } catch { /* ignore */ }
+    } catch (err) {
+      console.warn("Failed to fetch blasts", err);
+    }
     setLoading(false);
   }
 
@@ -166,7 +168,6 @@ export default function BlastsPage() {
       setButtons(blast.buttons || []);
       setCards(blast.cards || []);
       setFilterCriteria(blast.filter_criteria ? JSON.stringify(blast.filter_criteria) : "");
-      setManualIds("");
       setSelectedCustomers([]);
       setRecipientCount(blast.recipient_count);
     } else {
@@ -180,7 +181,6 @@ export default function BlastsPage() {
       setButtons([]);
       setCards([]);
       setFilterCriteria("");
-      setManualIds("");
       setSelectedCustomers([]);
       setRecipientCount(null);
     }
@@ -205,7 +205,9 @@ export default function BlastsPage() {
       const res = await api.post("/blasts/media", form);
       setMediaUrl(res.data.media_url);
       if (res.data.media_id) setMediaId(res.data.media_id);
-    } catch { /* ignore */ }
+    } catch (err) {
+      console.warn("Media upload failed", err);
+    }
     setUploading(false);
   }
 
@@ -236,7 +238,9 @@ export default function BlastsPage() {
       await api.post("/blasts", payload);
       setComposeOpen(false);
       fetchBlasts();
-    } catch { /* ignore */ }
+    } catch (err) {
+      console.warn("Failed to save blast", err);
+    }
     setComposing(false);
   }
 
@@ -250,12 +254,9 @@ export default function BlastsPage() {
       await api.post(`/blasts/${sendTarget.id}/send`);
       setSendTarget(null);
       fetchBlasts();
-    } catch { /* ignore */ }
-  }
-
-  async function handleDelete(blastId: string) {
-    // No delete endpoint - just ignore for now or future
-    fetchBlasts();
+    } catch (err) {
+      console.warn("Failed to send blast", err);
+    }
   }
 
   async function openDetail(blast: Blast) {
@@ -263,7 +264,9 @@ export default function BlastsPage() {
     try {
       const res = await api.get(`/blasts/${blast.id}`);
       setDetail(res.data);
-    } catch { /* ignore */ }
+    } catch (err) {
+      console.warn("Failed to fetch blast detail", err);
+    }
     setDetailLoading(false);
   }
 

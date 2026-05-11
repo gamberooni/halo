@@ -32,14 +32,6 @@ interface Customer {
   linked_to: LinkedTo | null;
 }
 
-interface CustomerLink {
-  id: string;
-  primary_customer_id: string;
-  linked_customer_id: string;
-  linked_by: string | null;
-  created_at: string;
-}
-
 interface CustomerNote {
   id: string;
   customer_id: string;
@@ -522,8 +514,8 @@ function PreferredChannelSection({
           });
           onCustomerUpdate(res.data);
         }
-      } catch {
-        // silently fail — next load will refresh
+      } catch (err) {
+        console.warn("Failed to update preferred channel", err);
       }
     },
     [customer.id, onCustomerUpdate],

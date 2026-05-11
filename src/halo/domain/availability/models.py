@@ -18,7 +18,7 @@ class AvailabilityRule(BaseModel):
     start_time: str
     end_time: str
     employee_id: str | None = None
-    service_ids: list[str] = []
+    service_ids: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -65,7 +65,7 @@ class EmployeeSchedule(BaseModel):
     date: date
     start_time: str
     end_time: str
-    service_ids: list[str] = []
+    service_ids: list[str] = Field(default_factory=list)
     notes: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

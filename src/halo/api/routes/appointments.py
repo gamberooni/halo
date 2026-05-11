@@ -389,7 +389,7 @@ async def _notify_booking_confirmed(
                 e = await employee_svc.get(appointment.employee_id)
                 employee_name = e.name
             except Exception:
-                pass
+                logger.exception("Failed to fetch employee for confirmation notification")
 
         service_name = appointment.title
         if appointment.service_id:
@@ -397,7 +397,7 @@ async def _notify_booking_confirmed(
                 s = await svc_svc.get(appointment.service_id)
                 service_name = s.name
             except Exception:
-                pass
+                logger.exception("Failed to fetch service for confirmation notification")
 
         await _send_booking_confirmation_template(
             appointment, customer, employee_name, service_name
@@ -437,6 +437,7 @@ async def _do_notify_customer_update(
     try:
         customer = await customer_svc.get(appointment.customer_id)
     except Exception:
+        logger.exception("Failed to fetch customer for update notification")
         customer = None
 
     try:
@@ -465,7 +466,7 @@ async def _do_notify_customer_update(
             e = await employee_svc.get(appointment.employee_id)
             employee_name = e.name
         except Exception:
-            pass
+            logger.exception("Failed to fetch employee for update notification")
 
     service_name = appointment.title
     if appointment.service_id:
@@ -473,7 +474,7 @@ async def _do_notify_customer_update(
             s = await svc_svc.get(appointment.service_id)
             service_name = s.name
         except Exception:
-            pass
+            logger.exception("Failed to fetch service for update notification")
 
     if notification_platform in (Platform.WHATSAPP, Platform.MESSENGER, Platform.INSTAGRAM):
         if customer is None:

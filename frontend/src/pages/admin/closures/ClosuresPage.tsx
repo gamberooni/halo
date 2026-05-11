@@ -39,7 +39,9 @@ function toDatetimeLocal(iso: string): string {
 // Convert datetime-local value to ISO string (assume local time, send with Z offset)
 function fromDatetimeLocal(val: string): string {
   if (!val) return "";
-  return new Date(val).toISOString();
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return "";
+  return d.toISOString();
 }
 
 export default function ClosuresPage() {
@@ -75,16 +77,17 @@ export default function ClosuresPage() {
         const r = await api.get(`/outlets/${selectedOutletId}/closures`, { params: { from, to } });
         setClosures(r.data ?? []);
       } else {
-        const all: Closure[] = [];
-        for (const o of outlets) {
-          try {
-            const r = await api.get(`/outlets/${o.id}/closures`, { params: { from, to } });
-            all.push(...(r.data ?? []));
-          } catch {
-            // skip
-          }
-        }
-        setClosures(all);
+        const results = await Promise.all(
+          outlets.map((o) =>
+            api.get(`/outlets/${o.id}/closures`, { params: { from, to } })
+              .then((r) => r.data ?? [])
+              .catch((err) => {
+                console.warn(`Failed to fetch closures for outlet ${o.id}`, err);
+                return [] as Closure[];
+              })
+          )
+        );
+        setClosures(results.flat());
       }
     } catch {
       toast.error("Failed to load closures");

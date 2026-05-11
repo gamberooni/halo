@@ -70,8 +70,8 @@ export default function NewAppointmentForm({
           phone: match.phone,
         });
       }
-    } catch {
-      // non-critical
+    } catch (err) {
+      console.warn("Duplicate email check failed", err);
     } finally {
       setCheckingEmail(false);
     }
@@ -118,10 +118,15 @@ export default function NewAppointmentForm({
     }
 
     try {
-      const start_time = new Date(`${date}T${time}`).toISOString();
+      const startDate = new Date(`${date}T${time}`);
+      if (isNaN(startDate.getTime())) {
+        setError("Invalid date or time");
+        return;
+      }
+      const start_time = startDate.toISOString();
       const selectedService = services.find((s) => s.id === serviceId);
       const duration = selectedService?.duration_minutes || 60;
-      const end_time = new Date(new Date(start_time).getTime() + duration * 60000).toISOString();
+      const end_time = new Date(startDate.getTime() + duration * 60000).toISOString();
 
       const payload: Record<string, unknown> = {
         title: title || selectedService?.name || "Appointment",
@@ -142,8 +147,9 @@ export default function NewAppointmentForm({
 
       await api.post("/appointments", payload);
       onDone();
-    } catch (err: any) {
-      setError(err.response?.data?.detail?.message || "Booking failed");
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
+      setError(axiosErr.response?.data?.detail?.message || "Booking failed");
     }
   }
 

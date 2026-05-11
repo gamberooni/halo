@@ -1,4 +1,3 @@
-import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import Fuse from "fuse.js";
 import { MessageSquare } from "lucide-react";
@@ -103,7 +102,7 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
     if (!isGlobalAdmin) return;
     api.get("/outlets", { params: { include_inactive: false } })
       .then((r) => setOutlets(r.data ?? []))
-      .catch(() => {});
+      .catch((err) => console.warn("Failed to fetch outlet list", err));
   }, [isGlobalAdmin]);
 
   async function handleRoute(conversationId: string, newOutletId: string | null) {
@@ -113,8 +112,8 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
         outlet_id: newOutletId,
       });
       await fetchConversations();
-    } catch {
-      // silently ignore
+    } catch (err) {
+      console.warn("Failed to route conversation", err);
     } finally {
       setRoutingId(null);
     }

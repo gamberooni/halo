@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
 import asyncio
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -28,6 +30,8 @@ from halo.domain.customers.dao import CustomerDAO
 from halo.domain.customers.service import CustomerService
 from halo.infrastructure.orm import Outlet as OutletORM
 from halo.settings import settings as _settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -289,7 +293,11 @@ async def staff_message(
                 }
             )
         except Exception:
-            pass
+            logger.warning(
+                "Failed to send WebSocket message to conversation %s",
+                body.conversation_id,
+                exc_info=True,
+            )
 
     if conversation.platform != Platform.WEB:
         asyncio.create_task(
@@ -396,7 +404,11 @@ async def resolve_conversation(
             await ws.send_json({"type": "done"})
             await ws.close(code=4000, reason="Conversation resolved by staff")
         except Exception:
-            pass
+            logger.warning(
+                "Failed to close WebSocket for conversation %s",
+                conversation_id,
+                exc_info=True,
+            )
 
     conversation = await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
 
@@ -410,7 +422,9 @@ async def resolve_conversation(
                 svc = CustomerInsightsService(session=session)
                 await svc.refresh_insights(conversation.customer_id)
         except Exception:
-            pass
+            logger.exception(
+                "Failed to regenerate insights for customer %s", conversation.customer_id
+            )
 
     asyncio.create_task(_regen_insights())
 
@@ -427,7 +441,9 @@ async def resolve_conversation(
 
                     await _send_re_engagement_template(customer)
         except Exception:
-            pass
+            logger.exception(
+                "Failed to send re-engagement for customer %s", conversation.customer_id
+            )
 
     asyncio.create_task(_send_reengagement())
 

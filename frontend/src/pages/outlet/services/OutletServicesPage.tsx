@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import api from "../../../api/axios-instance";
-import { Badge, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
-import { toast } from "sonner";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 
 interface OutletService {
   id: string;
@@ -43,7 +42,7 @@ export default function OutletServicesPage({ outletId }: { outletId?: string }) 
       setServices((prev) =>
         prev.map((s) => s.id === svc.id ? { ...s, outlet_is_active: svc.outlet_is_active } : s)
       );
-      toast.error("Failed to update service. Please try again.");
+      console.error("Failed to update service. Please try again.");
     }
   }
 

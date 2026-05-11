@@ -238,6 +238,7 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
                 result = await agent.run(message_text, deps=deps, message_history=agent_history)
                 reply_text = result.output
             except Exception:
+                logger.exception("Agent run failed for conversation")
                 reply_text = "I'm sorry, I encountered an error. Please try again."
 
             if reply_text.startswith("ESCALATE_TO_HUMAN:"):

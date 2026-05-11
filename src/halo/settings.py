@@ -54,7 +54,7 @@ class PostgresSettings(BaseModel):
 
 
 class AuthSettings(BaseModel):
-    secret_key: str
+    secret_key: str = "dev-secret-key-do-not-use-in-production"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7

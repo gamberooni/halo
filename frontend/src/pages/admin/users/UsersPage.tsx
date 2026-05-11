@@ -57,10 +57,9 @@ const ROLE_VARIANTS: Record<string, "role-admin" | "role-outlet" | "role-staff">
 
 function generatePassword(): string {
   const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%";
-  return Array.from(
-    { length: 14 },
-    () => chars[Math.floor(Math.random() * chars.length)]
-  ).join("");
+  const array = new Uint32Array(14);
+  crypto.getRandomValues(array);
+  return Array.from(array, (v) => chars[v % chars.length]).join("");
 }
 
 async function copyToClipboard(text: string) {
@@ -239,8 +238,9 @@ export default function UsersPage() {
       setSelectedUser(null);
       fetchUsers();
       fetchEmployees();
-    } catch (err: any) {
-      const detail = err.response?.data?.detail;
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { detail?: string } } };
+      const detail = axiosErr.response?.data?.detail;
       setEditError(typeof detail === "string" ? detail : "Update failed");
     }
   }

@@ -137,7 +137,7 @@ check: lint format type-check test  ## Run all quality checks and tests
 
 # ── Frontend ──────────────────────────────────────────────────────────────────
 
-.PHONY: frontend-install frontend-dev frontend-build orval
+.PHONY: frontend-install frontend-dev frontend-build frontend-test frontend-test-watch orval
 frontend-install:  ## Install frontend dependencies
 	cd frontend && npm install
 
@@ -146,6 +146,12 @@ frontend-dev:  ## Start frontend dev server
 
 frontend-build:  ## Build frontend for production
 	cd frontend && npm run build
+
+frontend-test:  ## Run frontend unit tests
+	cd frontend && npm test
+
+frontend-test-watch:  ## Run frontend tests in watch mode
+	cd frontend && npm run test:watch
 
 orval:  ## Generate TypeScript API client from OpenAPI schema
 	cd frontend && npm run orval

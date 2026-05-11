@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from halo.api.deps import get_auth_service, get_current_user
@@ -14,6 +16,8 @@ from halo.domain.auth.models import User
 from halo.domain.auth.service import AuthService, get_token_jti_exp
 from halo.settings import settings
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
@@ -27,7 +31,7 @@ def login_rate_key(request: Request) -> str:
             body = json.loads(request._body)
             email = body.get("email", "")
     except Exception:
-        pass
+        logger.warning("Failed to parse request body for login rate key", exc_info=True)
     if email:
         return f"{client_ip}:{email}"
     return client_ip
@@ -112,7 +116,7 @@ async def logout(
             try:
                 await auth_svc.blacklist_token(jti, expires_at)
             except Exception:
-                pass
+                logger.exception("Failed to blacklist token during logout")
     response = Response(status_code=204)
     response.delete_cookie(key="refresh_token")
     return response

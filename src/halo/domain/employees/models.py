@@ -17,7 +17,7 @@ class Employee(BaseModel):
     phone: str | None = None
     is_active: bool = True
     linked: bool = False
-    outlet_ids: list[str] = []
+    outlet_ids: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

@@ -30,7 +30,7 @@ interface ServiceImpact {
   appointments: ImpactAppointment[];
 }
 
-export default function ServicesPage({ outletId: _outletId }: { outletId?: string } = {}) {
+export default function ServicesPage(_props: { outletId?: string } = {}) {
   const [services, setServices] = useState<Service[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showInactive, setShowInactive] = useState(false);

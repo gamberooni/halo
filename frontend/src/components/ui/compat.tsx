@@ -91,24 +91,3 @@ export function Sheet({ open, onClose, title, children, className }: LegacySheet
     </ShadSheet>
   );
 }
-
-// ── Toast ────────────────────────────────────────────────────────────────────
-// Sonner is used globally (via <Toaster> in AdminLayout).
-// Pages that still render the old <Toast> component will keep working because
-// this no-op component just ignores the props after sonner is fully wired up.
-// Phase 4 will remove all <Toast> usages; until then this prevents TS errors.
-
-interface LegacyToastProps {
-  message: string;
-  onDismiss: () => void;
-}
-
-/** @deprecated Use sonner toast() instead. Kept for incremental migration. */
-export function Toast({ message, onDismiss }: LegacyToastProps) {
-  return (
-    <div className="fixed bottom-4 right-4 z-50 bg-gray-900 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3">
-      <span className="text-sm">{message}</span>
-      <button onClick={onDismiss} className="text-gray-300 hover:text-white">&times;</button>
-    </div>
-  );
-}
