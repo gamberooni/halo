@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import api from "../../api/axios-instance";
 import { Card, CardHeader, CardTitle, CardContent, Input, Button } from "../../components/ui";
 
@@ -23,7 +24,7 @@ export default function EmailGate({
       });
       onConversationCreated(convRes.data.id);
     } catch {
-      alert("Failed to start conversation. Please try again.");
+      toast.error("Failed to start conversation. Please try again.");
     } finally {
       setLoading(false);
     }

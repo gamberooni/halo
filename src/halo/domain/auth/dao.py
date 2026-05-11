@@ -14,6 +14,8 @@ from halo.infrastructure.orm import User as UserORM
 
 @dataclass
 class UserDAO:
+    """CRUD operations for user accounts."""
+
     session: AsyncSession
 
     async def create(self, user: User) -> User:

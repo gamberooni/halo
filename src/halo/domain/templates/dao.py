@@ -17,6 +17,8 @@ from halo.infrastructure.orm import (
 
 @dataclass
 class MetaTemplateConfigDAO:
+    """CRUD operations for Meta template configuration mappings."""
+
     session: AsyncSession
 
     async def get_by_event_type(self, event_type: str) -> MetaTemplateConfig | None:
@@ -66,6 +68,8 @@ class MetaTemplateConfigDAO:
 
 @dataclass
 class ReplySnippetDAO:
+    """CRUD operations for reply snippet templates."""
+
     session: AsyncSession
 
     async def create(self, snippet: ReplySnippet) -> ReplySnippet:

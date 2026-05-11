@@ -160,11 +160,11 @@ Every `TRUNCATE` must use the canonical set defined in `tests/integration/confte
 
 **Why:** PostgreSQL acquires table-level exclusive locks for `TRUNCATE` in listed order. Mismatched lists across concurrent fixtures deadlock (symptom: tests hang indefinitely after collection with no output).
 
-Current canonical tables (26):
+Current canonical tables (28):
 ```
 appointments, availability_rule_services, availability_rules,
 availability_overrides, employee_schedules, employee_schedule_services,
-customer_ai_insights, customer_notes, employee_services,
+merge_suggestions, customer_links, customer_ai_insights, customer_notes, employee_services,
 employees, customers, services, conversations, messages,
 token_blacklist, users,
 meta_template_configs, reply_snippets,

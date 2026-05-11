@@ -1,6 +1,8 @@
 from __future__ import annotations  # noqa: E501 — seed data contains long string literals
 
 import asyncio
+import os
+import secrets
 from datetime import date, datetime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
@@ -233,16 +235,28 @@ _CUSTOMERS: list[tuple[str, str, str | None, str | None]] = [
 
 # ── Users ─────────────────────────────────────────────────────────────────────
 
+
+def _seed_password(env_var: str) -> str:
+    """Get seed password from environment, or generate a random one."""
+    password = os.getenv(env_var)
+    if password:
+        return password
+    random_pw = secrets.token_urlsafe(16)
+    click.echo(f"  [!] {env_var} not set — using random password: {random_pw}")
+    click.echo(f"  Set {env_var} to use a known password next time.")
+    return random_pw
+
+
 _ADMIN_EMAIL = "admin@glowspa.com"
-_ADMIN_PASSWORD = "glowspa2026"
+_ADMIN_PASSWORD = _seed_password("HALO__SEED_ADMIN_PASSWORD")
 _OUTLET_ADMIN_EMAIL = "manager.klcc@glowspa.com"
-_OUTLET_ADMIN_PASS = "glowspa2026"
+_OUTLET_ADMIN_PASS = _seed_password("HALO__SEED_OUTLET_ADMIN_PASSWORD")
 _OUTLET_ADMIN_EMP = "mei.lin@glowspa.com"
 _OUTLET_ADMIN2_EMAIL = "manager.multi@glowspa.com"
-_OUTLET_ADMIN2_PASS = "glowspa2026"
+_OUTLET_ADMIN2_PASS = _seed_password("HALO__SEED_OUTLET_ADMIN2_PASSWORD")
 _OUTLET_ADMIN2_EMP = "aisha.rahman@glowspa.com"
 _STAFF_EMAIL = "staff.aisha@glowspa.com"
-_STAFF_PASS = "glowspa2026"
+_STAFF_PASS = _seed_password("HALO__SEED_STAFF_PASSWORD")
 _STAFF_EMP = "aisha.rahman@glowspa.com"
 
 # ── Reply Snippets ────────────────────────────────────────────────────────────

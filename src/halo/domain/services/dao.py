@@ -11,6 +11,8 @@ from halo.infrastructure.orm import Service as ServiceORM
 
 @dataclass
 class ServiceDAO:
+    """CRUD operations for bookable service catalog entries."""
+
     session: AsyncSession
 
     async def create(self, service: Service) -> Service:

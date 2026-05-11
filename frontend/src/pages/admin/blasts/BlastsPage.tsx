@@ -1,88 +1,15 @@
 import { useState, useEffect } from "react";
 import { Megaphone } from "lucide-react";
 import api from "../../../api/axios-instance";
+import type { CustomerRef } from "../../../types/models";
 import {
-  Button, Input, Badge, Dialog, Sheet, Skeleton,
+  Button, Input, Dialog, Skeleton,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
 } from "../../../components/ui";
-
-interface Blast {
-  id: string;
-  platform: string;
-  message_type: string;
-  message_body: string | null;
-  template_name: string | null;
-  template_variables: Record<string, string> | null;
-  media_url: string | null;
-  media_id: string | null;
-  buttons: { type: string; title: string; url?: string; payload?: string }[] | null;
-  cards: {
-    title: string; subtitle: string; image_url: string;
-    buttons: { type: string; title: string; url?: string }[];
-  }[] | null;
-  filter_criteria: Record<string, string> | null;
-  status: string;
-  recipient_count: number;
-  sent_count: number;
-  failed_count: number;
-  skipped_count: number;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-interface BlastRecipient {
-  id: string;
-  blast_id: string;
-  customer_id: string | null;
-  platform_conversation_id: string | null;
-  source: string;
-  status: string;
-  error: string | null;
-  sent_at: string | null;
-  meta_message_id: string | null;
-  delivery_status: string | null;
-  delivered_at: string | null;
-  read_at: string | null;
-  created_at: string;
-}
-
-interface BlastDetail {
-  blast: Blast;
-  recipients: BlastRecipient[];
-  analytics_summary: {
-    sent_count: number;
-    delivered_count: number;
-    read_count: number;
-    failed_count: number;
-    skipped_count: number;
-    delivered_pct: number;
-    read_pct: number;
-  };
-}
-
-interface Customer {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-}
-
-const PLATFORMS = ["whatsapp", "messenger", "instagram"] as const;
-const MESSAGE_TYPES = ["text", "template", "image", "video", "document", "template_media", "interactive", "carousel"] as const;
-const DISABLED_FOR_WHATSAPP = ["text", "carousel"];
-const DISABLED_FOR_NON_WHATSAPP = ["template_media"];
-
-function statusBadge(status: string) {
-  const map: Record<string, "default" | "success" | "warning" | "destructive" | "secondary"> = {
-    draft: "secondary",
-    pending: "warning",
-    sending: "warning",
-    complete: "success",
-    failed: "destructive",
-  };
-  return <Badge variant={map[status] || "default"}>{status}</Badge>;
-}
+import type { Blast, BlastDetail } from "./types";
+import { PLATFORMS, MESSAGE_TYPES, DISABLED_FOR_WHATSAPP, DISABLED_FOR_NON_WHATSAPP, statusBadge } from "./constants";
+import { SendConfirmDialog } from "./SendConfirmDialog";
+import { BlastDetailSheet } from "./BlastDetailSheet";
 
 export default function BlastsPage() {
   const [tab, setTab] = useState<"drafts" | "history">("drafts");
@@ -120,9 +47,9 @@ export default function BlastsPage() {
   const [recipientCount, setRecipientCount] = useState<number | null>(null);
 
   // Customers for freeform
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customers, setCustomers] = useState<CustomerRef[]>([]);
   const [customerSearch, setCustomerSearch] = useState("");
-  const [selectedCustomers, setSelectedCustomers] = useState<Customer[]>([]);
+  const [selectedCustomers, setSelectedCustomers] = useState<CustomerRef[]>([]);
 
   useEffect(() => { fetchCustomers(); }, []);
 
@@ -554,7 +481,6 @@ export default function BlastsPage() {
           <div className="border-t pt-4">
             <h3 className="text-sm font-semibold mb-2">Recipients</h3>
 
-            {/* Filter */}
             <div className="mb-3">
               <label className="block text-xs text-gray-500 mb-1">Filter Criteria (JSON)</label>
               <textarea
@@ -565,7 +491,6 @@ export default function BlastsPage() {
               />
             </div>
 
-            {/* Freeform */}
             <div>
               <label className="block text-xs text-gray-500 mb-1">Manual Recipients</label>
               <div className="flex gap-2 mb-2">
@@ -626,112 +551,18 @@ export default function BlastsPage() {
         </div>
       </Dialog>
 
-      {/* Send confirmation dialog */}
-      <Dialog open={!!sendTarget} onClose={() => setSendTarget(null)} title="Send Blast">
-        {sendTarget && (
-          <div className="space-y-4">
-            <p className="text-sm">
-              Send to <strong>{sendTarget.recipient_count}</strong> recipients on{" "}
-              <strong className="capitalize">{sendTarget.platform}</strong>?
-            </p>
-            <p className="text-xs text-gray-500">
-              Type: {sendTarget.message_type}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setSendTarget(null)}>Cancel</Button>
-              <Button onClick={confirmSend}>Confirm</Button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+      <SendConfirmDialog
+        sendTarget={sendTarget}
+        onClose={() => setSendTarget(null)}
+        onConfirm={confirmSend}
+      />
 
-      {/* Blast detail Sheet */}
-      <Sheet
-        open={!!detail}
+      <BlastDetailSheet
+        detail={detail}
+        detailLoading={detailLoading}
+        customers={customers}
         onClose={() => setDetail(null)}
-        title="Blast Detail"
-      >
-        {detailLoading && <p className="text-sm text-gray-400">Loading...</p>}
-        {detail && (
-          <div className="space-y-4">
-            {/* Analytics Summary */}
-            <div className="bg-muted rounded-md p-3 grid grid-cols-5 gap-2 text-center text-sm">
-              <div>
-                <div className="font-bold">{detail.analytics_summary.sent_count}</div>
-                <div className="text-xs text-muted-foreground">Sent</div>
-              </div>
-              <div>
-                <div className="font-bold">{detail.analytics_summary.delivered_count} ({detail.analytics_summary.delivered_pct}%)</div>
-                <div className="text-xs text-muted-foreground">Delivered</div>
-              </div>
-              <div>
-                <div className="font-bold">{detail.analytics_summary.read_count} ({detail.analytics_summary.read_pct}%)</div>
-                <div className="text-xs text-muted-foreground">Read</div>
-              </div>
-              <div>
-                <div className="font-bold text-destructive">{detail.analytics_summary.failed_count}</div>
-                <div className="text-xs text-muted-foreground">Failed</div>
-              </div>
-              <div>
-                <div className="font-bold text-warning">{detail.analytics_summary.skipped_count}</div>
-                <div className="text-xs text-muted-foreground">Skipped</div>
-              </div>
-            </div>
-
-            {/* Recipient Table */}
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Delivery</TableHead>
-                  <TableHead>Read</TableHead>
-                  <TableHead>Error</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.recipients.map((r) => {
-                  const cust = r.customer_id ? customers.find((c) => c.id === r.customer_id) : null;
-                  return (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      {cust ? (
-                        <div>
-                          <div className="text-sm font-medium">{cust.name}</div>
-                          <div className="text-xs text-muted-foreground">{cust.phone || cust.email}</div>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">{r.customer_id || "-"}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{r.source}</TableCell>
-                    <TableCell>
-                      <Badge variant={
-                        r.status === "sent" ? "success" :
-                        r.status === "failed" ? "destructive" :
-                        r.status === "skipped" ? "warning" : "default"
-                      }>
-                        {r.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {r.delivery_status || "-"}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {r.read_at ? new Date(r.read_at).toLocaleString() : "-"}
-                    </TableCell>
-                    <TableCell className="text-xs text-destructive max-w-[120px] truncate">
-                      {r.error || "-"}
-                    </TableCell>
-                  </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </Sheet>
+      />
     </div>
   );
 }

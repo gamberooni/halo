@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from halo.infrastructure.orm import Message as MessageORM
 
 
-class Platform(str, Enum):
+class Platform(StrEnum):
     WEB = "web"
     WHATSAPP = "whatsapp"
     MESSENGER = "messenger"
@@ -20,14 +20,14 @@ class Platform(str, Enum):
     TELEGRAM = "telegram"
 
 
-class ConversationStatus(str, Enum):
+class ConversationStatus(StrEnum):
     ACTIVE = "active"
     PENDING_HUMAN = "pending_human"
     HUMAN_ACTIVE = "human_active"
     RESOLVED = "resolved"
 
 
-class MessageRole(str, Enum):
+class MessageRole(StrEnum):
     CUSTOMER = "customer"
     ASSISTANT = "assistant"
     STAFF = "staff"

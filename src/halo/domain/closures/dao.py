@@ -26,6 +26,8 @@ def _closure_from_row(row: BusinessClosureORM) -> BusinessClosure:
 
 @dataclass
 class BusinessClosureDAO:
+    """CRUD operations for business closure records."""
+
     session: AsyncSession
 
     async def create(self, closure: BusinessClosure) -> BusinessClosure:

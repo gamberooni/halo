@@ -21,6 +21,8 @@ from halo.infrastructure.orm import AvailabilityOverride as AvailabilityOverride
 
 @dataclass
 class AvailabilityRuleDAO:
+    """CRUD operations for recurring availability rules."""
+
     session: AsyncSession
 
     async def create(self, rule: AvailabilityRule) -> AvailabilityRule:
@@ -71,6 +73,24 @@ class AvailabilityRuleDAO:
         rows = result.scalars().all()
         service_map = await self._load_service_ids([r.id for r in rows])
         return [_from_row(r, service_map.get(r.id, [])) for r in rows]
+
+    async def get_rules_for_employees(
+        self, employee_ids: list[str]
+    ) -> dict[tuple[str, int], list[AvailabilityRule]]:
+        if not employee_ids:
+            return {}
+        result = await self.session.execute(
+            select(AvailabilityRuleORM)
+            .where(AvailabilityRuleORM.employee_id.in_(employee_ids))
+            .order_by(AvailabilityRuleORM.start_time)
+        )
+        rows = result.scalars().all()
+        service_map = await self._load_service_ids([r.id for r in rows])
+        rules_by_key: dict[tuple[str, int], list[AvailabilityRule]] = {}
+        for r in rows:
+            key = (r.employee_id, r.day_of_week)
+            rules_by_key.setdefault(key, []).append(_from_row(r, service_map.get(r.id, [])))
+        return rules_by_key
 
     async def get_global_rules(self, day_of_week: int) -> list[AvailabilityRule]:
         result = await self.session.execute(
@@ -146,6 +166,8 @@ def _override_from_row(row: AvailabilityOverrideORM) -> AvailabilityOverride:
 
 @dataclass
 class EmployeeScheduleDAO:
+    """CRUD operations for per-date employee schedule entries."""
+
     session: AsyncSession
 
     async def create(self, schedule: EmployeeSchedule) -> EmployeeSchedule:
@@ -206,6 +228,8 @@ class EmployeeScheduleDAO:
 
 @dataclass
 class AvailabilityOverrideDAO:
+    """CRUD operations for one-off availability overrides."""
+
     session: AsyncSession
 
     async def create(self, override: AvailabilityOverride) -> AvailabilityOverride:

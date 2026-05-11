@@ -34,6 +34,8 @@ def get_token_jti_exp(token: str) -> tuple[str, datetime] | None:
 
 @dataclass
 class AuthService:
+    """Handles user authentication, JWT token lifecycle, and password changes."""
+
     session: AsyncSession
     _dao: UserDAO = field(init=False)
 

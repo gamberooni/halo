@@ -1,10 +1,9 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import type { Message, OutletRef } from "../../../types/models";
 
-interface Message { id: string; role: string; content: string; created_at: string; }
 interface ReplySnippet { id: string; title: string; category: string; content: string; }
-interface Outlet { id: string; name: string; }
 
 interface ConversationDetails {
   id: string;
@@ -23,7 +22,7 @@ export default function TakeoverPanel({
 }: {
   conversationId: string;
   isAdmin?: boolean;
-  outlets?: Outlet[];
+  outlets?: OutletRef[];
   outletId?: string;
   onClose: () => void;
 }) {
@@ -35,13 +34,19 @@ export default function TakeoverPanel({
   const [conv, setConv] = useState<ConversationDetails | null>(null);
   const [rerouteLoading, setRerouteLoading] = useState(false);
   const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   async function fetchMessages() {
     try {
       const res = await api.get(`/chat/conversations/${conversationId}/messages`);
-      setMessages(res.data);
+      if (mountedRef.current) setMessages(res.data);
     } finally {
-      setMessagesLoading(false);
+      if (mountedRef.current) setMessagesLoading(false);
     }
   }
 
@@ -50,14 +55,14 @@ export default function TakeoverPanel({
       if (outletId) {
         const res = await api.get(`/outlets/${outletId}/conversations`);
         const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
-        if (found) setConv(found);
+        if (found && mountedRef.current) setConv(found);
       } else {
         const res = await api.get("/chat/conversations");
         const found = (res.data as ConversationDetails[]).find((c) => c.id === conversationId);
-        if (found) setConv(found);
+        if (found && mountedRef.current) setConv(found);
       }
     } catch (err) {
-      console.warn("Failed to fetch conversation details", err);
+      if (mountedRef.current) console.warn("Failed to fetch conversation details", err);
     }
   }
 
@@ -66,9 +71,9 @@ export default function TakeoverPanel({
       const res = await api.get<ReplySnippet[]>("/admin/templates/snippets", {
         params: { is_active: true },
       });
-      setSnippets(res.data);
+      if (mountedRef.current) setSnippets(res.data);
     } catch (err) {
-      console.warn("Failed to fetch reply snippets", err);
+      if (mountedRef.current) console.warn("Failed to fetch reply snippets", err);
     }
   }
 

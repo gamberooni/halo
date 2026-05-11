@@ -16,6 +16,8 @@ from halo.domain.templates.models import (
 
 @dataclass
 class TemplateService:
+    """Manages Meta template configs and reply snippets."""
+
     session: AsyncSession
     _meta_dao: MetaTemplateConfigDAO = field(init=False)
     _snippet_dao: ReplySnippetDAO = field(init=False)

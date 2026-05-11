@@ -1,10 +1,12 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Fuse from "fuse.js";
 import { MessageSquare } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Badge, Button, Input, Skeleton } from "../../../components/ui";
 import TakeoverPanel from "./TakeoverPanel";
 import { useAuth } from "../../../lib/auth";
+import type { OutletRef } from "../../../types/models";
+import { PLATFORM_LABELS } from "../../../types/platform";
 
 interface Conversation {
   id: string;
@@ -20,11 +22,6 @@ interface Conversation {
   updated_at: string;
 }
 
-interface Outlet {
-  id: string;
-  name: string;
-}
-
 const STATUS_FILTERS = [
   { key: "active", label: "Active" },
   { key: "pending_human", label: "Pending" },
@@ -33,14 +30,6 @@ const STATUS_FILTERS = [
 ] as const;
 
 const ALL_STATUS_KEYS = STATUS_FILTERS.map((s) => s.key);
-
-const PLATFORM_LABELS: Record<string, string> = {
-  web: "Web",
-  whatsapp: "WhatsApp",
-  messenger: "Messenger",
-  instagram: "Instagram",
-  telegram: "Telegram",
-};
 
 const statusVariant = (s: string) => {
   switch (s) {
@@ -68,9 +57,15 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
   const [search, setSearch] = useState("");
   const [activeStatuses, setActiveStatuses] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [outlets, setOutlets] = useState<Outlet[]>([]);
+  const [outlets, setOutlets] = useState<OutletRef[]>([]);
   const [routingId, setRoutingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   async function fetchConversations() {
     setIsLoading(true);
@@ -83,11 +78,11 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
         ? `/outlets/${outletId}/conversations`
         : "/chat/conversations";
       const res = await api.get(url, { params });
-      setConversations(Array.isArray(res.data) ? res.data : []);
+      if (mountedRef.current) setConversations(Array.isArray(res.data) ? res.data : []);
     } catch {
-      setConversations([]);
+      if (mountedRef.current) setConversations([]);
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current) setIsLoading(false);
     }
   }
 
@@ -101,8 +96,8 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
   useEffect(() => {
     if (!isGlobalAdmin) return;
     api.get("/outlets", { params: { include_inactive: false } })
-      .then((r) => setOutlets(r.data ?? []))
-      .catch((err) => console.warn("Failed to fetch outlet list", err));
+      .then((r) => { if (mountedRef.current) setOutlets(r.data ?? []); })
+      .catch((err) => { if (mountedRef.current) console.warn("Failed to fetch outlet list", err); });
   }, [isGlobalAdmin]);
 
   async function handleRoute(conversationId: string, newOutletId: string | null) {

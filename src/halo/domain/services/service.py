@@ -10,6 +10,8 @@ from halo.domain.services.models import Service
 
 @dataclass
 class ServiceService:
+    """Manages the service catalog: create, update, activate/deactivate, and search."""
+
     session: AsyncSession
     _dao: ServiceDAO = field(init=False)
 

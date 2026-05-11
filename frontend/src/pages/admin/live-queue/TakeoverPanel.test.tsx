@@ -3,7 +3,6 @@ import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import TakeoverPanel from "./TakeoverPanel";
-import React from "react";
 
 // ── Mock axios ────────────────────────────────────────────────────────────────
 

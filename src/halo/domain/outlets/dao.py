@@ -28,6 +28,8 @@ def _outlet_from_row(row: OutletORM) -> Outlet:
 
 @dataclass
 class OutletDAO:
+    """CRUD operations for outlet records and employee-outlet assignments."""
+
     session: AsyncSession
 
     async def create(self, outlet: Outlet) -> Outlet:

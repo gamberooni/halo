@@ -21,6 +21,8 @@ from halo.infrastructure.orm import (
 
 @dataclass
 class BlastService:
+    """Manages broadcast blast creation, draft-to-send workflow, and recipient opt-out filtering."""
+
     session: AsyncSession
     _blast_dao: BlastDAO = field(init=False)
     _recipient_dao: BlastRecipientDAO = field(init=False)

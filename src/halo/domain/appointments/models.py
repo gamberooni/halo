@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from halo.infrastructure.orm import Appointment as AppointmentORM
 
 
-class AppointmentStatus(str, Enum):
+class AppointmentStatus(StrEnum):
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
     PENDING_CONFIRMATION = "pending_confirmation"

@@ -16,6 +16,8 @@ from halo.domain.smart_booking.models import EmployeeAvailability
 
 @dataclass
 class SmartBookingService:
+    """Intelligent booking: finds available employees and books appointments automatically."""
+
     session: AsyncSession
     _employee_svc: EmployeeService = field(init=False)
     _service_svc: ServiceService = field(init=False)

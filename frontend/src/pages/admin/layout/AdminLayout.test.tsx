@@ -126,7 +126,7 @@ describe("AdminLayout", () => {
       setAdminAuth();
       renderLayout("/admin");
       // Collapse/expand button toggles sidebar
-      const collapseBtn = document.querySelector("button[aria-label*='collapse'], button[title*='collapse'], button[title*='expand']");
+      void document.querySelector("button[aria-label*='collapse'], button[title*='collapse'], button[title*='expand']");
       // If no aria-label, just check the layout renders
       expect(document.body).toBeTruthy();
     });

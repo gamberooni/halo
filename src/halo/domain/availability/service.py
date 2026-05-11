@@ -29,6 +29,8 @@ _MAX_CALENDAR_RANGE_DAYS = 42
 
 @dataclass
 class AvailabilityService:
+    """Central availability engine: free-slot queries, calendar blocks, and schedule management."""
+
     session: AsyncSession
     _appt_dao: AppointmentDAO = field(init=False)
     _rule_dao: AvailabilityRuleDAO = field(init=False)
@@ -292,102 +294,151 @@ class AvailabilityService:
 
         emp_name_map = await self._batch_load_employee_names(employee_ids)
 
+        rules_by_emp_weekday = await self._rule_dao.get_rules_for_employees(employee_ids)
+
         blocks: list[CalendarBlock] = []
 
         for emp_id in employee_ids:
             current = from_date
             while current <= to_date:
                 key = (emp_id, current)
+                emp_name = emp_name_map.get(emp_id)
 
                 if current in closure_map:
-                    day_start_dt = datetime.combine(current, datetime.min.time()).replace(
-                        tzinfo=UTC
+                    blocks.extend(
+                        self._build_closure_blocks(emp_id, emp_name, current, closure_map[current])
                     )
-                    day_end_dt = day_start_dt + timedelta(days=1)
-                    for c in closure_map[current]:
-                        # Clamp closure window to this calendar day
-                        c_start = max(c.from_datetime, day_start_dt)
-                        c_end = min(c.to_datetime, day_end_dt)
-                        # Full-day if starts at/before 00:00 and ends at/after 23:00
-                        # (covers 23:59 stored as end-of-day sentinel)
-                        is_full_day = c_start <= day_start_dt and c_end >= day_start_dt + timedelta(
-                            hours=23
-                        )
-                        blocks.append(
-                            CalendarBlock(
-                                employee_id=emp_id,
-                                employee_name=emp_name_map.get(emp_id),
-                                date=current,
-                                start_time=c_start.strftime("%H:%M"),
-                                end_time=c_end.strftime("%H:%M") if not is_full_day else "00:00",
-                                type="closure",
-                                is_day_off=is_full_day,
-                                notes=c.name,
-                                closure_id=c.id,
-                            )
-                        )
                 elif key in leave_by_emp_date:
-                    lv = leave_by_emp_date[key]
                     blocks.append(
-                        CalendarBlock(
-                            employee_id=emp_id,
-                            employee_name=emp_name_map.get(emp_id),
-                            date=current,
-                            start_time="00:00",
-                            end_time="00:00",
-                            type="leave",
-                            is_day_off=True,
-                            notes=lv.leave_type.value,
-                            leave_id=lv.id,
-                        )
+                        self._build_leave_block(emp_id, emp_name, current, leave_by_emp_date[key])
                     )
                 elif key in override_map:
-                    o = override_map[key]
                     blocks.append(
-                        CalendarBlock(
-                            employee_id=emp_id,
-                            employee_name=emp_name_map.get(emp_id),
-                            date=current,
-                            start_time=o.start_time or "00:00",
-                            end_time=o.end_time or "00:00",
-                            type="override",
-                            is_day_off=o.is_day_off,
-                            notes=o.notes,
-                            override_id=o.id,
-                        )
+                        self._build_override_block(emp_id, emp_name, current, override_map[key])
                     )
                 elif key in schedule_by_emp_date:
-                    for s in schedule_by_emp_date[key]:
-                        blocks.append(
-                            CalendarBlock(
-                                employee_id=emp_id,
-                                employee_name=emp_name_map.get(emp_id),
-                                date=current,
-                                start_time=s.start_time,
-                                end_time=s.end_time,
-                                type="schedule",
-                                notes=s.notes,
-                                schedule_id=s.id,
-                            )
+                    blocks.extend(
+                        self._build_schedule_blocks(
+                            emp_id, emp_name, current, schedule_by_emp_date[key]
                         )
+                    )
                 else:
-                    rules = await self._rule_dao.get_employee_rules(emp_id, current.weekday())
-                    for r in rules:
-                        blocks.append(
-                            CalendarBlock(
-                                employee_id=emp_id,
-                                employee_name=emp_name_map.get(emp_id),
-                                date=current,
-                                start_time=r.start_time,
-                                end_time=r.end_time,
-                                type="rule",
-                            )
-                        )
+                    blocks.extend(
+                        self._build_rule_blocks(emp_id, emp_name, current, rules_by_emp_weekday)
+                    )
 
                 current += timedelta(days=1)
 
         blocks.sort(key=lambda b: (b.date, b.employee_id, b.start_time))
         return blocks
+
+    def _build_closure_blocks(
+        self,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        closures: list[BusinessClosure],
+    ) -> list[CalendarBlock]:
+        blocks: list[CalendarBlock] = []
+        day_start_dt = datetime.combine(current, datetime.min.time()).replace(tzinfo=UTC)
+        day_end_dt = day_start_dt + timedelta(days=1)
+        for c in closures:
+            c_start = max(c.from_datetime, day_start_dt)
+            c_end = min(c.to_datetime, day_end_dt)
+            is_full_day = c_start <= day_start_dt and c_end >= day_start_dt + timedelta(hours=23)
+            blocks.append(
+                CalendarBlock(
+                    employee_id=emp_id,
+                    employee_name=emp_name,
+                    date=current,
+                    start_time=c_start.strftime("%H:%M"),
+                    end_time=c_end.strftime("%H:%M") if not is_full_day else "00:00",
+                    type="closure",
+                    is_day_off=is_full_day,
+                    notes=c.name,
+                    closure_id=c.id,
+                )
+            )
+        return blocks
+
+    def _build_leave_block(
+        self,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        leave: EmployeeLeave,
+    ) -> CalendarBlock:
+        return CalendarBlock(
+            employee_id=emp_id,
+            employee_name=emp_name,
+            date=current,
+            start_time="00:00",
+            end_time="00:00",
+            type="leave",
+            is_day_off=True,
+            notes=leave.leave_type.value,
+            leave_id=leave.id,
+        )
+
+    def _build_override_block(
+        self,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        override: AvailabilityOverride,
+    ) -> CalendarBlock:
+        return CalendarBlock(
+            employee_id=emp_id,
+            employee_name=emp_name,
+            date=current,
+            start_time=override.start_time or "00:00",
+            end_time=override.end_time or "00:00",
+            type="override",
+            is_day_off=override.is_day_off,
+            notes=override.notes,
+            override_id=override.id,
+        )
+
+    def _build_schedule_blocks(
+        self,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        schedules: list[EmployeeSchedule],
+    ) -> list[CalendarBlock]:
+        return [
+            CalendarBlock(
+                employee_id=emp_id,
+                employee_name=emp_name,
+                date=current,
+                start_time=s.start_time,
+                end_time=s.end_time,
+                type="schedule",
+                notes=s.notes,
+                schedule_id=s.id,
+            )
+            for s in schedules
+        ]
+
+    def _build_rule_blocks(
+        self,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        rules_by_emp_weekday: dict[tuple[str, int], list[AvailabilityRule]],
+    ) -> list[CalendarBlock]:
+        rules = rules_by_emp_weekday.get((emp_id, current.weekday()), [])
+        return [
+            CalendarBlock(
+                employee_id=emp_id,
+                employee_name=emp_name,
+                date=current,
+                start_time=r.start_time,
+                end_time=r.end_time,
+                type="rule",
+            )
+            for r in rules
+        ]
 
     async def _batch_load_employee_names(self, employee_ids: list[str]) -> dict[str, str]:
         if not employee_ids:

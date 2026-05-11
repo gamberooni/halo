@@ -148,16 +148,21 @@ class CustomerInsightsService:
         # preferred outlet — find outlet(s) where the customer visits most
         preferred_outlet = "No outlet data"
         if emp_ids:
+            unique_emp_ids = list(set(emp_ids))
+            outlet_rows = await self.session.execute(
+                select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id.in_(unique_emp_ids)
+                )
+            )
+            emp_to_outlets: dict[str, list[str]] = {}
+            for emp_id, outlet_id in outlet_rows.all():
+                emp_to_outlets.setdefault(emp_id, []).append(outlet_id)
+
             outlet_counter: Counter = Counter()
             for appt in appts:
                 if not appt.employee_id:
                     continue
-                outlet_rows = await self.session.execute(
-                    select(EmployeeOutletORM.outlet_id).where(
-                        EmployeeOutletORM.employee_id == appt.employee_id
-                    )
-                )
-                for (outlet_id,) in outlet_rows.all():
+                for outlet_id in emp_to_outlets.get(appt.employee_id, []):
                     outlet_counter[outlet_id] += 1
             if outlet_counter:
                 top_outlet_id, top_outlet_count = outlet_counter.most_common(1)[0]

@@ -14,6 +14,8 @@ from halo.infrastructure.orm import User as UserORM
 
 @dataclass
 class EmployeeDAO:
+    """CRUD operations for employee records, service and outlet assignment."""
+
     session: AsyncSession
 
     async def create(self, employee: Employee) -> Employee:

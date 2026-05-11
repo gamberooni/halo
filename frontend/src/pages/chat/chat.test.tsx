@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
@@ -132,14 +132,14 @@ describe("EmailGate", () => {
 // ──────────────────────────────────────────────────────────────────────────────
 describe("ConversationThread", () => {
   const messages = [
-    { id: "m1", role: "customer", content: "Hello there", created_at: null },
-    { id: "m2", role: "assistant", content: "Hi! How can I help?", created_at: null },
-    { id: "m3", role: "staff", content: "Let me check for you.", created_at: null },
+    { role: "customer", content: "Hello there" },
+    { role: "assistant", content: "Hi! How can I help?" },
+    { role: "staff", content: "Let me check for you." },
   ];
 
   it("renders all message content", () => {
     renderWithProviders(
-      <ConversationThread messages={messages} isConnected={true} />,
+      <ConversationThread messages={messages} />,
     );
     expect(screen.getByText("Hello there")).toBeInTheDocument();
     expect(screen.getByText("Hi! How can I help?")).toBeInTheDocument();
@@ -148,21 +148,21 @@ describe("ConversationThread", () => {
 
   it("renders empty thread without crashing", () => {
     renderWithProviders(
-      <ConversationThread messages={[]} isConnected={true} />,
+      <ConversationThread messages={[]} />,
     );
     expect(document.body).toBeTruthy();
   });
 
   it("renders disconnected state without crashing", () => {
     renderWithProviders(
-      <ConversationThread messages={[]} isConnected={false} />,
+      <ConversationThread messages={[]} />,
     );
     expect(document.body).toBeTruthy();
   });
 
   it("customer and assistant messages both appear in DOM", () => {
     const { container } = renderWithProviders(
-      <ConversationThread messages={messages} isConnected={true} />,
+      <ConversationThread messages={messages} />,
     );
     expect(container.textContent).toContain("Hello there");
     expect(container.textContent).toContain("Hi! How can I help?");
@@ -171,8 +171,7 @@ describe("ConversationThread", () => {
   it("renders single message correctly", () => {
     renderWithProviders(
       <ConversationThread
-        messages={[{ id: "m1", role: "customer", content: "Just me", created_at: null }]}
-        isConnected={true}
+        messages={[{ role: "customer", content: "Just me" }]}
       />,
     );
     expect(screen.getByText("Just me")).toBeInTheDocument();

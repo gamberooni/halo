@@ -11,6 +11,8 @@ from halo.domain.closures.models import BusinessClosure, ClosureType
 
 @dataclass
 class BusinessClosureService:
+    """Manages business closures with outlet validation."""
+
     session: AsyncSession
     _dao: BusinessClosureDAO = field(init=False)
 

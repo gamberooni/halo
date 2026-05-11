@@ -11,6 +11,8 @@ from halo.domain.leaves.models import EmployeeLeave, LeaveType
 
 @dataclass
 class EmployeeLeaveService:
+    """Manages employee leave records with employee validation."""
+
     session: AsyncSession
     _dao: EmployeeLeaveDAO = field(init=False)
 

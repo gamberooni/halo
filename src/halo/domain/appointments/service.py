@@ -4,8 +4,12 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from halo.infrastructure.database import Database
 
 from halo.domain.appointments.models import (
     Appointment,
@@ -20,11 +24,14 @@ from halo.domain.services.service import ServiceService
 
 @dataclass
 class AppointmentService:
+    """Manages appointment lifecycle with conflict detection and notifications."""
+
     session: AsyncSession
     _dao: AppointmentDAO = field(init=False)
     _employee_svc: EmployeeService = field(init=False)
     _service_svc: ServiceService = field(init=False)
     _avail_svc: AvailabilityService = field(init=False)
+    db: Database | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         self._dao = AppointmentDAO(self.session)
@@ -80,7 +87,7 @@ class AppointmentService:
         result = await self._dao.create(appointment)
 
         if result.customer_id and result.status == AppointmentStatus.CONFIRMED:
-            task = asyncio.create_task(_notify_booking_confirmation(result))
+            task = asyncio.create_task(_notify_booking_confirmation(result, self.db))
             task.add_done_callback(
                 lambda t: (
                     _logger.error("Booking notification failed", exc_info=t.exception())
@@ -117,7 +124,14 @@ class AppointmentService:
         result = await self._dao.cancel(appointment_id)
 
         if result.customer_id:
-            asyncio.create_task(_notify_booking_cancellation(result))
+            task = asyncio.create_task(_notify_booking_cancellation(result, self.db))
+            task.add_done_callback(
+                lambda t: (
+                    _logger.error("Cancellation notification failed", exc_info=t.exception())
+                    if t.exception()
+                    else None
+                )
+            )
 
         return result
 
@@ -248,11 +262,77 @@ class AppointmentService:
 _logger = logging.getLogger(__name__)
 
 
-async def _notify_booking_confirmation(appointment: Appointment) -> None:
+async def _notify_booking_confirmation(appointment: Appointment, db: Database | None) -> None:
+    if db is None:
+        return
     try:
-        await _do_notify_booking_confirmation(appointment)
+        await _do_notify_booking_confirmation(appointment, db)
     except Exception:
         _logger.exception("Failed to send booking confirmation notification")
+
+
+async def _do_notify_booking_confirmation(appointment: Appointment, db: Database) -> None:
+    from halo.domain.customers.dao import CustomerDAO
+    from halo.domain.employees.dao import EmployeeDAO
+    from halo.domain.services.dao import ServiceDAO
+    from halo.integrations.meta._templates import (
+        _send_booking_confirmation_template,
+    )
+
+    session = db.session()
+    try:
+        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
+        if customer is None:
+            return
+
+        employee_name = "Staff"
+        if appointment.employee_id:
+            emp = await EmployeeDAO(session).get_by_id(appointment.employee_id)
+            if emp:
+                employee_name = emp.name
+
+        service_name = appointment.title
+        if appointment.service_id:
+            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
+            if svc:
+                service_name = svc.name
+    finally:
+        await session.close()
+
+    await _send_booking_confirmation_template(appointment, customer, employee_name, service_name)
+
+
+async def _notify_booking_cancellation(appointment: Appointment, db: Database | None) -> None:
+    if db is None:
+        return
+    try:
+        await _do_notify_booking_cancellation(appointment, db)
+    except Exception:
+        _logger.exception("Failed to send booking cancellation notification")
+
+
+async def _do_notify_booking_cancellation(appointment: Appointment, db: Database) -> None:
+    from halo.domain.customers.dao import CustomerDAO
+    from halo.domain.services.dao import ServiceDAO
+    from halo.integrations.meta._templates import (
+        _send_booking_cancellation_template,
+    )
+
+    session = db.session()
+    try:
+        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
+        if customer is None:
+            return
+
+        service_name = appointment.title
+        if appointment.service_id:
+            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
+            if svc:
+                service_name = svc.name
+    finally:
+        await session.close()
+
+    await _send_booking_cancellation_template(appointment, customer, service_name)
 
 
 async def _do_notify_booking_confirmation(appointment: Appointment) -> None:

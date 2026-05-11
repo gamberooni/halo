@@ -4,7 +4,6 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { AuthProvider } from "../../../lib/auth";
 import LiveQueuePage from "./LiveQueuePage";
-import React from "react";
 
 // ── Mock axios ────────────────────────────────────────────────────────────────
 

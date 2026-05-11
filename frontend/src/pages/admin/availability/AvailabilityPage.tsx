@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import ScheduleCalendar from "./ScheduleCalendar";
+import type { ServiceRef } from "../../../types/models";
 
 interface Rule {
   id: string;
@@ -19,11 +20,6 @@ interface Employee {
   service_ids: string[];
 }
 
-interface Service {
-  id: string;
-  name: string;
-}
-
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const TABS = ["Rules", "Calendar"] as const;
 
@@ -32,7 +28,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
   const [rules, setRules] = useState<Rule[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [employeesLoaded, setEmployeesLoaded] = useState(false);
-  const [allServices, setAllServices] = useState<Service[]>([]);
+  const [allServices, setAllServices] = useState<ServiceRef[]>([]);
 
   // Add-rule form state
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>("");
@@ -126,8 +122,9 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
       });
       setAssignedServiceIds(new Set());
       fetchRules();
-    } catch (err: any) {
-      const msg = err?.response?.data?.detail?.message;
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
+      const msg = axiosErr?.response?.data?.detail?.message;
       setAddError(msg ?? "Failed to add rule. Please try again.");
     }
   }
@@ -452,7 +449,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                     });
                     closeEdit();
                     fetchRules();
-                  } catch (err: any) {
+                  } catch (err: unknown) {
                     // Restore the deleted rule on conflict so we don't lose it
                     await api.post("/availability/rules", {
                       day_of_week: editRule.day_of_week,
@@ -462,7 +459,8 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                       service_ids: editRule.service_ids,
                     }).catch(() => {});
                     fetchRules();
-                    const msg = err?.response?.data?.detail?.message;
+                    const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
+                    const msg = axiosErr?.response?.data?.detail?.message;
                     setEditError(msg ?? "Failed to save. Please try again.");
                   }
                 }}

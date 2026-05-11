@@ -25,6 +25,8 @@ def _leave_from_row(row: EmployeeLeaveORM) -> EmployeeLeave:
 
 @dataclass
 class EmployeeLeaveDAO:
+    """CRUD operations for employee leave records with overlap detection."""
+
     session: AsyncSession
 
     async def create(self, leave: EmployeeLeave) -> EmployeeLeave:

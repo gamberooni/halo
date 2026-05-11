@@ -61,6 +61,8 @@ async def detect_outlet_in_message(content: str, session: AsyncSession) -> str |
 
 @dataclass
 class ChatService:
+    """Manages conversations, message history, and agent-handoff workflow."""
+
     session: AsyncSession
     _conv_dao: ConversationDAO = field(init=False)
     _msg_dao: MessageDAO = field(init=False)

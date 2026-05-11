@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class CustomerService:
+    """Manages customer lifecycle: create, update, activate/deactivate, alias linking, and notes."""
+
     session: AsyncSession
     _dao: CustomerDAO = field(init=False)
     _link_dao: CustomerLinkDAO = field(init=False)
@@ -175,14 +177,9 @@ class CustomerService:
         effective_primary_id = primary.id if primary else customer.id
 
         linked_ids = await self._link_dao.get_linked_ids(effective_primary_id)
-        all_ids = ({effective_primary_id} | set(linked_ids)) - {customer_id}
+        all_ids = list(({effective_primary_id} | set(linked_ids)) - {customer_id})
 
-        customers = []
-        for cid in all_ids:
-            c = await self._dao.get_by_id(cid)
-            if c is not None:
-                customers.append(c)
-        return customers
+        return await self._dao.get_by_ids(all_ids)
 
     async def set_preferred_channel_if_unset(self, customer_id: str, platform: Platform) -> None:
         customer = await self._dao.get_by_id(customer_id)

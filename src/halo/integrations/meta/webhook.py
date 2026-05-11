@@ -147,26 +147,10 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
 
         await _update_preferred_channel(customer.id, event.platform, session)
 
-        if conversation.status == ConversationStatus.RESOLVED:
-            conversation = await chat_svc.update_status(conversation.id, ConversationStatus.ACTIVE)
-
-        if conversation.status in (
-            ConversationStatus.PENDING_HUMAN,
-            ConversationStatus.HUMAN_ACTIVE,
-        ):
-            await chat_svc.add_message(
-                conversation_id=conversation.id,
-                role=MessageRole.CUSTOMER,
-                content=message_text,
-            )
-
-            reply = "Your request is being reviewed by our team. We'll get back to you shortly."
-            try:
-                await meta_client.send_text(
-                    event.platform, event.sender_id, reply, token, phone_number_id
-                )
-            except MetaClientError:
-                logger.debug("Holding reply send failed (non-critical)")
+        handoff_reply = await _handle_human_shortcircuit(
+            conversation, chat_svc, message_text, meta_client, event, token, phone_number_id
+        )
+        if handoff_reply is not None:
             await session.commit()
             return
 
@@ -189,64 +173,15 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
             await session.commit()
             return
 
-        guard_result = check_input(message_text, settings.guardrails)
-        if guard_result.blocked:
-            reply_text = REDIRECT_MESSAGE
-            await chat_svc.add_message(
-                conversation_id=conversation.id,
-                role=MessageRole.ASSISTANT,
-                content=reply_text,
-            )
-            try:
-                await meta_client.send_text(
-                    event.platform, event.sender_id, reply_text, token, phone_number_id
-                )
-            except MetaClientError:
-                logger.debug("Guardrail redirect send failed (non-critical)")
+        if await _handle_guardrail_block(
+            message_text, conversation.id, chat_svc, meta_client, event, token, phone_number_id
+        ):
             await session.commit()
             return
 
-        history = await chat_svc.get_history(conversation.id)
-        agent_history = messages_to_pydantic_ai(history)
-
-        agent = app_state.get("agent")
-        if agent is None:
-            logger.error("Agent not available on app state")
-            reply_text = "I'm sorry, the booking assistant is currently unavailable."
-        else:
-            try:
-                await meta_client.send_typing_on(event.platform, event.sender_id, token)
-            except MetaClientError:
-                pass
-
-            from zoneinfo import ZoneInfo
-
-            tz = ZoneInfo(settings.timezone)
-            booking_svc = AppointmentService(session=session)
-            avail_svc = AvailabilityService(session=session)
-            smart_svc = SmartBookingService(session=session)
-            deps = BookingDeps(
-                booking=booking_svc,
-                availability=avail_svc,
-                smart_booking=smart_svc,
-                session=session,
-                timezone=tz,
-                outlet_id=conversation.outlet_id,
-            )
-
-            try:
-                result = await agent.run(message_text, deps=deps, message_history=agent_history)
-                reply_text = result.output
-            except Exception:
-                logger.exception("Agent run failed for conversation")
-                reply_text = "I'm sorry, I encountered an error. Please try again."
-
-            if reply_text.startswith("ESCALATE_TO_HUMAN:"):
-                reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
-                await handle_escalation(conversation.id, reason, chat_svc, app_state)
-                reply_text = (
-                    "I've connected you with our team. A staff member will be with you shortly."
-                )
+        reply_text = await _run_agent(
+            message_text, conversation, chat_svc, session, meta_client, event, token, app_state
+        )
 
         await chat_svc.add_message(
             conversation_id=conversation.id,
@@ -264,6 +199,124 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
         await session.commit()
     finally:
         await session.close()
+
+
+async def _handle_human_shortcircuit(
+    conversation,
+    chat_svc: ChatService,
+    message_text: str,
+    meta_client: MetaClient,
+    event: MetaEvent,
+    token: str,
+    phone_number_id: str | None,
+) -> str | None:
+    """Short-circuit: if conversation is human-handled, store message and send holding reply.
+
+    Returns the holding reply text if handled, None otherwise.
+    """
+    if conversation.status == ConversationStatus.RESOLVED:
+        conversation = await chat_svc.update_status(conversation.id, ConversationStatus.ACTIVE)
+
+    if conversation.status not in (
+        ConversationStatus.PENDING_HUMAN,
+        ConversationStatus.HUMAN_ACTIVE,
+    ):
+        return None
+
+    await chat_svc.add_message(
+        conversation_id=conversation.id,
+        role=MessageRole.CUSTOMER,
+        content=message_text,
+    )
+
+    reply = "Your request is being reviewed by our team. We'll get back to you shortly."
+    try:
+        await meta_client.send_text(event.platform, event.sender_id, reply, token, phone_number_id)
+    except MetaClientError:
+        logger.debug("Holding reply send failed (non-critical)")
+    return reply
+
+
+async def _handle_guardrail_block(
+    message_text: str,
+    conversation_id: str,
+    chat_svc: ChatService,
+    meta_client: MetaClient,
+    event: MetaEvent,
+    token: str,
+    phone_number_id: str | None,
+) -> bool:
+    """Check guardrails and send redirect if blocked. Returns True if blocked."""
+    guard_result = check_input(message_text, settings.guardrails)
+    if not guard_result.blocked:
+        return False
+
+    reply_text = REDIRECT_MESSAGE
+    await chat_svc.add_message(
+        conversation_id=conversation_id,
+        role=MessageRole.ASSISTANT,
+        content=reply_text,
+    )
+    try:
+        await meta_client.send_text(
+            event.platform, event.sender_id, reply_text, token, phone_number_id
+        )
+    except MetaClientError:
+        logger.debug("Guardrail redirect send failed (non-critical)")
+    return True
+
+
+async def _run_agent(
+    message_text: str,
+    conversation,
+    chat_svc: ChatService,
+    session: AsyncSession,
+    meta_client: MetaClient,
+    event: MetaEvent,
+    token: str,
+    app_state: dict,
+) -> str:
+    history = await chat_svc.get_history(conversation.id)
+    agent_history = messages_to_pydantic_ai(history)
+
+    agent = app_state.get("agent")
+    if agent is None:
+        logger.error("Agent not available on app state")
+        return "I'm sorry, the booking assistant is currently unavailable."
+
+    try:
+        await meta_client.send_typing_on(event.platform, event.sender_id, token)
+    except MetaClientError:
+        pass
+
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(settings.timezone)
+    booking_svc = AppointmentService(session=session)
+    avail_svc = AvailabilityService(session=session)
+    smart_svc = SmartBookingService(session=session)
+    deps = BookingDeps(
+        booking=booking_svc,
+        availability=avail_svc,
+        smart_booking=smart_svc,
+        session=session,
+        timezone=tz,
+        outlet_id=conversation.outlet_id,
+    )
+
+    try:
+        result = await agent.run(message_text, deps=deps, message_history=agent_history)
+        reply_text = result.output
+    except Exception:
+        logger.exception("Agent run failed for conversation")
+        return "I'm sorry, I encountered an error. Please try again."
+
+    if reply_text.startswith("ESCALATE_TO_HUMAN:"):
+        reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
+        await handle_escalation(conversation.id, reason, chat_svc, app_state)
+        reply_text = "I've connected you with our team. A staff member will be with you shortly."
+
+    return reply_text
 
 
 async def _resolve_message_text(

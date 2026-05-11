@@ -49,7 +49,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 async def get_booking_service(
     session: AsyncSession = Depends(get_db),
 ) -> AppointmentService:
-    return AppointmentService(session=session)
+    return AppointmentService(session=session, db=_get_db_instance())
 
 
 async def get_availability_service(

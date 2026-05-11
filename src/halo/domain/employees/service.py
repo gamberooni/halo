@@ -10,6 +10,8 @@ from halo.domain.employees.models import Employee
 
 @dataclass
 class EmployeeService:
+    """Manages employee creation, update, activation, and service assignment."""
+
     session: AsyncSession
     _dao: EmployeeDAO = field(init=False)
 

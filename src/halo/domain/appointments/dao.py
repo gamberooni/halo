@@ -12,6 +12,8 @@ from halo.infrastructure.orm import Appointment as AppointmentORM
 
 @dataclass
 class AppointmentDAO:
+    """CRUD operations for appointment records."""
+
     session: AsyncSession
 
     async def create(self, appointment: Appointment) -> Appointment:

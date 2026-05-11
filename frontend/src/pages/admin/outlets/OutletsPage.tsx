@@ -5,6 +5,7 @@ import { Building2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import type { EmployeeRef } from "../../../types/models";
 
 interface Outlet {
   id: string;
@@ -17,11 +18,6 @@ interface Outlet {
   updated_at: string;
 }
 
-interface Employee {
-  id: string;
-  name: string;
-}
-
 interface AdminUser {
   id: string;
   email: string;
@@ -31,7 +27,7 @@ interface AdminUser {
 export default function OutletsPage() {
   const navigate = useNavigate();
   const [outlets, setOutlets] = useState<Outlet[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRef[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -44,7 +40,7 @@ export default function OutletsPage() {
   // Manage / detail sheet
   const [detailOutlet, setDetailOutlet] = useState<Outlet | null>(null);
   const [assignedEmployeeIds, setAssignedEmployeeIds] = useState<Set<string>>(new Set());
-  const [unassignedEmployees, setUnassignedEmployees] = useState<Employee[]>([]);
+  const [unassignedEmployees, setUnassignedEmployees] = useState<EmployeeRef[]>([]);
   const [outletAdminUsers, setOutletAdminUsers] = useState<AdminUser[]>([]);
   const [changingAdmin, setChangingAdmin] = useState(false);
 
@@ -73,8 +69,12 @@ export default function OutletsPage() {
   }
 
   async function fetchEmployees() {
-    const res = await api.get("/employees", { params: { include_inactive: false } });
-    setEmployees(res.data);
+    try {
+      const res = await api.get("/employees", { params: { include_inactive: false } });
+      setEmployees(res.data);
+    } catch {
+      toast.error("Failed to load employees");
+    }
   }
 
   useEffect(() => {
@@ -122,6 +122,7 @@ export default function OutletsPage() {
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
     } catch {
+      toast.error("Failed to load assigned employees");
       setAssignedEmployeeIds(new Set());
       setUnassignedEmployees([]);
     }
@@ -132,6 +133,7 @@ export default function OutletsPage() {
         .map((u) => ({ id: u.id, email: u.email, employee_id: u.employee_id }));
       setOutletAdminUsers(admins);
     } catch {
+      toast.error("Failed to load admin users");
       setOutletAdminUsers([]);
     }
   }

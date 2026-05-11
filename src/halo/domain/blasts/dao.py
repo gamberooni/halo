@@ -76,6 +76,8 @@ def _from_opt_out_row(row: BlastOptOutORM) -> BlastOptOut:
 
 @dataclass
 class BlastDAO:
+    """CRUD operations for broadcast blast records."""
+
     session: AsyncSession
 
     async def create(self, blast: Blast) -> Blast:
@@ -139,6 +141,8 @@ class BlastDAO:
 
 @dataclass
 class BlastRecipientDAO:
+    """CRUD operations for blast recipient records and delivery tracking."""
+
     session: AsyncSession
 
     async def bulk_create(self, recipients: list[BlastRecipient]) -> list[BlastRecipient]:
@@ -202,6 +206,8 @@ class BlastRecipientDAO:
 
 @dataclass
 class OptOutDAO:
+    """CRUD operations for blast opt-out records."""
+
     session: AsyncSession
 
     async def create(self, opt_out: BlastOptOut) -> BlastOptOut:

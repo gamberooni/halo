@@ -1,62 +1,21 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
-import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
+import { toast } from "sonner";
 import api from "../../../api/axios-instance";
-import { Sheet, Button, Badge, MultiSelectFilter, Input, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { Sheet, Button, Badge, MultiSelectFilter, Input, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Skeleton } from "../../../components/ui";
 import NewAppointmentForm from "./NewAppointmentForm";
 import AgendaPanel from "./AgendaPanel";
 import AppointmentsTable from "./AppointmentsTable";
 import { useAuth } from "../../../lib/auth";
+import type { CustomerRef } from "../../../types/models";
+import type { Appointment, Employee, Service, AvailableEmployee, ViewMode, EditForm, CalendarEventProps } from "./types";
+import { toLocalDateString, toLocalTimeString } from "./utils";
+import { PendingBanner } from "./PendingBanner";
 
-interface Appointment {
-  id: string;
-  title: string;
-  start_time: string;
-  end_time: string;
-  status: string;
-  employee_id: string | null;
-  customer_id: string | null;
-  service_id: string | null;
-  customer_name: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  employee_name: string | null;
-  service_name: string | null;
-}
-
-interface Employee { id: string; name: string; service_ids?: string[]; is_active?: boolean; }
-interface Customer { id: string; name: string; email: string; phone: string | null; }
-interface Service { id: string; name: string; duration_minutes: number; }
-interface AvailableEmployee { employee: Employee; slots: { start: string; end: string }[]; }
-
-type ViewMode = "calendar" | "table";
-
-// -- Edit form state --
-interface EditForm {
-  serviceId: string;
-  employeeId: string; // "" = any available
-  date: string;
-  time: string;
-  title: string;
-}
-
-function toLocalDateString(iso: string): string {
-  const d = new Date(iso);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function toLocalTimeString(iso: string): string {
-  const d = new Date(iso);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${min}`;
-}
+const FullCalendar = lazy(() => import("@fullcalendar/react"));
 
 export default function AppointmentsPage({
   employeeId,
@@ -78,9 +37,8 @@ export default function AppointmentsPage({
   const [showAgenda, setShowAgenda] = useState(true);
   const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
-  // Filter state
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customers, setCustomers] = useState<CustomerRef[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [filterEmployees, setFilterEmployees] = useState<Set<string>>(new Set());
   const [filterCustomers, setFilterCustomers] = useState<Set<string>>(new Set());
@@ -88,7 +46,6 @@ export default function AppointmentsPage({
   const [showCancelled, setShowCancelled] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Edit mode state
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<EditForm>({
     serviceId: "",
@@ -101,7 +58,6 @@ export default function AppointmentsPage({
   const [editError, setEditError] = useState("");
   const [editLoading, setEditLoading] = useState(false);
 
-  // Fetch employees/customers/services scoped to the outlet if provided
   useEffect(() => {
     const empParams: Record<string, string> = {};
     if (outletId) empParams.outlet_id = outletId;
@@ -169,16 +125,32 @@ export default function AppointmentsPage({
 
   const pendingAppts = allAppts.filter((a) => {
     if (a.status !== "pending_confirmation") return false;
-    // Staff only see their own pending appointments
     if (isStaff) return a.employee_id === user?.employee_id;
     return true;
   });
 
+  function handleSelectPending(a: Appointment) {
+    setSelectedAppt(a);
+    setIsEditing(false);
+  }
+
+  function handleConfirmDecline(callback: () => void) {
+    setConfirmState({
+      open: true,
+      message: "Decline this appointment?",
+      onConfirm: callback,
+    });
+  }
+
   async function handleConfirm() {
     if (!selectedAppt) return;
-    await api.post(`/appointments/${selectedAppt.id}/confirm`);
-    setSelectedAppt(null);
-    fetchAppointments();
+    try {
+      await api.post(`/appointments/${selectedAppt.id}/confirm`);
+      setSelectedAppt(null);
+      await fetchAppointments();
+    } catch {
+      toast.error("Failed to confirm appointment");
+    }
   }
 
   async function handleCancel() {
@@ -187,9 +159,13 @@ export default function AppointmentsPage({
       open: true,
       message: "Cancel this appointment?",
       onConfirm: async () => {
-        await api.delete(`/appointments/${selectedAppt.id}`);
-        setSelectedAppt(null);
-        fetchAppointments();
+        try {
+          await api.delete(`/appointments/${selectedAppt.id}`);
+          setSelectedAppt(null);
+          await fetchAppointments();
+        } catch {
+          toast.error("Failed to cancel appointment");
+        }
       },
     });
   }
@@ -214,7 +190,6 @@ export default function AppointmentsPage({
     setAvailableEmployees([]);
   }
 
-  // When service or date changes, fetch available employees
   async function fetchAvailableEmployees(serviceId: string, date: string, time: string) {
     if (!serviceId || !date || !time) {
       setAvailableEmployees([]);
@@ -280,7 +255,6 @@ export default function AppointmentsPage({
         }
       }
 
-      // Need at least one field
       if (Object.keys(payload).length === 0) {
         setEditError("No changes to save.");
         setEditLoading(false);
@@ -307,8 +281,6 @@ export default function AppointmentsPage({
 
   const hasFilters = filterEmployees.size > 0 || filterCustomers.size > 0 || filterServices.size > 0;
 
-  // Employees to show in the edit employee dropdown:
-  // if we have availability results, filter to those; otherwise show all
   const editEmployeeOptions: Employee[] =
     availableEmployees.length > 0
       ? availableEmployees.map((ae) => ae.employee)
@@ -352,63 +324,17 @@ export default function AppointmentsPage({
         </div>
       </div>
 
-      {/* Pending confirmations banner */}
       {pendingAppts.length > 0 && (
-        <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
-          <p className="text-sm font-semibold text-amber-800 mb-2">
-            {pendingAppts.length} appointment{pendingAppts.length > 1 ? "s" : ""} pending confirmation
-            {isStaff && <span className="ml-1 font-normal">(awaiting manager approval)</span>}
-          </p>
-          <div className="space-y-2">
-            {pendingAppts.map((a) => (
-              <div key={a.id} className="flex items-center justify-between bg-white rounded border border-amber-200 px-3 py-2">
-                <div className="text-sm">
-                  <span className="font-medium">{a.customer_name || a.title}</span>
-                  {a.employee_name && <span className="text-muted-foreground"> · {a.employee_name}</span>}
-                  <span className="text-muted-foreground"> · {new Date(a.start_time).toLocaleString()}</span>
-                </div>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    variant="outline"
-                    onClick={() => { setSelectedAppt(a); setIsEditing(false); }}
-                  >
-                    View
-                  </Button>
-                  {canManage && (
-                    <>
-                      <Button
-                        onClick={async () => {
-                          await api.post(`/appointments/${a.id}/confirm`);
-                          fetchAppointments();
-                        }}
-                      >
-                        Confirm
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        onClick={() => {
-                          setConfirmState({
-                            open: true,
-                            message: "Decline this appointment?",
-                            onConfirm: async () => {
-                              await api.delete(`/appointments/${a.id}`);
-                              fetchAppointments();
-                            },
-                          });
-                        }}
-                      >
-                        Decline
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <PendingBanner
+          pendingAppts={pendingAppts}
+          canManage={canManage}
+          isStaff={isStaff}
+          onSelect={handleSelectPending}
+          onConfirm={handleConfirmDecline}
+          onRefresh={fetchAppointments}
+        />
       )}
 
-      {/* Filters */}
       <div className="flex flex-wrap items-center gap-3 mb-4">
         {!hideEmployeeFilter && (
           <MultiSelectFilter
@@ -449,16 +375,17 @@ export default function AppointmentsPage({
       {viewMode === "calendar" ? (
         <div className="flex gap-4">
           <div className={`bg-white rounded-lg border border-gray-200 p-4 ${showAgenda ? "flex-1" : "w-full"}`}>
+            <Suspense fallback={<Skeleton className="h-[600px] w-full rounded-lg" />}>
             <FullCalendar
               plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
               initialView="timeGridWeek"
               headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay" }}
               events={visibleEvents}
-              eventClick={(info: { event: { id: string; extendedProps: any } }) => {
+              eventClick={(info: { event: { id: string; extendedProps: CalendarEventProps } }) => {
                 const ev = filteredAppts.find((a) => a.id === info.event.id);
                 if (ev) { setSelectedAppt(ev); setIsEditing(false); }
               }}
-              eventDidMount={(info: { event: { extendedProps: any }; el: HTMLElement }) => {
+              eventDidMount={(info: { event: { extendedProps: CalendarEventProps }; el: HTMLElement }) => {
                 const props = info.event.extendedProps;
                 if (props) {
                   const tooltip = [
@@ -476,6 +403,7 @@ export default function AppointmentsPage({
               slotMinTime="06:00:00"
               slotMaxTime="22:00:00"
             />
+            </Suspense>
           </div>
           {showAgenda && (
             <div className="w-80 shrink-0">
@@ -494,7 +422,6 @@ export default function AppointmentsPage({
         />
       )}
 
-      {/* Appointment detail / edit sheet */}
       <Sheet
         open={!!selectedAppt}
         onClose={() => { setSelectedAppt(null); setIsEditing(false); }}

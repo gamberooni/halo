@@ -10,6 +10,8 @@ from halo.domain.outlets.models import Outlet
 
 @dataclass
 class OutletService:
+    """Manages outlet lifecycle and employee-to-outlet assignment."""
+
     session: AsyncSession
     _dao: OutletDAO = field(init=False)
 

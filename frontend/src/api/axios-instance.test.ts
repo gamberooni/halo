@@ -6,7 +6,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import axios from "axios";
 
 // We need to test the real module (not mock it), so we DON'T mock axios-instance.
 // Instead we import it directly and use axios-mock-adapter or just test behavior.

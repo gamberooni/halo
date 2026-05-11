@@ -17,6 +17,8 @@ from halo.infrastructure.orm import Message as MessageORM
 
 @dataclass
 class ConversationDAO:
+    """CRUD operations for chat conversations."""
+
     session: AsyncSession
 
     async def create(self, conversation: Conversation) -> Conversation:
@@ -122,6 +124,8 @@ class ConversationDAO:
 
 @dataclass
 class MessageDAO:
+    """CRUD operations for chat messages."""
+
     session: AsyncSession
 
     async def create(self, message: Message) -> Message:

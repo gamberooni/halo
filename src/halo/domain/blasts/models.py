@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, UTC
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     )
 
 
-class BlastStatus(str, Enum):
+class BlastStatus(StrEnum):
     DRAFT = "draft"
     PENDING = "pending"
     SENDING = "sending"
@@ -23,20 +23,20 @@ class BlastStatus(str, Enum):
     FAILED = "failed"
 
 
-class RecipientStatus(str, Enum):
+class RecipientStatus(StrEnum):
     PENDING = "pending"
     SENT = "sent"
     FAILED = "failed"
     SKIPPED = "skipped"
 
 
-class DeliveryStatus(str, Enum):
+class DeliveryStatus(StrEnum):
     PENDING = "pending"
     DELIVERED = "delivered"
     READ = "read"
 
 
-class RecipientSource(str, Enum):
+class RecipientSource(StrEnum):
     FILTER = "filter"
     MANUAL = "manual"
 

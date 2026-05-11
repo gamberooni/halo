@@ -7,12 +7,6 @@ import ProtectedRoute from "./ProtectedRoute";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/** Minimal stub that shows what was navigated to */
-function LocationDisplay() {
-  // We use a simple element placed at the target routes
-  return null;
-}
-
 function SetTokenButton({
   role = "admin",
 }: {

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from halo.integrations.meta.settings import MetaSettings
@@ -54,13 +54,13 @@ class PostgresSettings(BaseModel):
 
 
 class AuthSettings(BaseModel):
-    secret_key: str = "dev-secret-key-do-not-use-in-production"
+    secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7
     login_rate_limit: str = "5/minute"
     refresh_rate_limit: str = "30/minute"
-    cookie_secure: bool = False
+    cookie_secure: bool = True
     cors_origins: list[str] = ["http://localhost:3000"]
     staff_see_all_appointments: bool = True
 
@@ -105,6 +105,23 @@ class Settings(BaseSettings):
             api_key=self.azure_openai.api_key.get_secret_value(),
             api_version=self.azure_openai.api_version,
         )
+
+    @model_validator(mode="after")
+    def _apply_dev_overrides(self) -> Settings:
+        if self.app_env == "dev":
+            self.auth.cookie_secure = False
+        if self.app_env == "prod":
+            if not self.auth.secret_key:
+                raise ValueError(
+                    "Auth secret_key is not set. "
+                    "Set HALO__AUTH__SECRET_KEY in your environment or .env file."
+                )
+            if self.auth.secret_key == "dev-secret-key-do-not-use-in-production":
+                raise ValueError(
+                    "Auth secret_key is the development placeholder. "
+                    "Set HALO__AUTH__SECRET_KEY with a real secret key."
+                )
+        return self
 
 
 settings = Settings()

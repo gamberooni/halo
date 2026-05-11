@@ -14,6 +14,8 @@ from halo.infrastructure.orm import CustomerNote as CustomerNoteORM
 
 @dataclass
 class CustomerDAO:
+    """CRUD operations for customer records with search capabilities."""
+
     session: AsyncSession
 
     async def create(self, customer: Customer) -> Customer:
@@ -24,6 +26,14 @@ class CustomerDAO:
     async def get_by_id(self, customer_id: str) -> Customer | None:
         row = await self.session.get(CustomerORM, customer_id)
         return _from_row(row) if row else None
+
+    async def get_by_ids(self, customer_ids: list[str]) -> list[Customer]:
+        if not customer_ids:
+            return []
+        result = await self.session.execute(
+            select(CustomerORM).where(CustomerORM.id.in_(customer_ids))
+        )
+        return [_from_row(r) for r in result.scalars().all()]
 
     async def get_by_email(self, email: str) -> Customer | None:
         result = await self.session.execute(select(CustomerORM).where(CustomerORM.email == email))
@@ -105,6 +115,8 @@ class CustomerDAO:
 
 @dataclass
 class CustomerNoteDAO:
+    """CRUD operations for customer notes."""
+
     session: AsyncSession
 
     async def create(self, note: CustomerNote) -> CustomerNote:
@@ -173,6 +185,8 @@ def _note_from_row(row: CustomerNoteORM) -> CustomerNote:
 
 @dataclass
 class CustomerLinkDAO:
+    """CRUD operations for customer-account linking and alias resolution."""
+
     session: AsyncSession
 
     async def link(
