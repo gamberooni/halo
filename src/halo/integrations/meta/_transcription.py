@@ -25,7 +25,7 @@ async def _transcribe_audio(audio_bytes: bytes) -> str:
         response = await client.post(
             f"{settings.azure_openai.endpoint.rstrip('/')}/openai/deployments/whisper/audio/transcriptions",
             params=params,
-            headers={"api-key": settings.azure_openai.api_key},
+            headers={"api-key": settings.azure_openai.api_key.get_secret_value()},
             files=files,
             data=data,
         )
@@ -46,12 +46,12 @@ async def _describe_image(image_bytes: bytes) -> str:
 
     client = AsyncAzureOpenAI(
         azure_endpoint=settings.azure_openai.endpoint,
-        api_key=settings.azure_openai.api_key,
+        api_key=settings.azure_openai.api_key.get_secret_value(),
         api_version=settings.azure_openai.api_version,
     )
 
     response = await client.chat.completions.create(
-        model="gpt-4o",
+        model=settings.azure_openai.model,
         messages=[
             {
                 "role": "user",

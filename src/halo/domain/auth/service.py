@@ -88,6 +88,17 @@ class AuthService:
         if payload.get("type") != "access":
             raise ValueError("Invalid token type")
 
+        jti = payload.get("jti")
+        if jti is not None:
+            result = await self.session.execute(
+                select(TokenBlacklistORM).where(
+                    TokenBlacklistORM.jti == jti,
+                    TokenBlacklistORM.expires_at > datetime.now(UTC),
+                )
+            )
+            if result.scalar_one_or_none() is not None:
+                raise ValueError("Token has been revoked")
+
         user_id = payload.get("sub")
         if user_id is None:
             raise ValueError("Invalid token payload")

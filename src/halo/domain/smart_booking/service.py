@@ -133,13 +133,3 @@ class SmartBookingService:
             pending_confirmation=pending_confirmation,
             dry_run=dry_run,
         )
-
-        return await self._appt_svc.create(
-            title=service.name,
-            start_time=start_time,
-            end_time=end_time,
-            employee_id=employee.id,
-            customer_id=customer.id,
-            service_id=service.id,
-            dry_run=dry_run,
-        )

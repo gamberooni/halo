@@ -138,11 +138,6 @@ class ChatService:
     async def list_by_statuses(self, statuses: list[ConversationStatus]) -> list[Conversation]:
         return await self._conv_dao.list_by_statuses(statuses)
 
-    async def list_by_statuses_filtered(
-        self, statuses: list[ConversationStatus]
-    ) -> list[Conversation]:
-        return await self._conv_dao.list_by_statuses_filtered(statuses)
-
     async def list_by_customer(self, customer_id: str) -> list[Conversation]:
         return await self._conv_dao.list_by_customer(customer_id)
 

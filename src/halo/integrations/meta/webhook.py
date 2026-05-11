@@ -126,7 +126,6 @@ async def _do_process_event(event: MetaEvent, app_state: dict) -> None:
             logger.debug("send_typing_on failed (non-critical)")
 
     db = _get_db_instance()
-    session: AsyncSession = db.session()
     try:
         message_text = await _resolve_message_text(event, meta_client, token)
 
@@ -423,7 +422,8 @@ async def _process_status_event(status_event: MetaStatusEvent, app_state: dict) 
     from halo.domain.blasts.dao import BlastRecipientDAO
 
     db = _get_db_instance()
-    async with db.session() as session:
+    session = db.session()
+    try:
         dao = BlastRecipientDAO(session)
         recipient = await dao.get_by_meta_message_id(status_event.message_id)
 
@@ -452,3 +452,5 @@ async def _process_status_event(status_event: MetaStatusEvent, app_state: dict) 
                 "Status event for non-blast message_id=%s, ignoring",
                 status_event.message_id,
             )
+    finally:
+        await session.close()

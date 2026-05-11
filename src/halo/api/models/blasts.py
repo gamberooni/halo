@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from halo.domain.blasts.models import Blast
 
 
 class BlastCreate(BaseModel):
@@ -54,7 +58,7 @@ class BlastOut(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_domain(cls, blast) -> BlastOut:
+    def from_domain(cls, blast: Blast) -> BlastOut:
         return cls(
             id=blast.id,
             platform=blast.platform,

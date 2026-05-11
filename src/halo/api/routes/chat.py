@@ -21,7 +21,7 @@ from halo.api.models.chat import (
     ConversationRerouteRequest,
     MessageOut,
 )
-from halo.domain.auth.models import User
+from halo.domain.auth.models import User, UserRole
 from halo.domain.chat.models import ConversationStatus, MessageRole, Platform
 from halo.domain.chat.service import ChatService
 from halo.domain.customers.dao import CustomerDAO
@@ -46,7 +46,7 @@ async def list_conversations(
             conversations = [c for c in conversations if c.status in statuses]
     elif status is not None:
         statuses = [ConversationStatus(s.strip()) for s in status.split(",")]
-        conversations = await chat_svc.list_by_statuses_filtered(statuses)
+        conversations = await chat_svc.list_by_statuses(statuses)
     else:
         conversations = await chat_svc.list_all()
 
@@ -435,9 +435,9 @@ async def resolve_conversation(
 
 
 async def _verify_conversation_outlet_access(conversation, user: User) -> None:
-    if user.role == "admin":
+    if user.role == UserRole.ADMIN:
         return
-    if user.role == "outlet_admin" and conversation.outlet_id:
+    if user.role == UserRole.OUTLET_ADMIN and conversation.outlet_id:
         if conversation.outlet_id not in user.outlet_ids:
             raise HTTPException(
                 status_code=403,

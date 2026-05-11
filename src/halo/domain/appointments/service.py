@@ -80,7 +80,14 @@ class AppointmentService:
         result = await self._dao.create(appointment)
 
         if result.customer_id and result.status == AppointmentStatus.CONFIRMED:
-            asyncio.create_task(_notify_booking_confirmation(result))
+            task = asyncio.create_task(_notify_booking_confirmation(result))
+            task.add_done_callback(
+                lambda t: (
+                    _logger.error("Booking notification failed", exc_info=t.exception())
+                    if t.exception()
+                    else None
+                )
+            )
 
         return result
 

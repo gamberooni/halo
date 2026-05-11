@@ -124,8 +124,7 @@ async def update_blast(
 ) -> BlastOut:
     svc = BlastService(session)
     try:
-        dumped = body.model_dump(exclude_none=True)
-        update_fields = {k: v for k, v in dumped.items() if v is not None}
+        update_fields = body.model_dump(exclude_none=True)
         blast = await svc.update_draft(blast_id, **update_fields)
     except ValueError as e:
         if "not a draft" in str(e).lower():

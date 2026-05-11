@@ -314,8 +314,12 @@ async def _do_send_update(
             f"New time: {_format_appointment_time(appointment.start_time)} "
             f"with {employee_name}."
         )
+        if platform == Platform.WHATSAPP:
+            to = customer.phone or customer.id
+        else:
+            to = customer.messenger_id or customer.instagram_id or customer.id
         try:
-            await client.send_text(platform, customer.id, text, token)
+            await client.send_text(platform, to, text, token)
         except MetaClientError:
             logger.exception("Failed to send appointment update text")
 

@@ -3,10 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from halo.integrations.storage.settings import StorageSettings
+import os
 
-
-class StorageClientError(RuntimeError):
-    pass
+from halo.integrations.storage.exceptions import StorageClientError
 
 
 @dataclass
@@ -47,6 +46,9 @@ class StorageClient:
         return f"https://{self.settings.bucket}.s3{region_part}.amazonaws.com/{key}"
 
     async def _upload_gcs(self, key: str, data: bytes, content_type: str) -> str:
+        normalized = os.path.normpath(key)
+        if normalized != key or normalized.startswith(".."):
+            raise StorageClientError(f"Invalid key: {key}")
         try:
             from google.cloud import storage
         except ImportError:

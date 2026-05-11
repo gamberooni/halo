@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from halo.domain.customers.dao import CustomerDAO, CustomerLinkDAO
 from halo.domain.customers.models import CustomerLink
 from halo.infrastructure.orm import Appointment as AppointmentORM
-from halo.infrastructure.orm import Blast as BlastORM
+from halo.infrastructure.orm import BlastRecipient as BlastRecipientORM
 from halo.infrastructure.orm import Conversation as ConversationORM
 from halo.infrastructure.orm import CustomerNote as CustomerNoteORM
 
@@ -115,7 +115,7 @@ class CustomerMergeService:
         )
 
         blast_count = await self.session.scalar(
-            select(func.count()).where(BlastORM.created_by.in_(customer_ids))
+            select(func.count()).where(BlastRecipientORM.customer_id.in_(customer_ids))
         )
 
         return {

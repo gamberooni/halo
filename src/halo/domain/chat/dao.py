@@ -73,18 +73,6 @@ class ConversationDAO:
         rows = result.scalars().all()
         return [_conversation_from_row(r) for r in rows]
 
-    async def list_by_statuses_filtered(
-        self, statuses: list[ConversationStatus]
-    ) -> list[Conversation]:
-        stmt = (
-            select(ConversationORM)
-            .where(ConversationORM.status.in_(statuses))
-            .order_by(ConversationORM.updated_at.desc())
-        )
-        result = await self.session.execute(stmt)
-        rows = result.scalars().all()
-        return [_conversation_from_row(r) for r in rows]
-
     async def set_outlet(self, conversation_id: str, outlet_id: str | None) -> Conversation:
         row = await self.session.get(ConversationORM, conversation_id)
         if row is None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.dialects.postgresql import JSONB
-from datetime import datetime
+from datetime import date, datetime
 
 from halo.infrastructure.mixin import BaseEntityMixin
 
@@ -350,8 +350,8 @@ class EmployeeLeave(BaseEntityMixin, Base):
     employee_id: Mapped[str] = mapped_column(
         sa.String, sa.ForeignKey("employees.id", ondelete="CASCADE"), nullable=False
     )
-    from_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
-    to_date: Mapped[datetime] = mapped_column(sa.Date, nullable=False)
+    from_date: Mapped[date] = mapped_column(sa.Date, nullable=False)
+    to_date: Mapped[date] = mapped_column(sa.Date, nullable=False)
     leave_type: Mapped[str] = mapped_column(sa.String, nullable=False)
     notes: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
 

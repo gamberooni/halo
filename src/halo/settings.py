@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from halo.integrations.meta.settings import MetaSettings
@@ -24,14 +24,14 @@ class GuardrailSettings(BaseModel):
 
 
 class AzureOpenAISettings(BaseModel):
-    endpoint: str = "https://cngeo-mes821q3-eastus2.cognitiveservices.azure.com"
-    api_key: str = ""
+    endpoint: str = ""
+    api_key: SecretStr = SecretStr("")
     api_version: str = "2025-04-01-preview"
     model: str = "gpt-5.2"
 
 
 class DeepSeekSettings(BaseModel):
-    api_key: str = ""
+    api_key: SecretStr = SecretStr("")
     base_url: str = "https://api.deepseek.com"
     model: str = "deepseek-chat"
 
@@ -54,7 +54,7 @@ class PostgresSettings(BaseModel):
 
 
 class AuthSettings(BaseModel):
-    secret_key: str = "change-me-in-production-must-be-32b"
+    secret_key: str
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
     refresh_token_expire_days: int = 7
@@ -96,13 +96,13 @@ class Settings(BaseSettings):
         if self.llm_provider == "deepseek":
             return DeepSeekModelConfig(
                 model=self.deepseek.model,
-                api_key=self.deepseek.api_key,
+                api_key=self.deepseek.api_key.get_secret_value(),
                 base_url=self.deepseek.base_url,
             )
         return AzureModelConfig(
             model=self.azure_openai.model,
             azure_endpoint=self.azure_openai.endpoint,
-            api_key=self.azure_openai.api_key,
+            api_key=self.azure_openai.api_key.get_secret_value(),
             api_version=self.azure_openai.api_version,
         )
 

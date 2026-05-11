@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.appointments.service import AppointmentService
-from halo.domain.auth.models import UserRole
+
+if TYPE_CHECKING:
+    from halo.domain.templates.service import TemplateService
+from halo.domain.auth.models import User, UserRole
 from halo.domain.auth.service import AuthService
 from halo.domain.availability.service import AvailabilityService
 from halo.domain.chat.service import ChatService
@@ -86,7 +90,7 @@ async def get_chat_service(
 
 async def get_template_service(
     session: AsyncSession = Depends(get_db),
-):
+) -> TemplateService:
     from halo.domain.templates.service import TemplateService
 
     return TemplateService(session=session)
@@ -102,7 +106,7 @@ async def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     auth_svc: AuthService = Depends(get_auth_service),
-):
+) -> User:
     token: str | None = None
     if credentials is not None:
         token = credentials.credentials
@@ -120,32 +124,32 @@ async def get_current_user(
 
 
 async def require_admin(
-    user=Depends(get_current_user),
-):
+    user: User = Depends(get_current_user),
+) -> User:
     if user.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
 
 async def require_staff(
-    user=Depends(get_current_user),
-):
+    user: User = Depends(get_current_user),
+) -> User:
     if user.role not in (UserRole.ADMIN, UserRole.OUTLET_ADMIN, UserRole.STAFF):
         raise HTTPException(status_code=403, detail="Staff access required")
     return user
 
 
 async def require_outlet_admin_or_admin(
-    user=Depends(get_current_user),
-):
+    user: User = Depends(get_current_user),
+) -> User:
     if user.role not in (UserRole.ADMIN, UserRole.OUTLET_ADMIN):
         raise HTTPException(status_code=403, detail="Admin or outlet admin access required")
     return user
 
 
 async def require_staff_scope(
-    user=Depends(get_current_user),
-):
+    user: User = Depends(get_current_user),
+) -> User:
     if user.role == UserRole.STAFF:
         if user.employee_id is None:
             raise HTTPException(status_code=403, detail="No employee linked to account")

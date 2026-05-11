@@ -43,9 +43,12 @@ async def _update_blast_status_step(blast_id: str, status: str) -> None:
     from halo.domain.blasts.dao import BlastDAO
 
     db = _get_db_instance()
-    async with db.session() as session:
+    session = db.session()
+    try:
         dao = BlastDAO(session)
         await dao.update_status(blast_id, status)
+    finally:
+        await session.close()
 
 
 @DBOS.step()
@@ -55,10 +58,13 @@ async def _list_pending_recipients_step(blast_id: str) -> list[dict]:
     from halo.domain.blasts.models import RecipientStatus as RS
 
     db = _get_db_instance()
-    async with db.session() as session:
+    session = db.session()
+    try:
         dao = BlastRecipientDAO(session)
         all_recipients = await dao.list_by_blast(blast_id)
         return [{"id": r.id} for r in all_recipients if r.status in (RS.PENDING, RS.FAILED)]
+    finally:
+        await session.close()
 
 
 @DBOS.step()
@@ -67,7 +73,8 @@ async def _send_recipient_step(recipient_id: str, blast_id: str) -> None:
     from halo.domain.blasts.dao import BlastDAO, BlastRecipientDAO
 
     db = _get_db_instance()
-    async with db.session() as session:
+    session = db.session()
+    try:
         blast_dao = BlastDAO(session)
         recipient_dao = BlastRecipientDAO(session)
 
@@ -75,9 +82,13 @@ async def _send_recipient_step(recipient_id: str, blast_id: str) -> None:
         if blast is None:
             raise ValueError(f"Blast {blast_id} not found")
 
-        recipients = await recipient_dao.list_by_blast(blast_id)
-        recipient = next((r for r in recipients if r.id == recipient_id), None)
-        if recipient is None:
+        from halo.infrastructure.orm import BlastRecipient as BlastRecipientORM
+
+        row = await session.get(BlastRecipientORM, recipient_id)
+        if row is None:
+            raise ValueError(f"Recipient {recipient_id} not found in blast {blast_id}")
+        recipient = row
+        if recipient.blast_id != blast_id:
             raise ValueError(f"Recipient {recipient_id} not found in blast {blast_id}")
 
         if recipient.status == RecipientStatus.SENT:
@@ -122,6 +133,8 @@ async def _send_recipient_step(recipient_id: str, blast_id: str) -> None:
             status=RecipientStatus.SENT,
             sent_at=datetime.now(UTC),
         )
+    finally:
+        await session.close()
 
 
 @DBOS.step()
@@ -132,7 +145,8 @@ async def _finalize_blast_step(
     from halo.domain.blasts.dao import BlastDAO
 
     db = _get_db_instance()
-    async with db.session() as session:
+    session = db.session()
+    try:
         dao = BlastDAO(session)
         await dao.update_counts(
             blast_id,
@@ -140,6 +154,8 @@ async def _finalize_blast_step(
             failed_count=failed_count,
             status=status,
         )
+    finally:
+        await session.close()
 
 
 def _resolve_token(

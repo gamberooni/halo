@@ -1,0 +1,2 @@
+class StorageClientError(RuntimeError):
+    pass

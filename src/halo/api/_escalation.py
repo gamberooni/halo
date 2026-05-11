@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from halo.domain.chat.models import ConversationStatus
 from halo.domain.chat.service import ChatService
 
@@ -8,7 +10,7 @@ async def handle_escalation(
     conversation_id: str,
     reason: str,
     chat_svc: ChatService,
-    app_state,
+    app_state: Any,
 ) -> None:
     await chat_svc.update_status(conversation_id, ConversationStatus.PENDING_HUMAN)
     await chat_svc.set_handover_summary(conversation_id, reason)

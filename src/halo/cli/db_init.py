@@ -39,9 +39,10 @@ def db_init(yes: bool) -> None:
             ),
             {"db": db_name},
         )
-        conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{db_name}"'))
+        quoted = sa.quoted_name(db_name, False)
+        conn.execute(sa.text(f"DROP DATABASE IF EXISTS {quoted}"))
         click.echo("  dropped")
-        conn.execute(sa.text(f'CREATE DATABASE "{db_name}"'))
+        conn.execute(sa.text(f"CREATE DATABASE {quoted}"))
         click.echo("  created")
     engine.dispose()
 

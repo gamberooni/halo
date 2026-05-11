@@ -20,6 +20,10 @@ async def notifications_stream(
     queue: asyncio.Queue = asyncio.Queue()
     sse_queues: list = request.app.state.sse_queues
     sse_queues.append(queue)
+    MAX_QUEUES = 100
+    while len(sse_queues) > MAX_QUEUES:
+        removed = sse_queues.pop(0)
+        removed.put_nowait(None)
 
     user_role = user.role
     user_outlet_ids = set(user.outlet_ids)
@@ -43,11 +47,16 @@ async def notifications_stream(
                     break
                 try:
                     data = await asyncio.wait_for(queue.get(), timeout=30.0)
+                    if data is None:
+                        break
                     if _should_deliver(data):
                         yield f"event: {data['type']}\ndata: {json.dumps(data)}\n\n"
                 except TimeoutError:
                     yield "event: ping\ndata: {}\n\n"
         finally:
-            sse_queues.remove(queue)
+            try:
+                sse_queues.remove(queue)
+            except ValueError:
+                pass
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

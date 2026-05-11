@@ -112,7 +112,11 @@ class CustomerInsightsService:
 
         # visit frequency (last 3 months)
         now = datetime.now(UTC)
-        recent = [a for a in appts if (now - a.start_time.replace(tzinfo=UTC)).days <= 90]
+
+        def _to_utc(dt: datetime) -> datetime:
+            return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+        recent = [a for a in appts if (now - _to_utc(a.start_time)).days <= 90]
         visit_frequency = f"{len(recent)} visits in the last 3 months ({total} total)"
 
         # preferred services
@@ -222,39 +226,50 @@ class CustomerInsightsService:
         transcript = "\n".join(f"- {m}" for m in reversed(messages))
 
         try:
-            from openai import AsyncAzureOpenAI
+            system_prompt = (
+                "You are analyzing customer chat messages for a "
+                "booking business. Extract only factual observations "
+                "about this customer's health concerns, skin conditions, "
+                "frustrations, or recurring issues mentioned in their "
+                "messages. Return a JSON array of short strings "
+                "(max 10 words each). Do not fabricate or infer "
+                "information not explicitly stated. If nothing "
+                "relevant is found, return an empty array []."
+            )
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": (f"Customer messages:\n{transcript}\n\nReturn a JSON array only."),
+                },
+            ]
+            if settings.llm_provider == "deepseek":
+                from openai import AsyncOpenAI
 
-            client = AsyncAzureOpenAI(
-                azure_endpoint=settings.azure_openai.endpoint,
-                api_key=settings.azure_openai.api_key,
-                api_version=settings.azure_openai.api_version,
-            )
-            response = await client.chat.completions.create(
-                model=settings.azure_openai.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are analyzing customer chat messages for a "
-                            "booking business. Extract only factual observations "
-                            "about this customer's health concerns, skin conditions, "
-                            "frustrations, or recurring issues mentioned in their "
-                            "messages. Return a JSON array of short strings "
-                            "(max 10 words each). Do not fabricate or infer "
-                            "information not explicitly stated. If nothing "
-                            "relevant is found, return an empty array []."
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": (
-                            f"Customer messages:\n{transcript}\n\nReturn a JSON array only."
-                        ),
-                    },
-                ],
-                temperature=0,
-                max_tokens=200,
-            )
+                client = AsyncOpenAI(
+                    api_key=settings.deepseek.api_key.get_secret_value(),
+                    base_url=settings.deepseek.base_url,
+                )
+                response = await client.chat.completions.create(
+                    model=settings.deepseek.model,
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=200,
+                )
+            else:
+                from openai import AsyncAzureOpenAI
+
+                client = AsyncAzureOpenAI(
+                    azure_endpoint=settings.azure_openai.endpoint,
+                    api_key=settings.azure_openai.api_key.get_secret_value(),
+                    api_version=settings.azure_openai.api_version,
+                )
+                response = await client.chat.completions.create(
+                    model=settings.azure_openai.model,
+                    messages=messages,
+                    temperature=0,
+                    max_tokens=200,
+                )
             raw = response.choices[0].message.content or "[]"
             # Strip markdown code fences if present
             raw = (

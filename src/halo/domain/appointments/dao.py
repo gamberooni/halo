@@ -59,7 +59,14 @@ class AppointmentDAO:
     ) -> list[Appointment]:
         stmt = (
             select(AppointmentORM)
-            .where(AppointmentORM.status.in_(["confirmed", "pending_confirmation"]))
+            .where(
+                AppointmentORM.status.in_(
+                    [
+                        AppointmentStatus.CONFIRMED.value,
+                        AppointmentStatus.PENDING_CONFIRMATION.value,
+                    ]
+                )
+            )
             .where(AppointmentORM.start_time < end)
             .where(AppointmentORM.end_time > start)
             .order_by(AppointmentORM.start_time)

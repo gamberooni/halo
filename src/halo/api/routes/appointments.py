@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime
 
@@ -135,7 +136,7 @@ async def create_appointment(
     out = AppointmentOut.from_domain(
         result,
         dry_run=dry_run,
-        customer_name=body.customer_name or body.customer_email if body.customer_email else None,
+        customer_name=body.customer_name or (body.customer_email if body.customer_email else None),
         customer_email=body.customer_email,
         customer_phone=body.customer_phone,
     )
@@ -176,26 +177,26 @@ async def list_appointments(
     employee_ids = {a.employee_id for a in appointments if a.employee_id}
     svc_ids = {a.service_id for a in appointments if a.service_id}
 
-    customer_map: dict[str, Customer | None] = {}
-    for cid in customer_ids:
+    async def _safe_get(svc, id: str) -> tuple[str, Customer | Employee | Service | None]:
         try:
-            customer_map[cid] = await customer_svc.get(cid)
+            return id, await svc.get(id)
         except ValueError:
-            customer_map[cid] = None
+            return id, None
+
+    customer_map: dict[str, Customer | None] = {}
+    if customer_ids:
+        results = await asyncio.gather(*[_safe_get(customer_svc, cid) for cid in customer_ids])
+        customer_map = dict(results)
 
     employee_map: dict[str, Employee | None] = {}
-    for eid in employee_ids:
-        try:
-            employee_map[eid] = await employee_svc.get(eid)
-        except ValueError:
-            employee_map[eid] = None
+    if employee_ids:
+        results = await asyncio.gather(*[_safe_get(employee_svc, eid) for eid in employee_ids])
+        employee_map = dict(results)
 
     service_map: dict[str, Service | None] = {}
-    for sid in svc_ids:
-        try:
-            service_map[sid] = await svc_svc.get(sid)
-        except ValueError:
-            service_map[sid] = None
+    if svc_ids:
+        results = await asyncio.gather(*[_safe_get(svc_svc, sid) for sid in svc_ids])
+        service_map = dict(results)
 
     enriched = []
     for a in appointments:
