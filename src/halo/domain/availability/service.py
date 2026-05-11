@@ -23,6 +23,7 @@ from halo.domain.closures.dao import BusinessClosureDAO
 from halo.domain.closures.models import BusinessClosure
 from halo.domain.leaves.dao import EmployeeLeaveDAO
 from halo.domain.leaves.models import EmployeeLeave
+from halo.exceptions import BadRequestError
 
 _MAX_CALENDAR_RANGE_DAYS = 42
 
@@ -225,7 +226,7 @@ class AvailabilityService:
     ) -> list[CalendarBlock]:
         delta = (to_date - from_date).days
         if delta < 0 or delta > _MAX_CALENDAR_RANGE_DAYS:
-            raise ValueError(
+            raise BadRequestError(
                 f"Calendar range must be between 0 and {_MAX_CALENDAR_RANGE_DAYS} days"
             )
 

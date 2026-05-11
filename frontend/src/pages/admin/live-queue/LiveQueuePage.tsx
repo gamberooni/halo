@@ -7,6 +7,7 @@ import TakeoverPanel from "./TakeoverPanel";
 import { useAuth } from "../../../lib/auth";
 import type { OutletRef } from "../../../types/models";
 import { PLATFORM_LABELS } from "../../../types/platform";
+import { FUSE_THRESHOLD } from "../../../lib/constants";
 
 interface Conversation {
   id: string;
@@ -125,7 +126,7 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
   const fuse = useMemo(
     () => new Fuse(conversations, {
       keys: ["customer_name", "customer_email", "customer_phone"],
-      threshold: 0.3,
+      threshold: FUSE_THRESHOLD,
     }),
     [conversations],
   );

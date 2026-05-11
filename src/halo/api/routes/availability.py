@@ -20,6 +20,7 @@ from halo.api.models.availability import (
 )
 from halo.api.models.errors import ErrorDetail
 from halo.domain.availability.service import AvailabilityService
+from halo.exceptions import NotFoundError
 
 router = APIRouter(tags=["availability"])
 
@@ -50,19 +51,13 @@ async def create_availability_rule(
     body: AvailabilityRuleCreate,
     service: AvailabilityService = Depends(get_availability_service),
 ) -> AvailabilityRuleOut:
-    try:
-        rule = await service.add_rule(
-            body.day_of_week,
-            body.start_time,
-            body.end_time,
-            employee_id=body.employee_id,
-            service_ids=body.service_ids,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    rule = await service.add_rule(
+        body.day_of_week,
+        body.start_time,
+        body.end_time,
+        employee_id=body.employee_id,
+        service_ids=body.service_ids,
+    )
     return AvailabilityRuleOut.from_domain(rule)
 
 
@@ -78,12 +73,7 @@ async def delete_availability_rule(
 ) -> None:
     deleted = await service.delete_rule(rule_id)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Availability rule {rule_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Availability rule {rule_id} not found")
 
 
 @router.post(
@@ -95,20 +85,14 @@ async def create_schedule(
     body: ScheduleCreate,
     service: AvailabilityService = Depends(get_availability_service),
 ) -> ScheduleOut:
-    try:
-        schedule = await service.add_schedule(
-            body.employee_id,
-            body.date,
-            body.start_time,
-            body.end_time,
-            service_ids=body.service_ids,
-            notes=body.notes,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    schedule = await service.add_schedule(
+        body.employee_id,
+        body.date,
+        body.start_time,
+        body.end_time,
+        service_ids=body.service_ids,
+        notes=body.notes,
+    )
     return ScheduleOut.from_domain(schedule)
 
 
@@ -135,12 +119,7 @@ async def delete_schedule(
 ) -> None:
     deleted = await service.delete_schedule(schedule_id)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Schedule {schedule_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Schedule {schedule_id} not found")
 
 
 @router.post(
@@ -152,20 +131,14 @@ async def create_override(
     body: OverrideCreate,
     service: AvailabilityService = Depends(get_availability_service),
 ) -> OverrideOut:
-    try:
-        override = await service.add_override(
-            body.employee_id,
-            body.date,
-            is_day_off=body.is_day_off,
-            start_time=body.start_time,
-            end_time=body.end_time,
-            notes=body.notes,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    override = await service.add_override(
+        body.employee_id,
+        body.date,
+        is_day_off=body.is_day_off,
+        start_time=body.start_time,
+        end_time=body.end_time,
+        notes=body.notes,
+    )
     return OverrideOut.from_domain(override)
 
 
@@ -192,12 +165,7 @@ async def delete_override(
 ) -> None:
     deleted = await service.delete_override(override_id)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Override {override_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Override {override_id} not found")
 
 
 @router.get("/availability/calendar", dependencies=[Depends(require_outlet_admin_or_admin)])

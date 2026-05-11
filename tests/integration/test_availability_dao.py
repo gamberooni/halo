@@ -18,6 +18,7 @@ from halo.domain.availability.models import (
     EmployeeSchedule,
     AvailabilityOverride,
 )
+from halo.exceptions import ConflictError
 from halo.domain.availability.service import AvailabilityService
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.models import Employee
@@ -65,7 +66,7 @@ class TestEmployeeScheduleDAO:
             start_time="09:00",
             end_time="17:00",
         )
-        with pytest.raises(ValueError):
+        with pytest.raises(ConflictError):
             await dao.create(dup)
 
     async def test_list_by_range_filters_by_date(self, session: AsyncSession, emp_id: str):
@@ -127,7 +128,7 @@ class TestAvailabilityOverrideDAO:
         dao = AvailabilityOverrideDAO(session)
         await dao.create(AvailabilityOverride.new(emp_id, date(2026, 6, 3), is_day_off=True))
         dup = AvailabilityOverride.new(emp_id, date(2026, 6, 3), is_day_off=True)
-        with pytest.raises(ValueError):
+        with pytest.raises(ConflictError):
             await dao.create(dup)
 
     async def test_get_for_date_returns_none_when_missing(self, session: AsyncSession, emp_id: str):

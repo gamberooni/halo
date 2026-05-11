@@ -74,6 +74,6 @@ class Appointment(BaseModel):
         )
 
 
-class ConflictError(BaseModel):
+class AppointmentConflict(BaseModel):
     conflicting_appointment: Appointment
     message: str

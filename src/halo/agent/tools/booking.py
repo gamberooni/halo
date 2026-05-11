@@ -6,7 +6,7 @@ from pydantic_ai import RunContext
 
 from halo.agent._error import _friendly_error
 from halo.deps import BookingDeps
-from halo.domain.appointments.models import ConflictError
+from halo.exceptions import ConflictError, NotFoundError
 
 
 async def _outlet_label(ctx: RunContext[BookingDeps]) -> str:
@@ -18,7 +18,7 @@ async def _outlet_label(ctx: RunContext[BookingDeps]) -> str:
     try:
         outlet = await svc.get(ctx.deps.outlet_id)
         return f" at **{outlet.name}**"
-    except ValueError:
+    except NotFoundError:
         return ""
 
 
@@ -56,7 +56,7 @@ async def find_available_employees(
 
     try:
         results = await ctx.deps.smart_booking.find_available_employees(service_id, target_date)
-    except ValueError as e:
+    except (NotFoundError, Exception) as e:
         return _friendly_error(e)
 
     if not results:
@@ -113,11 +113,10 @@ async def smart_book(
             pending_confirmation=ctx.deps.pending_confirmation,
             dry_run=dry_run,
         )
-    except ValueError as e:
+    except ConflictError as e:
+        return f"Cannot book: {e.message}"
+    except Exception as e:
         return _friendly_error(e)
-
-    if isinstance(result, ConflictError):
-        return f"Cannot book: {result.message}"
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
     outlet = await _outlet_label(ctx)
@@ -163,11 +162,10 @@ async def smart_book_any(
             pending_confirmation=ctx.deps.pending_confirmation,
             dry_run=dry_run,
         )
-    except ValueError as e:
+    except ConflictError as e:
+        return f"Cannot book: {e.message}"
+    except Exception as e:
         return _friendly_error(e)
-
-    if isinstance(result, ConflictError):
-        return f"Cannot book: {result.message}"
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
     outlet = await _outlet_label(ctx)
@@ -197,18 +195,20 @@ async def create_appointment(
     end = datetime.fromisoformat(end_time)
     dry_run = ctx.deps.dry_run
 
-    result = await ctx.deps.booking.create(
-        title,
-        start,
-        end,
-        description,
-        outlet_id=ctx.deps.outlet_id,
-        pending_confirmation=ctx.deps.pending_confirmation,
-        dry_run=dry_run,
-    )
-
-    if isinstance(result, ConflictError):
-        return f"Cannot book: {result.message}"
+    try:
+        result = await ctx.deps.booking.create(
+            title,
+            start,
+            end,
+            description,
+            outlet_id=ctx.deps.outlet_id,
+            pending_confirmation=ctx.deps.pending_confirmation,
+            dry_run=dry_run,
+        )
+    except ConflictError as e:
+        return f"Cannot book: {e.message}"
+    except Exception as e:
+        return _friendly_error(e)
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""
     outlet = await _outlet_label(ctx)
@@ -229,7 +229,7 @@ async def cancel_appointment(ctx: RunContext[BookingDeps], appointment_id: str) 
 
     try:
         result = await ctx.deps.booking.cancel(appointment_id, dry_run=dry_run)
-    except ValueError as e:
+    except Exception as e:
         return _friendly_error(e)
 
     prefix = "DRY RUN — no changes were made. " if dry_run else ""

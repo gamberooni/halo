@@ -5,13 +5,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, UTC
 
 import jwt
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.auth._password import hash_password, verify_password
-from halo.domain.auth.dao import UserDAO
+from halo.domain.auth.dao import TokenBlacklistDAO, UserDAO
 from halo.domain.auth.models import User
-from halo.infrastructure.orm import TokenBlacklist as TokenBlacklistORM
+from halo.exceptions import BadRequestError
 from halo.settings import settings
 
 
@@ -45,9 +44,9 @@ class AuthService:
     async def authenticate(self, email: str, password: str) -> User:
         user = await self._dao.get_by_email(email)
         if user is None or not verify_password(password, user.password_hash):
-            raise ValueError("Invalid email or password")
+            raise BadRequestError("Invalid email or password")
         if not user.is_active:
-            raise ValueError("Invalid email or password")
+            raise BadRequestError("Invalid email or password")
         return user
 
     def create_access_token(self, user: User) -> str:
@@ -73,9 +72,7 @@ class AuthService:
         return jwt.encode(payload, settings.auth.secret_key, algorithm=settings.auth.algorithm)
 
     async def blacklist_token(self, jti: str, expires_at: datetime) -> None:
-        entry = TokenBlacklistORM(jti=jti, expires_at=expires_at)
-        self.session.add(entry)
-        await self.session.commit()
+        await TokenBlacklistDAO(self.session).blacklist(jti, expires_at)
 
     async def verify_access_token(self, token: str) -> User:
         try:
@@ -83,31 +80,25 @@ class AuthService:
                 token, settings.auth.secret_key, algorithms=[settings.auth.algorithm]
             )
         except jwt.ExpiredSignatureError:
-            raise ValueError("Token has expired") from None
+            raise BadRequestError("Token has expired") from None
         except jwt.InvalidTokenError:
-            raise ValueError("Invalid token") from None
+            raise BadRequestError("Invalid token") from None
 
         if payload.get("type") != "access":
-            raise ValueError("Invalid token type")
+            raise BadRequestError("Invalid token type")
 
         jti = payload.get("jti")
         if jti is not None:
-            result = await self.session.execute(
-                select(TokenBlacklistORM).where(
-                    TokenBlacklistORM.jti == jti,
-                    TokenBlacklistORM.expires_at > datetime.now(UTC),
-                )
-            )
-            if result.scalar_one_or_none() is not None:
-                raise ValueError("Token has been revoked")
+            if await TokenBlacklistDAO(self.session).is_blacklisted(jti):
+                raise BadRequestError("Token has been revoked")
 
         user_id = payload.get("sub")
         if user_id is None:
-            raise ValueError("Invalid token payload")
+            raise BadRequestError("Invalid token payload")
 
         user = await self._dao.get_by_id(user_id)
         if user is None:
-            raise ValueError("User not found")
+            raise BadRequestError("User not found")
         return user
 
     async def verify_refresh_token(self, token: str) -> User:
@@ -116,36 +107,30 @@ class AuthService:
                 token, settings.auth.secret_key, algorithms=[settings.auth.algorithm]
             )
         except jwt.ExpiredSignatureError:
-            raise ValueError("Refresh token has expired") from None
+            raise BadRequestError("Refresh token has expired") from None
         except jwt.InvalidTokenError:
-            raise ValueError("Invalid refresh token") from None
+            raise BadRequestError("Invalid refresh token") from None
 
         if payload.get("type") != "refresh":
-            raise ValueError("Invalid token type")
+            raise BadRequestError("Invalid token type")
 
         jti = payload.get("jti")
         if jti is not None:
-            result = await self.session.execute(
-                select(TokenBlacklistORM).where(
-                    TokenBlacklistORM.jti == jti,
-                    TokenBlacklistORM.expires_at > datetime.now(UTC),
-                )
-            )
-            if result.scalar_one_or_none() is not None:
-                raise ValueError("Token has been revoked")
+            if await TokenBlacklistDAO(self.session).is_blacklisted(jti):
+                raise BadRequestError("Token has been revoked")
 
         user_id = payload.get("sub")
         if user_id is None:
-            raise ValueError("Invalid token payload")
+            raise BadRequestError("Invalid token payload")
 
         user = await self._dao.get_by_id(user_id)
         if user is None:
-            raise ValueError("User not found")
+            raise BadRequestError("User not found")
         return user
 
     async def change_password(self, user: User, current_password: str, new_password: str) -> None:
         if not verify_password(current_password, user.password_hash):
-            raise ValueError("Current password is incorrect")
+            raise BadRequestError("Current password is incorrect")
         user.password_hash = hash_password(new_password)
         user.must_change_password = False
         await self._dao.update(user)
@@ -153,7 +138,7 @@ class AuthService:
     async def reset_password(self, user_id: str, new_password: str) -> None:
         user = await self._dao.get_by_id(user_id)
         if user is None:
-            raise ValueError(f"User {user_id} not found")
+            raise BadRequestError(f"User {user_id} not found")
         user.password_hash = hash_password(new_password)
         user.must_change_password = True
         await self._dao.update(user)

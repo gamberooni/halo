@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import api from "../../../api/axios-instance";
 import { Button, Input, Dialog } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
 import type { Customer, MergePreview } from "./types";
 
 export function MergeDialog({
@@ -32,7 +33,8 @@ export function MergeDialog({
     try {
       const res = await api.get("/customers", { params: { search: query } });
       setSearchResults(res.data.filter((c: Customer) => c.id !== customer.id));
-    } catch {
+    } catch (e) {
+      console.error("Customer search failed", e);
       toast.error("Search failed");
       setSearchResults([]);
     } finally {
@@ -52,7 +54,7 @@ export function MergeDialog({
       setPreview(res.data);
       setStep("preview");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to load preview";
+      const msg = extractApiError(err, "Failed to load preview");
       setError(msg);
     } finally {
       setLoading(false);
@@ -72,7 +74,7 @@ export function MergeDialog({
       onRefresh();
       onClose();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to merge";
+      const msg = extractApiError(err, "Failed to merge");
       setError(msg);
     } finally {
       setLoading(false);

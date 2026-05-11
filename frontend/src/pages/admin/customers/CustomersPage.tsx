@@ -9,6 +9,8 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuSeparator,
 } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
+import { FUSE_THRESHOLD } from "../../../lib/constants";
 import type { Customer } from "./types";
 import { CustomerChatHistorySheet } from "./CustomerChatHistorySheet";
 import { OptOutSection } from "./OptOutSection";
@@ -38,7 +40,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
   const [savingProfile, setSavingProfile] = useState(false);
 
   const fuse = useMemo(
-    () => new Fuse(customers, { keys: ["name", "email", "phone"], threshold: 0.3 }),
+    () => new Fuse(customers, { keys: ["name", "email", "phone"], threshold: FUSE_THRESHOLD }),
     [customers],
   );
 
@@ -251,7 +253,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                           setEditingProfile(false);
                           fetchCustomers();
                         } catch (err: unknown) {
-                          const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to save";
+                          const msg = extractApiError(err, "Failed to save");
                           setEditProfileError(msg);
                         } finally {
                           setSavingProfile(false);

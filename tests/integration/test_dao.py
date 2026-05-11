@@ -8,6 +8,7 @@ from halo.domain.appointments.models import Appointment, AppointmentStatus
 from halo.domain.availability.models import AvailabilityRule
 from halo.domain.appointments.dao import AppointmentDAO
 from halo.domain.availability.dao import AvailabilityRuleDAO
+from halo.exceptions import ConflictError
 
 TZ = timezone(timedelta(hours=-4))
 
@@ -53,7 +54,7 @@ class TestAppointmentDAO:
         appt = Appointment.new("Meeting", _dt(10), _dt(11))
         await appt_dao.create(appt)
         await appt_dao.cancel(appt.id)
-        with pytest.raises(ValueError, match="already cancelled"):
+        with pytest.raises(ConflictError, match="already cancelled"):
             await appt_dao.cancel(appt.id)
 
     async def test_list_confirmed_in_range(self, appt_dao: AppointmentDAO):

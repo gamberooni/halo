@@ -11,30 +11,34 @@ interface DevUser {
   password: string;
 }
 
+// Dev passwords are read from VITE_DEV_PASSWORD (set in .env.local, gitignored).
+// All dev users share the same seeded password. Never commit real credentials here.
+const DEV_PASSWORD = import.meta.env.VITE_DEV_PASSWORD as string | undefined ?? "";
+
 const DEV_USERS: DevUser[] = [
   {
     label: "Global Admin",
     role: "admin",
     email: "admin@glowspa.com",
-    password: "glowspa2026",
+    password: DEV_PASSWORD,
   },
   {
     label: "Outlet Admin — KLCC",
     role: "outlet_admin",
     email: "manager.klcc@glowspa.com",
-    password: "glowspa2026",
+    password: DEV_PASSWORD,
   },
   {
     label: "Outlet Admin — KLCC + Bangsar",
     role: "outlet_admin",
     email: "manager.multi@glowspa.com",
-    password: "glowspa2026",
+    password: DEV_PASSWORD,
   },
   {
     label: "Staff (Aisha)",
     role: "staff",
     email: "staff.aisha@glowspa.com",
-    password: "glowspa2026",
+    password: DEV_PASSWORD,
   },
 ];
 

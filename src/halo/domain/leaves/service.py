@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.leaves.dao import EmployeeLeaveDAO
 from halo.domain.leaves.models import EmployeeLeave, LeaveType
+from halo.exceptions import NotFoundError
 
 
 @dataclass
@@ -32,7 +33,7 @@ class EmployeeLeaveService:
         emp_dao = EmployeeDAO(self.session)
         emp = await emp_dao.get_by_id(employee_id)
         if emp is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         leave = EmployeeLeave.new(
             employee_id=employee_id,
             from_date=from_date,

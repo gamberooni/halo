@@ -5,6 +5,7 @@ import pytest
 from halo.domain.customers.dao import CustomerLinkDAO
 from halo.domain.customers.models import Customer
 from halo.domain.customers.service import CustomerService
+from halo.exceptions import BadRequestError, ConflictError, NotFoundError
 
 
 class TestCustomerServiceLinkResolution:
@@ -98,7 +99,7 @@ class TestCustomerServiceLinkResolution:
 
     async def test_get_not_found_raises(self, session):
         svc = CustomerService(session=session)
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await svc.get("nonexistent")
 
 
@@ -119,7 +120,7 @@ class TestCustomerServiceLinkOperations:
         await customer_dao.create(c1)
 
         svc = CustomerService(session=session)
-        with pytest.raises(ValueError, match="itself"):
+        with pytest.raises(BadRequestError, match="itself"):
             await svc.link(c1.id, c1.id, None)
 
     async def test_link_already_linked_raises(self, session, customer_dao):
@@ -132,7 +133,7 @@ class TestCustomerServiceLinkOperations:
 
         svc = CustomerService(session=session)
         await svc.link(c1.id, c2.id, None)
-        with pytest.raises(ValueError, match="already linked"):
+        with pytest.raises(ConflictError, match="already linked"):
             await svc.link(c3.id, c2.id, None)
 
     async def test_unlink_removes_relationship(self, session, customer_dao):
@@ -154,7 +155,7 @@ class TestCustomerServiceLinkOperations:
         await customer_dao.create(c1)
 
         svc = CustomerService(session=session)
-        with pytest.raises(ValueError, match="not currently linked"):
+        with pytest.raises(ConflictError, match="not currently linked"):
             await svc.unlink(c1.id)
 
     async def test_get_linked_returns_aliases(self, session, customer_dao):
@@ -176,5 +177,5 @@ class TestCustomerServiceLinkOperations:
 
     async def test_get_linked_none_found_raises(self, session):
         svc = CustomerService(session=session)
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await svc.get_linked("nonexistent")

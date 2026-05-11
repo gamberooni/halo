@@ -22,6 +22,7 @@ from halo.domain.leaves.service import EmployeeLeaveService
 from halo.domain.outlets.service import OutletService
 from halo.domain.services.service import ServiceService
 from halo.domain.smart_booking.service import SmartBookingService
+from halo.exceptions import BadRequestError, ForbiddenError
 from halo.infrastructure.database import Database
 from halo.settings import settings
 
@@ -118,7 +119,7 @@ async def get_current_user(
 
     try:
         user = await auth_svc.verify_access_token(token)
-    except ValueError:
+    except BadRequestError:
         raise HTTPException(status_code=401, detail="Invalid or expired token") from None
     return user
 
@@ -172,3 +173,10 @@ async def get_leave_service(
     session: AsyncSession = Depends(get_db),
 ) -> EmployeeLeaveService:
     return EmployeeLeaveService(session=session)
+
+
+async def verify_outlet_access(outlet_id: str, current_user: User) -> None:
+    """Raise ForbiddenError if current_user (outlet_admin or staff) is not assigned to outlet_id."""
+    if current_user.role in (UserRole.OUTLET_ADMIN, UserRole.STAFF):
+        if outlet_id not in current_user.outlet_ids:
+            raise ForbiddenError("You do not have access to this outlet")

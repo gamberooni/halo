@@ -273,7 +273,7 @@ class TestRealConflictReturns409:
             json={"start_time": _iso(_dt(14, 15))},
         )
         assert resp.status_code == 409, resp.text
-        assert resp.json()["detail"]["code"] == "CONFLICT"
+        assert resp.json()["code"] == "CONFLICT"
 
 
 # ---------------------------------------------------------------------------
@@ -462,7 +462,7 @@ class TestEditCancelledAppointmentReturns404:
             json={"title": "Edited"},
         )
         assert resp.status_code == 404, resp.text
-        assert resp.json()["detail"]["code"] == "NOT_FOUND"
+        assert resp.json()["code"] == "NOT_FOUND"
 
 
 # ---------------------------------------------------------------------------

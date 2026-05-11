@@ -18,6 +18,7 @@ from halo.api.models.templates import (
     UpdateSnippetRequest,
 )
 from halo.domain.templates.service import TemplateService
+from halo.exceptions import NotFoundError
 
 router = APIRouter(prefix="/admin/templates", tags=["templates"])
 logger = logging.getLogger(__name__)
@@ -207,7 +208,7 @@ async def get_snippet(
 ):
     snippet = await template_svc.get_snippet(snippet_id)
     if snippet is None:
-        raise HTTPException(status_code=404, detail="Snippet not found")
+        raise NotFoundError("Snippet not found")
     return _snippet_to_out(snippet)
 
 
@@ -221,16 +222,13 @@ async def update_snippet(
     body: UpdateSnippetRequest,
     template_svc: TemplateService = Depends(get_template_service),
 ):
-    try:
-        snippet = await template_svc.update_snippet(
-            snippet_id=snippet_id,
-            title=body.title,
-            category=body.category,
-            content=body.content,
-            locale=body.locale,
-        )
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Snippet not found") from None
+    snippet = await template_svc.update_snippet(
+        snippet_id=snippet_id,
+        title=body.title,
+        category=body.category,
+        content=body.content,
+        locale=body.locale,
+    )
     return _snippet_to_out(snippet)
 
 
@@ -242,8 +240,5 @@ async def delete_snippet(
     snippet_id: str,
     template_svc: TemplateService = Depends(get_template_service),
 ):
-    try:
-        await template_svc.deactivate_snippet(snippet_id)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Snippet not found") from None
+    await template_svc.deactivate_snippet(snippet_id)
     return {"detail": "Snippet deactivated"}

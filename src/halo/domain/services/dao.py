@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.services.models import Service
+from halo.exceptions import NotFoundError
 from halo.infrastructure.orm import Service as ServiceORM
 
 
@@ -34,7 +35,7 @@ class ServiceDAO:
     async def update(self, service: Service) -> Service:
         row = await self.session.get(ServiceORM, service.id)
         if row is None:
-            raise ValueError(f"Service {service.id} not found")
+            raise NotFoundError(f"Service {service.id} not found")
         row.name = service.name
         row.description = service.description
         row.duration_minutes = service.duration_minutes

@@ -45,11 +45,12 @@ export function PendingBanner({
                 <>
                   <Button
                     onClick={async () => {
-                      try {
-                        await api.post(`/appointments/${a.id}/confirm`);
-                        await onRefresh();
-                      } catch {
-                        toast.error("Failed to confirm appointment");
+                        try {
+                          await api.post(`/appointments/${a.id}/confirm`);
+                          await onRefresh();
+                        } catch (e) {
+                          console.error("Failed to confirm appointment", e);
+                          toast.error("Failed to confirm appointment");
                       }
                     }}
                   >
@@ -59,11 +60,12 @@ export function PendingBanner({
                     variant="destructive"
                     onClick={() => {
                       onConfirm(async () => {
-                        try {
-                          await api.delete(`/appointments/${a.id}`);
-                          await onRefresh();
-                        } catch {
-                          toast.error("Failed to decline appointment");
+                          try {
+                            await api.delete(`/appointments/${a.id}`);
+                            await onRefresh();
+                          } catch (e) {
+                            console.error("Failed to decline appointment", e);
+                            toast.error("Failed to decline appointment");
                         }
                       });
                     }}

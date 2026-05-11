@@ -9,7 +9,6 @@ from pydantic_ai.messages import (
     TextPart,
     UserPromptPart,
 )
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.chat.dao import ConversationDAO, MessageDAO
@@ -20,43 +19,17 @@ from halo.domain.chat.models import (
     MessageRole,
     Platform,
 )
+from halo.exceptions import NotFoundError
 
 
 async def _resolve_outlet_for_customer(customer_id: str, session: AsyncSession) -> str | None:
     """Return the outlet_id from the customer's most recent confirmed appointment."""
-    from halo.infrastructure.orm import Appointment as AppointmentORM
-    from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
-
-    result = await session.execute(
-        select(AppointmentORM)
-        .where(AppointmentORM.customer_id == customer_id)
-        .where(AppointmentORM.status == "confirmed")
-        .order_by(AppointmentORM.start_time.desc())
-        .limit(1)
-    )
-    appt = result.scalar_one_or_none()
-    if appt is None or appt.employee_id is None:
-        return None
-    outlet_result = await session.execute(
-        select(EmployeeOutletORM.outlet_id)
-        .where(EmployeeOutletORM.employee_id == appt.employee_id)
-        .limit(1)
-    )
-    row = outlet_result.one_or_none()
-    return row[0] if row else None
+    return await ConversationDAO(session).resolve_outlet_for_customer(customer_id)
 
 
 async def detect_outlet_in_message(content: str, session: AsyncSession) -> str | None:
     """Return an outlet_id if the message explicitly names a known outlet."""
-    from halo.infrastructure.orm import Outlet as OutletORM
-
-    result = await session.execute(select(OutletORM).where(OutletORM.is_active.is_(True)))
-    outlets = result.scalars().all()
-    content_lower = content.lower()
-    for outlet in outlets:
-        if outlet.name.lower() in content_lower:
-            return outlet.id
-    return None
+    return await ConversationDAO(session).find_outlet_by_name_in_content(content)
 
 
 @dataclass
@@ -120,7 +93,7 @@ class ChatService:
     async def get_conversation(self, conversation_id: str) -> Conversation:
         conversation = await self._conv_dao.get_by_id(conversation_id)
         if conversation is None:
-            raise ValueError(f"Conversation {conversation_id} not found")
+            raise NotFoundError(f"Conversation {conversation_id} not found")
         return conversation
 
     async def update_status(self, conversation_id: str, status: ConversationStatus) -> Conversation:

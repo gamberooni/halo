@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, type FormEvent } from "react";
 import { Shield } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { RequireRole } from "../../../lib/auth";
+import { COPY_FEEDBACK_DURATION_MS } from "../../../lib/constants";
 import {
   Button,
   Input,
@@ -97,7 +98,7 @@ function PasswordField({
     if (!value) return;
     await copyToClipboard(value);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), COPY_FEEDBACK_DURATION_MS);
   }
 
   return (
@@ -288,7 +289,7 @@ export default function UsersPage() {
   async function handleCopyResetPassword() {
     await copyToClipboard(resetPassword);
     setResetCopied(true);
-    setTimeout(() => setResetCopied(false), 2000);
+    setTimeout(() => setResetCopied(false), COPY_FEEDBACK_DURATION_MS);
   }
 
   return (

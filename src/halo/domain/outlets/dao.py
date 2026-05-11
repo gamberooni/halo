@@ -8,10 +8,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.outlets.models import Outlet
-from halo.infrastructure.orm import Outlet as OutletORM
+from halo.exceptions import DuplicateError, NotFoundError
+from halo.infrastructure.orm import Employee as EmployeeORM
 from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+from halo.infrastructure.orm import Outlet as OutletORM
 from halo.infrastructure.orm import OutletService as OutletServiceORM
 from halo.infrastructure.orm import Service as ServiceORM
+from halo.infrastructure.orm import User as UserORM
 
 
 def _outlet_from_row(row: OutletORM) -> Outlet:
@@ -38,7 +41,7 @@ class OutletDAO:
             await self.session.flush()
         except IntegrityError as e:
             await self.session.rollback()
-            raise ValueError(f"Outlet with name '{outlet.name}' already exists") from e
+            raise DuplicateError(f"Outlet with name '{outlet.name}' already exists") from e
 
         # Seed outlet_services: copy all active global services into this outlet's set
         active_services = await self.session.execute(
@@ -104,7 +107,7 @@ class OutletDAO:
     ) -> Outlet:
         row = await self.session.get(OutletORM, outlet_id)
         if row is None:
-            raise ValueError(f"Outlet {outlet_id} not found")
+            raise NotFoundError(f"Outlet {outlet_id} not found")
         if name is not None:
             row.name = name
         if address is not None:
@@ -117,7 +120,7 @@ class OutletDAO:
             await self.session.commit()
         except IntegrityError as e:
             await self.session.rollback()
-            raise ValueError(f"Outlet with name '{name}' already exists") from e
+            raise DuplicateError(f"Outlet with name '{name}' already exists") from e
         await self.session.refresh(row)
         return _outlet_from_row(row)
 
@@ -147,3 +150,38 @@ class OutletDAO:
             select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
         )
         return [row[0] for row in result.all()]
+
+    async def get_outlet_admin_email(self, outlet_id: str) -> str | None:
+        """Return the email of the outlet_admin user linked to this outlet, if any."""
+        stmt = (
+            select(UserORM.email)
+            .join(EmployeeORM, UserORM.employee_id == EmployeeORM.id)
+            .join(EmployeeOutletORM, EmployeeORM.id == EmployeeOutletORM.employee_id)
+            .where(EmployeeOutletORM.outlet_id == outlet_id)
+            .where(UserORM.role == "outlet_admin")
+            .where(UserORM.is_active.is_(True))
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        row = result.first()
+        return row[0] if row else None
+
+    async def list_outlet_ids_for_employee(self, employee_id: str) -> list[str]:
+        """Return the outlet IDs the given employee is assigned to."""
+        result = await self.session.execute(
+            select(EmployeeOutletORM.outlet_id).where(EmployeeOutletORM.employee_id == employee_id)
+        )
+        return [row[0] for row in result.all()]
+
+    async def add_service_to_all_outlets(self, service_id: str) -> None:
+        """Add a new service to every existing outlet's service list (active by default)."""
+        outlets = await self.list_all(include_inactive=True)
+        for outlet in outlets:
+            self.session.add(
+                OutletServiceORM(
+                    outlet_id=outlet.id,
+                    service_id=service_id,
+                    is_active=True,
+                )
+            )
+        await self.session.commit()

@@ -197,9 +197,10 @@ describe("DevToolbar", () => {
       fireEvent.click(globalAdminBtn);
 
       await waitFor(() => {
+        // Password comes from VITE_DEV_PASSWORD env var (empty in test env)
         expect(mockApi.post).toHaveBeenCalledWith("/auth/login", {
           email: "admin@glowspa.com",
-          password: "glowspa2026",
+          password: import.meta.env.VITE_DEV_PASSWORD ?? "",
         });
       });
     });

@@ -5,13 +5,14 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from halo.domain.appointments.models import Appointment, ConflictError
+from halo.domain.appointments.models import Appointment
 from halo.domain.appointments.service import AppointmentService
 from halo.domain.availability.service import AvailabilityService
 from halo.domain.customers.service import CustomerService
 from halo.domain.employees.service import EmployeeService
 from halo.domain.services.service import ServiceService
 from halo.domain.smart_booking.models import EmployeeAvailability
+from halo.exceptions import BadRequestError, ConflictError
 
 
 @dataclass
@@ -58,7 +59,7 @@ class SmartBookingService:
         outlet_id: str | None = None,
         pending_confirmation: bool = False,
         dry_run: bool = False,
-    ) -> Appointment | ConflictError:
+    ) -> Appointment:
         service = await self._service_svc.get(service_id)
         end_time = start_time + timedelta(minutes=service.duration_minutes)
 
@@ -73,30 +74,24 @@ class SmartBookingService:
             if not has_slot:
                 continue
 
-            result = await self._appt_svc.create(
-                title=service.name,
-                start_time=start_time,
-                end_time=end_time,
-                employee_id=ea.employee.id,
-                customer_id=customer.id,
-                service_id=service.id,
-                outlet_id=outlet_id,
-                pending_confirmation=pending_confirmation,
-                dry_run=dry_run,
-            )
-            if not isinstance(result, ConflictError):
+            try:
+                result = await self._appt_svc.create(
+                    title=service.name,
+                    start_time=start_time,
+                    end_time=end_time,
+                    employee_id=ea.employee.id,
+                    customer_id=customer.id,
+                    service_id=service.id,
+                    outlet_id=outlet_id,
+                    pending_confirmation=pending_confirmation,
+                    dry_run=dry_run,
+                )
                 return result
+            except ConflictError:
+                continue
 
-        return ConflictError(
-            conflicting_appointment=Appointment(
-                id="",
-                title="",
-                start_time=start_time,
-                end_time=end_time,
-            ),
-            message=(
-                f"No employees are available for '{service.name}' at {start_time.strftime('%H:%M')}"
-            ),
+        raise ConflictError(
+            f"No employees are available for '{service.name}' at {start_time.strftime('%H:%M')}"
         )
 
     async def book(
@@ -110,13 +105,13 @@ class SmartBookingService:
         outlet_id: str | None = None,
         pending_confirmation: bool = False,
         dry_run: bool = False,
-    ) -> Appointment | ConflictError:
+    ) -> Appointment:
         service = await self._service_svc.get(service_id)
         employee = await self._employee_svc.get(employee_id)
 
         assigned = await self._employee_svc.list_services(employee_id)
         if service_id not in assigned:
-            raise ValueError(f"Employee {employee_id} is not assigned to service {service_id}")
+            raise BadRequestError(f"Employee {employee_id} is not assigned to service {service_id}")
 
         end_time = start_time + timedelta(minutes=service.duration_minutes)
 

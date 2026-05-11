@@ -6,15 +6,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from halo.agent import create_agent
 from halo.api.limiter import limiter
+from halo.exceptions import HaloError
 from halo.api.routes import appointments, availability
 from halo.api.routes import admin_users, app_config, auth, chat
 from halo.api.routes import customers, employees, services, smart_booking
@@ -69,6 +70,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await db.close()
 
 
+def _halo_error_handler(request: Request, exc: HaloError) -> JSONResponse:
+    from halo.api.models.errors import ErrorDetail
+
+    return JSONResponse(
+        status_code=exc.http_status,
+        content=ErrorDetail(code=exc.code, message=exc.message).model_dump(),
+    )
+
+
 def _init_dbos(app: FastAPI) -> None:
     from halo.domain.blasts import _dispatch  # noqa: F401
     from dbos import DBOS, DBOSConfig
@@ -89,6 +99,7 @@ def create_app() -> FastAPI:
 
     app.state.limiter = limiter
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(HaloError, _halo_error_handler)  # type: ignore[arg-type]
     app.add_middleware(SlowAPIMiddleware)
 
     app.add_middleware(

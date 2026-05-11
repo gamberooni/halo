@@ -57,7 +57,7 @@ class TestCreateAppointment:
             },
         )
         assert resp.status_code == 409
-        assert resp.json()["detail"]["code"] == "CONFLICT"
+        assert resp.json()["code"] == "CONFLICT"
 
     async def test_create_dry_run_returns_200_no_record(self, auth_client: httpx.AsyncClient):
         resp = await auth_client.post(

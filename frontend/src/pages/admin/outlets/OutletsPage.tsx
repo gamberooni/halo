@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import type { EmployeeRef } from "../../../types/models";
+import { FUSE_THRESHOLD } from "../../../lib/constants";
 
 interface Outlet {
   id: string;
@@ -51,7 +52,7 @@ export default function OutletsPage() {
   const [editError, setEditError] = useState("");
 
   const fuse = useMemo(
-    () => new Fuse(outlets, { keys: ["name", "address"], threshold: 0.3 }),
+    () => new Fuse(outlets, { keys: ["name", "address"], threshold: FUSE_THRESHOLD }),
     [outlets],
   );
   const displayedOutlets = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : outlets;
@@ -61,7 +62,8 @@ export default function OutletsPage() {
     try {
       const res = await api.get("/outlets", { params: { include_inactive: true } });
       setOutlets(res.data);
-    } catch {
+    } catch (e) {
+      console.error("Failed to load outlets", e);
       toast.error("Failed to load outlets");
     } finally {
       setIsLoading(false);
@@ -72,7 +74,8 @@ export default function OutletsPage() {
     try {
       const res = await api.get("/employees", { params: { include_inactive: false } });
       setEmployees(res.data);
-    } catch {
+    } catch (e) {
+      console.error("Failed to load employees", e);
       toast.error("Failed to load employees");
     }
   }
@@ -105,7 +108,8 @@ export default function OutletsPage() {
       setDetailOutlet(updated);
       setOutlets((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       toast("Outlet updated");
-    } catch {
+    } catch (e) {
+      console.error("Failed to save outlet changes", e);
       setEditError("Failed to save changes");
     }
   }
@@ -121,7 +125,8 @@ export default function OutletsPage() {
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
-    } catch {
+    } catch (e) {
+      console.error("Failed to load assigned employees", e);
       toast.error("Failed to load assigned employees");
       setAssignedEmployeeIds(new Set());
       setUnassignedEmployees([]);
@@ -132,7 +137,8 @@ export default function OutletsPage() {
         .filter((u) => u.role === "outlet_admin")
         .map((u) => ({ id: u.id, email: u.email, employee_id: u.employee_id }));
       setOutletAdminUsers(admins);
-    } catch {
+    } catch (e) {
+      console.error("Failed to load admin users", e);
       toast.error("Failed to load admin users");
       setOutletAdminUsers([]);
     }
@@ -176,8 +182,10 @@ export default function OutletsPage() {
       if (currentAdmin?.employee_id) {
         try {
           await api.delete(`/outlets/${detailOutlet.id}/employees/${currentAdmin.employee_id}`);
-        } catch {
-          // Old assignment may already not exist — ignore
+        } catch (err: unknown) {
+          // Ignore 404 — old assignment may already not exist
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status !== 404) throw err;
         }
       }
 
@@ -195,7 +203,8 @@ export default function OutletsPage() {
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
-    } catch {
+    } catch (e) {
+      console.error("Failed to change outlet admin", e);
       toast.error("Failed to change outlet admin");
     } finally {
       setChangingAdmin(false);

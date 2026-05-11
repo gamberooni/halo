@@ -8,6 +8,7 @@ from halo.domain.auth.service import (
     hash_password,
     verify_password,
 )
+from halo.exceptions import BadRequestError
 from halo.settings import settings
 from datetime import UTC
 
@@ -34,17 +35,17 @@ async def test_authenticate_wrong_password(auth_svc: AuthService):
 
     try:
         await auth_svc.authenticate("admin@example.com", "wrong")
-        raise AssertionError("Should have raised ValueError")
-    except ValueError as e:
+        raise AssertionError("Should have raised BadRequestError")
+    except BadRequestError as e:
         assert "Invalid" in str(e)
 
 
 async def test_authenticate_unknown_email(auth_svc: AuthService):
     try:
         await auth_svc.authenticate("nobody@example.com", "secret123")
-        raise AssertionError("Should have raised ValueError")
-    except ValueError:
-        pass
+        raise AssertionError("Should have raised BadRequestError")
+    except BadRequestError as e:
+        assert "Invalid" in str(e)
 
 
 async def test_create_and_verify_access_token(auth_svc: AuthService):
@@ -79,8 +80,8 @@ async def test_expired_access_token_rejected(auth_svc: AuthService):
 
     try:
         await auth_svc.verify_access_token(expired_token)
-        raise AssertionError("Should have raised ValueError")
-    except ValueError as e:
+        raise AssertionError("Should have raised BadRequestError")
+    except BadRequestError as e:
         assert "expired" in str(e).lower()
 
 
@@ -130,8 +131,8 @@ async def test_verify_refresh_token_rejects_blacklisted(auth_svc: AuthService):
 
     try:
         await auth_svc.verify_refresh_token(token)
-        raise AssertionError("Should have raised ValueError")
-    except ValueError as e:
+        raise AssertionError("Should have raised BadRequestError")
+    except BadRequestError as e:
         assert "revoked" in str(e).lower()
 
 
@@ -168,6 +169,6 @@ async def test_change_password_wrong_current(auth_svc: AuthService):
 
     try:
         await auth_svc.change_password(user, "wrong", "new_pass")
-        raise AssertionError("Should have raised ValueError")
-    except ValueError as e:
+        raise AssertionError("Should have raised BadRequestError")
+    except BadRequestError as e:
         assert "incorrect" in str(e).lower()

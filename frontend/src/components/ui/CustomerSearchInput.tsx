@@ -11,6 +11,7 @@ import {
   CommandList,
 } from "./command";
 import { cn } from "@/lib/utils";
+import { CUSTOMER_SEARCH_THRESHOLD, CUSTOMER_SEARCH_LIMIT } from "@/lib/constants";
 
 export function MultiSelectFilter<T extends { id: string; name: string }>({
   label,
@@ -132,6 +133,18 @@ interface Props {
   disabled?: boolean;
 }
 
+/**
+ * Searchable combobox for selecting a customer from a pre-loaded list.
+ *
+ * Uses Fuse.js for fuzzy matching (threshold: `CUSTOMER_SEARCH_THRESHOLD`,
+ * limit: `CUSTOMER_SEARCH_LIMIT`). Supports keyboard navigation (ArrowUp/Down,
+ * Enter, Escape) and an optional "+ Add new customer" action.
+ *
+ * @param customers  Full list of customers to search through.
+ * @param value      Currently selected customer or null.
+ * @param onChange   Called with the selected customer, or null to clear.
+ * @param onAddNew   Optional callback shown as a "+ Add new" option when no results match.
+ */
 export function CustomerSearchInput({
   customers,
   value,
@@ -150,17 +163,17 @@ export function CustomerSearchInput({
     () =>
       new Fuse(customers, {
         keys: ["name", "email", "phone"],
-        threshold: 0.4,
+        threshold: CUSTOMER_SEARCH_THRESHOLD,
         includeScore: true,
       }),
     [customers],
   );
 
   const results = useMemo<CustomerOption[]>(() => {
-    if (!query.trim()) return customers.slice(0, 8);
+    if (!query.trim()) return customers.slice(0, CUSTOMER_SEARCH_LIMIT);
     return fuse
       .search(query)
-      .slice(0, 8)
+      .slice(0, CUSTOMER_SEARCH_LIMIT)
       .map((r) => r.item);
   }, [query, fuse, customers]);
 

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.services.dao import ServiceDAO
 from halo.domain.services.models import Service
+from halo.exceptions import NotFoundError
 
 
 @dataclass
@@ -30,7 +31,7 @@ class ServiceService:
     async def get(self, service_id: str) -> Service:
         service = await self._dao.get_by_id(service_id)
         if service is None:
-            raise ValueError(f"Service {service_id} not found")
+            raise NotFoundError(f"Service {service_id} not found")
         return service
 
     async def list(self, include_inactive: bool = False) -> list[Service]:
@@ -45,7 +46,7 @@ class ServiceService:
     ) -> Service:
         service = await self._dao.get_by_id(service_id)
         if service is None:
-            raise ValueError(f"Service {service_id} not found")
+            raise NotFoundError(f"Service {service_id} not found")
         if name is not None:
             service.name = name
         if description is not None:
@@ -57,19 +58,19 @@ class ServiceService:
     async def deactivate(self, service_id: str) -> None:
         service = await self._dao.get_by_id(service_id)
         if service is None:
-            raise ValueError(f"Service {service_id} not found")
+            raise NotFoundError(f"Service {service_id} not found")
         await self._dao.deactivate(service_id)
 
     async def reactivate(self, service_id: str) -> None:
         service = await self._dao.get_by_id(service_id)
         if service is None:
-            raise ValueError(f"Service {service_id} not found")
+            raise NotFoundError(f"Service {service_id} not found")
         await self._dao.reactivate(service_id)
 
     async def delete(self, service_id: str) -> bool:
         service = await self._dao.get_by_id(service_id)
         if service is None:
-            raise ValueError(f"Service {service_id} not found")
+            raise NotFoundError(f"Service {service_id} not found")
         return await self._dao.delete(service_id)
 
     async def search_by_name(self, query: str) -> list[Service]:

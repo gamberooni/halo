@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from halo.exceptions import BadRequestError
+
 if TYPE_CHECKING:
     from halo.infrastructure.orm import EmployeeLeave as EmployeeLeaveORM
 
@@ -40,7 +42,7 @@ class EmployeeLeave(BaseModel):
         notes: str | None = None,
     ) -> EmployeeLeave:
         if to_date < from_date:
-            raise ValueError("to_date must be on or after from_date")
+            raise BadRequestError("to_date must be on or after from_date")
         return cls(
             id=str(uuid4()),
             employee_id=employee_id,

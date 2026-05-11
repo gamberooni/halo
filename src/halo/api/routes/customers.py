@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -30,7 +30,6 @@ from halo.api.models.customers import (
     MergeScanResult,
     MergeSuggestionOut,
 )
-from halo.api.models.errors import ErrorDetail
 from halo.domain.auth.models import User
 from halo.domain.customers.dao import CustomerLinkDAO
 from halo.domain.customers.detection import DuplicateDetectionService
@@ -38,7 +37,8 @@ from halo.domain.customers.insights import CustomerInsightsService
 from halo.domain.customers.merge_service import CustomerMergeService
 from halo.domain.customers.service import CustomerService
 from halo.domain.customers.suggestion_store import MergeSuggestionDAO
-from halo.infrastructure.orm import User as UserORM
+from halo.domain.auth.dao import UserDAO
+from halo.exceptions import NotFoundError
 
 router = APIRouter(prefix="/customers", tags=["customers"], dependencies=[Depends(require_staff)])
 
@@ -123,15 +123,9 @@ async def create_customer(
     body: CustomerCreate,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerOut:
-    try:
-        customer = await service.create(
-            name=body.name, email=body.email, phone=body.phone, notes=body.notes
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    customer = await service.create(
+        name=body.name, email=body.email, phone=body.phone, notes=body.notes
+    )
     return CustomerOut.from_domain(customer)
 
 
@@ -140,13 +134,7 @@ async def get_customer(
     customer_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerOut:
-    try:
-        customer = await service.get(customer_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    customer = await service.get(customer_id)
     return CustomerOut.from_domain(customer)
 
 
@@ -156,20 +144,14 @@ async def update_customer(
     body: CustomerUpdate,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerOut:
-    try:
-        customer = await service.update(
-            customer_id,
-            name=body.name,
-            email=body.email,
-            phone=body.phone,
-            preferred_channel=body.preferred_channel,
-            clear_preferred_channel=body.clear_preferred_channel,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    customer = await service.update(
+        customer_id,
+        name=body.name,
+        email=body.email,
+        phone=body.phone,
+        preferred_channel=body.preferred_channel,
+        clear_preferred_channel=body.clear_preferred_channel,
+    )
     return CustomerOut.from_domain(customer)
 
 
@@ -178,14 +160,8 @@ async def deactivate_customer(
     customer_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerOut:
-    try:
-        await service.deactivate(customer_id)
-        customer = await service.get(customer_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.deactivate(customer_id)
+    customer = await service.get(customer_id)
     return CustomerOut.from_domain(customer)
 
 
@@ -194,14 +170,8 @@ async def reactivate_customer(
     customer_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerOut:
-    try:
-        await service.reactivate(customer_id)
-        customer = await service.get(customer_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.reactivate(customer_id)
+    customer = await service.get(customer_id)
     return CustomerOut.from_domain(customer)
 
 
@@ -219,7 +189,7 @@ async def list_notes(
     for note in notes:
         author_name: str | None = None
         if note.author_id:
-            user_row = await session.get(UserORM, note.author_id)
+            user_row = await UserDAO(session).get_by_id(note.author_id)
             if user_row:
                 author_name = user_row.email
         results.append(CustomerNoteOut.from_domain(note, author_name=author_name))
@@ -234,16 +204,10 @@ async def create_note(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> CustomerNoteOut:
-    try:
-        note = await service.add_note(
-            customer_id=customer_id, author_id=current_user.id, content=body.content
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-    user_row = await session.get(UserORM, current_user.id)
+    note = await service.add_note(
+        customer_id=customer_id, author_id=current_user.id, content=body.content
+    )
+    user_row = await UserDAO(session).get_by_id(current_user.id)
     author_name = user_row.email if user_row else None
     return CustomerNoteOut.from_domain(note, author_name=author_name)
 
@@ -255,13 +219,7 @@ async def update_note(
     body: CustomerNoteUpdate,
     service: CustomerService = Depends(get_customer_service),
 ) -> CustomerNoteOut:
-    try:
-        note = await service.update_note(note_id=note_id, content=body.content)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    note = await service.update_note(note_id=note_id, content=body.content)
     return CustomerNoteOut.from_domain(note)
 
 
@@ -271,13 +229,7 @@ async def delete_note(
     note_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> Response:
-    try:
-        await service.delete_note(note_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.delete_note(note_id)
     return Response(status_code=204)
 
 
@@ -292,10 +244,7 @@ async def get_insights(
     svc = CustomerInsightsService(session=session)
     record = await svc.get_insights(customer_id)
     if record is None:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message="No insights cached").model_dump(),
-        )
+        raise NotFoundError("No insights cached")
     return CustomerInsightsOut.from_domain(record)
 
 
@@ -318,14 +267,8 @@ async def merge_preview(
     service: CustomerService = Depends(get_customer_service),
     session: AsyncSession = Depends(get_db),
 ) -> MergePreviewOut:
-    try:
-        merge_svc = CustomerMergeService(session=session)
-        preview = await merge_svc.preview(body.primary_id, body.linked_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
-        ) from e
+    merge_svc = CustomerMergeService(session=session)
+    preview = await merge_svc.preview(body.primary_id, body.linked_id)
     return MergePreviewOut(
         primary=CustomerProfileOut(
             id=preview.primary.id,
@@ -353,14 +296,8 @@ async def merge_execute(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> CustomerLinkOut:
-    try:
-        merge_svc = CustomerMergeService(session=session)
-        link = await merge_svc.execute(body.primary_id, body.linked_id, current_user.id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
-        ) from e
+    merge_svc = CustomerMergeService(session=session)
+    link = await merge_svc.execute(body.primary_id, body.linked_id, current_user.id)
     # Clean up any suggestion for this pair now that it's resolved
     suggestion_dao = MergeSuggestionDAO(session)
     await suggestion_dao.delete_for_pair(body.primary_id, body.linked_id)
@@ -373,13 +310,7 @@ async def merge_unlink(
     linked_customer_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> dict:
-    try:
-        await service.unlink(linked_customer_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=400,
-            detail=ErrorDetail(code="BAD_REQUEST", message=str(e)).model_dump(),
-        ) from e
+    await service.unlink(linked_customer_id)
     return {"status": "unlinked"}
 
 
@@ -388,13 +319,7 @@ async def get_linked_customers(
     customer_id: str,
     service: CustomerService = Depends(get_customer_service),
 ) -> list[CustomerOut]:
-    try:
-        linked = await service.get_linked(customer_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    linked = await service.get_linked(customer_id)
     return [CustomerOut.from_domain(c) for c in linked]
 
 
@@ -478,10 +403,7 @@ async def dismiss_suggestion(
     dao = MergeSuggestionDAO(session)
     dismissed = await dao.dismiss(suggestion_id, permanently=body.permanently)
     if not dismissed:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message="Suggestion not found").model_dump(),
-        )
+        raise NotFoundError("Suggestion not found")
     return {"status": "dismissed", "permanently": body.permanently}
 
 
@@ -512,10 +434,7 @@ async def clear_opt_out(
     dao = OptOutDAO(session)
     deleted = await dao.delete(customer_id, platform)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message="Opt-out not found").model_dump(),
-        )
+        raise NotFoundError("Opt-out not found")
 
 
 @router.get("/{customer_id}/opt-outs")

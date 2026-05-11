@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
 import type { MergeSuggestion } from "./types";
 
 export function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => void; onRefresh: () => void }) {
@@ -43,7 +44,7 @@ export function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => v
       setScanResult(res.data);
       await load();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Scan failed";
+      const msg = extractApiError(err, "Scan failed");
       setError(msg);
     } finally {
       setScanning(false);
@@ -58,7 +59,7 @@ export function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => v
       load();
       onRefresh();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to merge";
+      const msg = extractApiError(err, "Failed to merge");
       setError(msg);
     }
   }

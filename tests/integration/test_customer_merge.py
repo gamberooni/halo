@@ -5,6 +5,7 @@ import pytest
 from halo.domain.customers.dao import CustomerLinkDAO
 from halo.domain.customers.models import Customer
 from halo.domain.customers.merge_service import CustomerMergeService
+from halo.exceptions import ConflictError, NotFoundError
 
 
 class TestCustomerMergeService:
@@ -61,15 +62,15 @@ class TestCustomerMergeService:
         await link_dao.link(c1.id, c2.id, None)
 
         svc = CustomerMergeService(session=session)
-        with pytest.raises(ValueError, match="already linked"):
+        with pytest.raises(ConflictError, match="already linked"):
             await svc.execute(c3.id, c2.id, None)
 
     async def test_preview_not_found_raises(self, session):
         svc = CustomerMergeService(session=session)
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await svc.preview("nonexistent", "also_nonexistent")
 
     async def test_execute_not_found_raises(self, session):
         svc = CustomerMergeService(session=session)
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await svc.execute("nonexistent", "also_nonexistent", None)

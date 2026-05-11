@@ -7,12 +7,12 @@ import pytest
 from halo.domain.appointments.models import (
     Appointment,
     AppointmentStatus,
-    ConflictError,
 )
 from halo.domain.appointments.service import AppointmentService
 from halo.domain.availability.service import AvailabilityService
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.models import Employee
+from halo.exceptions import ConflictError, NotFoundError
 
 TZ = timezone(timedelta(hours=-4))
 
@@ -30,9 +30,9 @@ class TestConflictDetection:
 
     async def test_overlapping_conflict(self, booking_svc: AppointmentService):
         await booking_svc.create("Existing", _dt(14), _dt(15))
-        result = await booking_svc.create("New", _dt(14, 30), _dt(15, 30))
-        assert isinstance(result, ConflictError)
-        assert "Existing" in result.message
+        with pytest.raises(ConflictError) as exc_info:
+            await booking_svc.create("New", _dt(14, 30), _dt(15, 30))
+        assert "Existing" in exc_info.value.message
 
     async def test_adjacent_no_conflict(self, booking_svc: AppointmentService):
         await booking_svc.create("First", _dt(14), _dt(15))
@@ -56,14 +56,14 @@ class TestCancelAppointment:
         assert result.status == AppointmentStatus.CANCELLED
 
     async def test_cancel_not_found(self, booking_svc: AppointmentService):
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await booking_svc.cancel("nonexistent")
 
     async def test_cancel_already_cancelled(self, booking_svc: AppointmentService):
         created = await booking_svc.create("Meeting", _dt(10), _dt(11))
         assert isinstance(created, Appointment)
         await booking_svc.cancel(created.id)
-        with pytest.raises(ValueError, match="already cancelled"):
+        with pytest.raises(ConflictError, match="already cancelled"):
             await booking_svc.cancel(created.id)
 
 
@@ -85,8 +85,8 @@ class TestDryRun:
 
     async def test_dry_run_still_checks_conflicts(self, booking_svc: AppointmentService):
         await booking_svc.create("Existing", _dt(14), _dt(15))
-        result = await booking_svc.create("New", _dt(14, 30), _dt(15, 30), dry_run=True)
-        assert isinstance(result, ConflictError)
+        with pytest.raises(ConflictError):
+            await booking_svc.create("New", _dt(14, 30), _dt(15, 30), dry_run=True)
 
 
 class TestCheckAvailability:

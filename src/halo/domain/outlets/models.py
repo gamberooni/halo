@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from halo.exceptions import BadRequestError
+
 if TYPE_CHECKING:
     from halo.infrastructure.orm import Outlet as OutletORM
 
@@ -22,7 +24,7 @@ class Outlet(BaseModel):
     @classmethod
     def new(cls, name: str, address: str | None = None, phone: str | None = None) -> Outlet:
         if not name.strip():
-            raise ValueError("Outlet name must be non-empty")
+            raise BadRequestError("Outlet name must be non-empty")
         return cls(id=str(uuid4()), name=name, address=address, phone=phone)
 
     def to_orm(self) -> OutletORM:

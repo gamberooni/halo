@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from halo.domain.chat.models import ConversationStatus
@@ -31,5 +32,5 @@ async def handle_escalation(
     for q in sse_queues:
         try:
             q.put_nowait(event_data)
-        except Exception:
+        except asyncio.QueueFull:
             pass

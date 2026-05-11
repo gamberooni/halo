@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { CalendarOff } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { DATE_RANGE_MIN, DATE_RANGE_MAX } from "../../../lib/constants";
 
 interface Outlet {
   id: string;
@@ -71,8 +72,8 @@ export default function ClosuresPage() {
   const fetchClosures = useCallback(async () => {
     setIsLoading(true);
     try {
-      const from = "2020-01-01";
-      const to = "2099-12-31";
+      const from = DATE_RANGE_MIN;
+      const to = DATE_RANGE_MAX;
       if (selectedOutletId) {
         const r = await api.get(`/outlets/${selectedOutletId}/closures`, { params: { from, to } });
         setClosures(r.data ?? []);

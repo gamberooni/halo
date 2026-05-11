@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
 import ScheduleCalendar from "./ScheduleCalendar";
 import type { ServiceRef } from "../../../types/models";
 
@@ -123,9 +124,8 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
       setAssignedServiceIds(new Set());
       fetchRules();
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
-      const msg = axiosErr?.response?.data?.detail?.message;
-      setAddError(msg ?? "Failed to add rule. Please try again.");
+      const msg = extractApiError(err, "Failed to add rule. Please try again.");
+      setAddError(msg);
     }
   }
 
@@ -457,10 +457,11 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                       end_time: editRule.end_time,
                       employee_id: editRule.employee_id,
                       service_ids: editRule.service_ids,
-                    }).catch(() => {});
+                    }).catch((restoreErr: unknown) => {
+                      console.error("Failed to restore deleted rule after save conflict", restoreErr);
+                    });
                     fetchRules();
-                    const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
-                    const msg = axiosErr?.response?.data?.detail?.message;
+                    const msg = extractApiError(err, "Failed to save. Please try again.");
                     setEditError(msg ?? "Failed to save. Please try again.");
                   }
                 }}

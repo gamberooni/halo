@@ -4,7 +4,7 @@ import asyncio
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from fastapi.responses import JSONResponse
 
 from halo.api.deps import (
@@ -24,7 +24,7 @@ from halo.api.models.appointments import (
     AppointmentUpdate,
 )
 from halo.api.models.errors import ErrorDetail
-from halo.domain.appointments.service import AppointmentService, ConflictError
+from halo.domain.appointments.service import AppointmentService
 from halo.domain.auth.models import User, UserRole
 from halo.domain.chat.models import Platform
 from halo.domain.chat.service import ChatService
@@ -35,6 +35,7 @@ from halo.domain.employees.service import EmployeeService
 from halo.domain.services.models import Service
 from halo.domain.services.service import ServiceService
 from halo.domain.smart_booking.service import SmartBookingService
+from halo.exceptions import BadRequestError, ForbiddenError, NotFoundError
 
 from halo.integrations.meta._templates import _send_booking_confirmation_template
 
@@ -62,13 +63,7 @@ async def create_appointment(
 ):
     # Staff are read-only — they cannot create appointments
     if current_user.role == UserRole.STAFF:
-        raise HTTPException(
-            status_code=403,
-            detail=ErrorDetail(
-                code="FORBIDDEN",
-                message="Staff accounts cannot create appointments",
-            ).model_dump(),
-        )
+        raise ForbiddenError("Staff accounts cannot create appointments")
 
     outlet_id = body.outlet_id
     if outlet_id is None and body.employee_id is not None:
@@ -76,13 +71,7 @@ async def create_appointment(
 
     if body.employee_id is None and body.service_id is not None:
         if not body.customer_email:
-            raise HTTPException(
-                status_code=400,
-                detail=ErrorDetail(
-                    code="MISSING_CUSTOMER",
-                    message=("customer_email is required when using 'any employee' booking"),
-                ).model_dump(),
-            )
+            raise BadRequestError("customer_email is required when using 'any employee' booking")
         result = await smart_booking.book_any(
             service_id=body.service_id,
             customer_email=body.customer_email,
@@ -92,11 +81,6 @@ async def create_appointment(
             outlet_id=outlet_id,
             dry_run=dry_run,
         )
-        if isinstance(result, ConflictError):
-            raise HTTPException(
-                status_code=409,
-                detail=ErrorDetail(code="CONFLICT", message=result.message).model_dump(),
-            )
         out = AppointmentOut.from_domain(
             result,
             dry_run=dry_run,
@@ -127,12 +111,6 @@ async def create_appointment(
         dry_run=dry_run,
     )
 
-    if isinstance(result, ConflictError):
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=result.message).model_dump(),
-        )
-
     out = AppointmentOut.from_domain(
         result,
         dry_run=dry_run,
@@ -159,10 +137,7 @@ async def list_appointments(
     effective_employee_id = employee_id
     if current_user.role == UserRole.STAFF:
         if current_user.employee_id is None:
-            raise HTTPException(
-                status_code=403,
-                detail="Staff account has no linked employee",
-            )
+            raise ForbiddenError("Staff account has no linked employee")
         effective_employee_id = current_user.employee_id
 
     appointments = await appointment_svc.list(
@@ -180,7 +155,7 @@ async def list_appointments(
     async def _safe_get(svc, id: str) -> tuple[str, Customer | Employee | Service | None]:
         try:
             return id, await svc.get(id)
-        except ValueError:
+        except NotFoundError:
             return id, None
 
     customer_map: dict[str, Customer | None] = {}
@@ -224,14 +199,7 @@ async def cancel_appointment(
     dry_run: bool = Query(False, description="Preview without persisting"),
     service: AppointmentService = Depends(get_booking_service),
 ) -> AppointmentOut:
-    try:
-        result = await service.cancel(appointment_id, dry_run=dry_run)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-
+    result = await service.cancel(appointment_id, dry_run=dry_run)
     return AppointmentOut.from_domain(result, dry_run=dry_run)
 
 
@@ -248,14 +216,7 @@ async def confirm_appointment(
     employee_svc: EmployeeService = Depends(get_employee_service),
     svc_svc: ServiceService = Depends(get_service_service),
 ) -> AppointmentOut:
-    try:
-        result = await service.confirm(appointment_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-
+    result = await service.confirm(appointment_id)
     background_tasks.add_task(
         _notify_booking_confirmed,
         result,
@@ -282,28 +243,16 @@ async def update_appointment(
     employee_svc: EmployeeService = Depends(get_employee_service),
     svc_svc: ServiceService = Depends(get_service_service),
 ) -> AppointmentOut:
-    try:
-        result = await service.update(
-            appointment_id=appointment_id,
-            title=body.title,
-            description=body.description,
-            start_time=body.start_time,
-            employee_id=body.employee_id,
-            service_id=body.service_id,
-            clear_employee=body.clear_employee,
-            dry_run=dry_run,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-
-    if isinstance(result, ConflictError):
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=result.message).model_dump(),
-        )
+    result = await service.update(
+        appointment_id=appointment_id,
+        title=body.title,
+        description=body.description,
+        start_time=body.start_time,
+        employee_id=body.employee_id,
+        service_id=body.service_id,
+        clear_employee=body.clear_employee,
+        dry_run=dry_run,
+    )
 
     if not dry_run:
         background_tasks.add_task(
@@ -338,21 +287,21 @@ async def _enrich_appointment(
             customer_name = c.name
             customer_email = c.email
             customer_phone = c.phone
-        except ValueError:
+        except NotFoundError:
             pass
 
     if appointment.employee_id:
         try:
             e = await employee_svc.get(appointment.employee_id)
             employee_name = e.name
-        except ValueError:
+        except NotFoundError:
             pass
 
     if appointment.service_id:
         try:
             s = await svc_svc.get(appointment.service_id)
             service_name = s.name
-        except ValueError:
+        except NotFoundError:
             pass
 
     return AppointmentOut.from_domain(
@@ -512,6 +461,6 @@ async def _resolve_outlet_for_employee(
         emp = await employee_svc.get(employee_id)
         if emp.outlet_ids:
             return emp.outlet_ids[0]
-    except ValueError:
+    except NotFoundError:
         pass
     return None

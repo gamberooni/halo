@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.models import Employee
+from halo.exceptions import DuplicateError, NotFoundError
 
 
 @dataclass
@@ -21,14 +22,14 @@ class EmployeeService:
     async def create(self, name: str, email: str, phone: str | None = None) -> Employee:
         existing = await self._dao.get_by_email(email)
         if existing is not None:
-            raise ValueError(f"Employee with email '{email}' already exists")
+            raise DuplicateError(f"Employee with email '{email}' already exists")
         employee = Employee.new(name=name, email=email, phone=phone)
         return await self._dao.create(employee)
 
     async def get(self, employee_id: str) -> Employee:
         employee = await self._dao.get_by_id(employee_id)
         if employee is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         return employee
 
     async def list(self, include_inactive: bool = False) -> list[Employee]:
@@ -43,7 +44,7 @@ class EmployeeService:
     ) -> Employee:
         employee = await self._dao.get_by_id(employee_id)
         if employee is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         if name is not None:
             employee.name = name
         if email is not None:
@@ -55,13 +56,13 @@ class EmployeeService:
     async def deactivate(self, employee_id: str) -> bool:
         employee = await self._dao.get_by_id(employee_id)
         if employee is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         return await self._dao.deactivate(employee_id)
 
     async def reactivate(self, employee_id: str) -> bool:
         employee = await self._dao.get_by_id(employee_id)
         if employee is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         return await self._dao.reactivate(employee_id)
 
     async def assign_service(self, employee_id: str, service_id: str) -> None:

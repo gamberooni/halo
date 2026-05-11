@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,37 +15,20 @@ from halo.api.deps import (
     require_admin,
     require_outlet_admin_or_admin,
     require_staff,
+    verify_outlet_access,
 )
 from halo.api.models.closures import ClosureCreate, ClosureOut
-from halo.api.models.errors import ErrorDetail
 from halo.api.models.outlet_services import OutletServiceOut
 from halo.api.models.outlets import OutletCreate, OutletOut, OutletUpdate
 from halo.domain.closures.models import ClosureType
 from halo.domain.closures.service import BusinessClosureService
+from halo.domain.outlets.dao import OutletDAO
 from halo.domain.outlets.outlet_service_dao import OutletServiceDAO
 from halo.domain.outlets.service import OutletService
+from halo.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from halo.infrastructure.orm import Service as ServiceORM
-from halo.infrastructure.orm import User as UserORM
-from halo.infrastructure.orm import Employee as EmployeeORM
-from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
 
 router = APIRouter(prefix="/outlets", tags=["outlets"])
-
-
-async def _outlet_admin_email(outlet_id: str, db: AsyncSession) -> str | None:
-    """Return the email of the outlet_admin user linked to this outlet, if any."""
-    stmt = (
-        select(UserORM.email)
-        .join(EmployeeORM, UserORM.employee_id == EmployeeORM.id)
-        .join(EmployeeOutletORM, EmployeeORM.id == EmployeeOutletORM.employee_id)
-        .where(EmployeeOutletORM.outlet_id == outlet_id)
-        .where(UserORM.role == "outlet_admin")
-        .where(UserORM.is_active.is_(True))
-        .limit(1)
-    )
-    result = await db.execute(stmt)
-    row = result.first()
-    return row[0] if row else None
 
 
 @router.get("", dependencies=[Depends(require_staff)])
@@ -57,7 +40,7 @@ async def list_outlets(
     outlets = await service.list_all(include_inactive=include_inactive)
     result = []
     for o in outlets:
-        admin_email = await _outlet_admin_email(o.id, db)
+        admin_email = await OutletDAO(db).get_outlet_admin_email(o.id)
         result.append(OutletOut.from_domain(o, outlet_admin_email=admin_email))
     return result
 
@@ -67,13 +50,7 @@ async def create_outlet(
     body: OutletCreate,
     service: OutletService = Depends(get_outlet_service),
 ) -> OutletOut:
-    try:
-        outlet = await service.create(name=body.name, address=body.address, phone=body.phone)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    outlet = await service.create(name=body.name, address=body.address, phone=body.phone)
     return OutletOut.from_domain(outlet)
 
 
@@ -83,14 +60,8 @@ async def get_outlet(
     service: OutletService = Depends(get_outlet_service),
     db: AsyncSession = Depends(get_db),
 ) -> OutletOut:
-    try:
-        outlet = await service.get(outlet_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-    admin_email = await _outlet_admin_email(outlet_id, db)
+    outlet = await service.get(outlet_id)
+    admin_email = await OutletDAO(db).get_outlet_admin_email(outlet_id)
     return OutletOut.from_domain(outlet, outlet_admin_email=admin_email)
 
 
@@ -101,20 +72,14 @@ async def update_outlet(
     service: OutletService = Depends(get_outlet_service),
     db: AsyncSession = Depends(get_db),
 ) -> OutletOut:
-    try:
-        outlet = await service.update(
-            outlet_id,
-            name=body.name,
-            address=body.address,
-            phone=body.phone,
-            is_active=body.is_active,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-    admin_email = await _outlet_admin_email(outlet_id, db)
+    outlet = await service.update(
+        outlet_id,
+        name=body.name,
+        address=body.address,
+        phone=body.phone,
+        is_active=body.is_active,
+    )
+    admin_email = await OutletDAO(db).get_outlet_admin_email(outlet_id)
     return OutletOut.from_domain(outlet, outlet_admin_email=admin_email)
 
 
@@ -128,13 +93,7 @@ async def assign_employee(
     employee_id: str,
     service: OutletService = Depends(get_outlet_service),
 ) -> None:
-    try:
-        await service.assign_employee(outlet_id, employee_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.assign_employee(outlet_id, employee_id)
 
 
 @router.delete(
@@ -147,20 +106,10 @@ async def unassign_employee(
     employee_id: str,
     service: OutletService = Depends(get_outlet_service),
 ) -> None:
-    try:
-        removed = await service.unassign_employee(outlet_id, employee_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    removed = await service.unassign_employee(outlet_id, employee_id)
     if not removed:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND",
-                message=f"Assignment not found for outlet {outlet_id} and employee {employee_id}",
-            ).model_dump(),
+        raise NotFoundError(
+            f"Assignment not found for outlet {outlet_id} and employee {employee_id}"
         )
 
 
@@ -178,7 +127,7 @@ async def list_outlet_customers(
     session: AsyncSession = Depends(get_db),
     current_user=Depends(require_staff),
 ):
-    await _verify_outlet_access(outlet_id, current_user)
+    await verify_outlet_access(outlet_id, current_user)
 
     from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
     from halo.infrastructure.orm import Appointment as AppointmentORM
@@ -228,7 +177,7 @@ async def list_outlet_conversations(
     session: AsyncSession = Depends(get_db),
     current_user=Depends(require_outlet_admin_or_admin),
 ):
-    await _verify_outlet_access(outlet_id, current_user)
+    await verify_outlet_access(outlet_id, current_user)
 
     from halo.domain.chat.service import ChatService
     from halo.domain.chat.models import ConversationStatus
@@ -268,20 +217,14 @@ async def create_closure(
     body: ClosureCreate,
     closure_service: BusinessClosureService = Depends(get_closure_service),
 ) -> ClosureOut:
-    try:
-        closure = await closure_service.add_closure(
-            outlet_id=outlet_id,
-            from_datetime=body.from_datetime,
-            to_datetime=body.to_datetime,
-            name=body.name,
-            closure_type=ClosureType(body.closure_type),
-            notes=body.notes,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    closure = await closure_service.add_closure(
+        outlet_id=outlet_id,
+        from_datetime=body.from_datetime,
+        to_datetime=body.to_datetime,
+        name=body.name,
+        closure_type=ClosureType(body.closure_type),
+        notes=body.notes,
+    )
     return ClosureOut.from_domain(closure)
 
 
@@ -308,24 +251,7 @@ async def delete_closure(
 ) -> None:
     deleted = await closure_service.delete(closure_id)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Closure {closure_id} not found"
-            ).model_dump(),
-        )
-
-
-async def _verify_outlet_access(outlet_id: str, current_user) -> None:
-    if current_user.role in ("outlet_admin", "staff"):
-        if outlet_id not in current_user.outlet_ids:
-            raise HTTPException(
-                status_code=403,
-                detail=ErrorDetail(
-                    code="FORBIDDEN",
-                    message="You do not have access to this outlet",
-                ).model_dump(),
-            )
+        raise NotFoundError(f"Closure {closure_id} not found")
 
 
 @router.get("/{outlet_id}/appointments")
@@ -339,48 +265,22 @@ async def list_outlet_appointments(
     session: AsyncSession = Depends(get_db),
 ):
     if current_user.role == "admin" or current_user.role == "outlet_admin":
-        await _verify_outlet_access(outlet_id, current_user)
+        await verify_outlet_access(outlet_id, current_user)
     elif current_user.role == "staff":
         if current_user.employee_id is None:
-            raise HTTPException(
-                status_code=403,
-                detail=ErrorDetail(
-                    code="FORBIDDEN",
-                    message="Staff account has no linked employee",
-                ).model_dump(),
-            )
-        from halo.infrastructure.orm import EmployeeOutlet as _EORM
-
-        result = await session.execute(
-            select(_EORM.outlet_id).where(_EORM.employee_id == current_user.employee_id)
+            raise ForbiddenError("Staff account has no linked employee")
+        staff_outlet_ids = set(
+            await OutletDAO(session).list_outlet_ids_for_employee(current_user.employee_id)
         )
-        staff_outlet_ids = {row[0] for row in result.all()}
         if outlet_id not in staff_outlet_ids:
-            raise HTTPException(
-                status_code=403,
-                detail=ErrorDetail(
-                    code="FORBIDDEN",
-                    message="You do not have access to this outlet",
-                ).model_dump(),
-            )
+            raise ForbiddenError("You do not have access to this outlet")
 
-    from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
-
-    outlet_emp_result = await session.execute(
-        select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
-    )
-    outlet_employee_ids = list(outlet_emp_result.scalars().all())
+    outlet_employee_ids = await OutletDAO(session).list_employee_ids(outlet_id)
 
     emp_filter = outlet_employee_ids
     if employee_id:
         if employee_id not in outlet_employee_ids:
-            raise HTTPException(
-                status_code=400,
-                detail=ErrorDetail(
-                    code="BAD_REQUEST",
-                    message="Employee is not assigned to this outlet",
-                ).model_dump(),
-            )
+            raise BadRequestError("Employee is not assigned to this outlet")
         emp_filter = [employee_id]
 
     if current_user.role == "staff" and current_user.employee_id:
@@ -430,7 +330,7 @@ async def list_outlet_services(
     session: AsyncSession = Depends(get_db),
     current_user=Depends(require_staff),
 ) -> list[OutletServiceOut]:
-    await _verify_outlet_access(outlet_id, current_user)
+    await verify_outlet_access(outlet_id, current_user)
     from halo.infrastructure.orm import OutletService as OutletServiceORM
 
     # Each outlet has its own explicit outlet_services rows (seeded on creation).
@@ -475,20 +375,9 @@ async def toggle_outlet_service(
 ) -> OutletServiceOut:
     svc = await session.get(ServiceORM, service_id)
     if svc is None:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Service {service_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Service {service_id} not found")
     if not svc.is_active:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(
-                code="CONFLICT",
-                message="Cannot activate a globally inactive service",
-            ).model_dump(),
-        )
+        raise ConflictError("Cannot activate a globally inactive service")
 
     is_active = body.get("is_active", True)
     dao = OutletServiceDAO(session)

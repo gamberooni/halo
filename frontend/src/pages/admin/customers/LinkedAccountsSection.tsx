@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
 import type { Customer, LinkedTo } from "./types";
 
 export function LinkedAccountsSection({ customer, refreshKey, onRefresh }: { customer: Customer; refreshKey: number; onRefresh: () => void }) {
@@ -42,7 +43,7 @@ export function LinkedAccountsSection({ customer, refreshKey, onRefresh }: { cus
       loadLinked();
       onRefresh();
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: { message?: string } } } })?.response?.data?.detail?.message ?? "Failed to unlink";
+      const msg = extractApiError(err, "Failed to unlink");
       toast.error(msg);
     }
   }

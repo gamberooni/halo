@@ -287,7 +287,7 @@ async def _run_agent(
     try:
         await meta_client.send_typing_on(event.platform, event.sender_id, token)
     except MetaClientError:
-        pass
+        logger.debug("Failed to send typing indicator to %s", event.sender_id, exc_info=True)
 
     from zoneinfo import ZoneInfo
 

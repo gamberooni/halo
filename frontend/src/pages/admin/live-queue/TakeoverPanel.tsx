@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import type { Message, OutletRef } from "../../../types/models";
+import { WS_RECONNECT_DELAY_MS } from "../../../lib/constants";
 
 interface ReplySnippet { id: string; title: string; category: string; content: string; }
 
@@ -81,7 +82,7 @@ export default function TakeoverPanel({
     fetchMessages();
     fetchSnippets();
     fetchConvDetails();
-    const t = setInterval(fetchMessages, 3000);
+    const t = setInterval(fetchMessages, WS_RECONNECT_DELAY_MS);
     return () => clearInterval(t);
   }, [conversationId]);
 

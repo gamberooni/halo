@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.auth._password import hash_password
 from halo.domain.auth.models import User, UserRole
+from halo.exceptions import NotFoundError
 from halo.infrastructure.orm import Employee as EmployeeORM
 from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
+from halo.infrastructure.orm import TokenBlacklist as TokenBlacklistORM
 from halo.infrastructure.orm import User as UserORM
 
 
@@ -116,7 +119,7 @@ class UserDAO:
     async def update(self, user: User) -> User:
         row = await self.session.get(UserORM, user.id)
         if row is None:
-            raise ValueError(f"User {user.id} not found")
+            raise NotFoundError(f"User {user.id} not found")
         row.email = user.email
         row.password_hash = user.password_hash
         row.role = user.role
@@ -129,21 +132,21 @@ class UserDAO:
     async def deactivate(self, user_id: str) -> None:
         row = await self.session.get(UserORM, user_id)
         if row is None:
-            raise ValueError(f"User {user_id} not found")
+            raise NotFoundError(f"User {user_id} not found")
         row.is_active = False
         await self.session.commit()
 
     async def reactivate(self, user_id: str) -> None:
         row = await self.session.get(UserORM, user_id)
         if row is None:
-            raise ValueError(f"User {user_id} not found")
+            raise NotFoundError(f"User {user_id} not found")
         row.is_active = True
         await self.session.commit()
 
     async def delete(self, user_id: str) -> None:
         row = await self.session.get(UserORM, user_id)
         if row is None:
-            raise ValueError(f"User {user_id} not found")
+            raise NotFoundError(f"User {user_id} not found")
         await self.session.delete(row)
         await self.session.commit()
 
@@ -160,3 +163,25 @@ def _from_row(row: UserORM) -> User:
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+@dataclass
+class TokenBlacklistDAO:
+    """Query operations for the token blacklist."""
+
+    session: AsyncSession
+
+    async def is_blacklisted(self, jti: str) -> bool:
+        """Return True if the given JTI exists in the blacklist and has not expired."""
+        result = await self.session.execute(
+            select(TokenBlacklistORM).where(
+                TokenBlacklistORM.jti == jti,
+                TokenBlacklistORM.expires_at > datetime.now(UTC),
+            )
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def blacklist(self, jti: str, expires_at: datetime) -> None:
+        """Add a token JTI to the blacklist."""
+        self.session.add(TokenBlacklistORM(jti=jti, expires_at=expires_at))
+        await self.session.commit()

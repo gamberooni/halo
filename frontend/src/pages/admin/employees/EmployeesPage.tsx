@@ -4,6 +4,7 @@ import Fuse from "fuse.js";
 import { Users } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { FUSE_THRESHOLD } from "../../../lib/constants";
 
 interface Employee {
   id: string;
@@ -81,7 +82,7 @@ export default function EmployeesPage({
   const [leaveNotes, setLeaveNotes] = useState("");
 
   const fuse = useMemo(
-    () => new Fuse(employees, { keys: ["name", "email", "phone"], threshold: 0.3 }),
+    () => new Fuse(employees, { keys: ["name", "email", "phone"], threshold: FUSE_THRESHOLD }),
     [employees],
   );
   const displayedEmployees = searchQuery ? fuse.search(searchQuery).map((r) => r.item) : employees;

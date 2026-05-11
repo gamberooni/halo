@@ -13,6 +13,7 @@ from halo.domain.closures.models import BusinessClosure, ClosureType
 from halo.domain.leaves.dao import EmployeeLeaveDAO
 from halo.domain.leaves.models import EmployeeLeave, LeaveType
 from halo.domain.employees.dao import EmployeeDAO
+from halo.exceptions import ConflictError, DuplicateError
 from halo.domain.employees.models import Employee
 
 
@@ -48,7 +49,7 @@ class TestOutletDAO:
     async def test_duplicate_name_raises_value_error(self, session: AsyncSession):
         dao = OutletDAO(session)
         await dao.create(Outlet.new(name="Unique"))
-        with pytest.raises(ValueError, match="already exists"):
+        with pytest.raises(DuplicateError, match="already exists"):
             await dao.create(Outlet.new(name="Unique"))
 
     async def test_list_all_excludes_inactive_by_default(self, session: AsyncSession):
@@ -199,7 +200,7 @@ class TestEmployeeLeaveDAO:
                 leave_type=LeaveType.ANNUAL_LEAVE,
             )
         )
-        with pytest.raises(ValueError, match="already has leave"):
+        with pytest.raises(ConflictError, match="already has leave"):
             await dao.create(
                 EmployeeLeave.new(
                     employee_id=emp_id,

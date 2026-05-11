@@ -7,6 +7,7 @@ import httpx
 from dbos import DBOS
 
 from halo.domain.blasts.models import BlastStatus, RecipientStatus
+from halo.exceptions import NotFoundError
 from halo.integrations.meta.client import MetaClient, MetaClientError
 from halo.domain.chat.models import Platform
 from halo.settings import settings
@@ -30,6 +31,12 @@ async def dispatch_blast_workflow(blast_id: str) -> None:
             await _send_recipient_step(recipient["id"], blast_id)
             sent_count += 1
         except Exception:
+            logger.warning(
+                "Failed to send blast %s to recipient %s",
+                blast_id,
+                recipient["id"],
+                exc_info=True,
+            )
             failed_count += 1
 
         await DBOS.sleep_async(sleep_interval)
@@ -80,16 +87,16 @@ async def _send_recipient_step(recipient_id: str, blast_id: str) -> None:
 
         blast = await blast_dao.get_by_id(blast_id)
         if blast is None:
-            raise ValueError(f"Blast {blast_id} not found")
+            raise NotFoundError(f"Blast {blast_id} not found")
 
         from halo.infrastructure.orm import BlastRecipient as BlastRecipientORM
 
         row = await session.get(BlastRecipientORM, recipient_id)
         if row is None:
-            raise ValueError(f"Recipient {recipient_id} not found in blast {blast_id}")
+            raise NotFoundError(f"Recipient {recipient_id} not found in blast {blast_id}")
         recipient = row
         if recipient.blast_id != blast_id:
-            raise ValueError(f"Recipient {recipient_id} not found in blast {blast_id}")
+            raise NotFoundError(f"Recipient {recipient_id} not found in blast {blast_id}")
 
         if recipient.status == RecipientStatus.SENT:
             return

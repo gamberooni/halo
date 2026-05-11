@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.customers.dao import CustomerDAO, CustomerLinkDAO
 from halo.domain.customers.models import CustomerLink
+from halo.exceptions import BadRequestError, ConflictError, NotFoundError
 from halo.infrastructure.orm import Appointment as AppointmentORM
 from halo.infrastructure.orm import BlastRecipient as BlastRecipientORM
 from halo.infrastructure.orm import Conversation as ConversationORM
@@ -38,10 +39,10 @@ class CustomerMergeService:
         dao = CustomerDAO(self.session)
         primary = await dao.get_by_id(primary_id)
         if primary is None:
-            raise ValueError(f"Customer {primary_id} not found")
+            raise NotFoundError(f"Customer {primary_id} not found")
         linked = await dao.get_by_id(linked_id)
         if linked is None:
-            raise ValueError(f"Customer {linked_id} not found")
+            raise NotFoundError(f"Customer {linked_id} not found")
 
         primary_profile = CustomerProfile(
             id=primary.id, name=primary.name, email=primary.email, phone=primary.phone
@@ -65,15 +66,15 @@ class CustomerMergeService:
         self, primary_id: str, linked_id: str, admin_user_id: str | None
     ) -> CustomerLink:
         if primary_id == linked_id:
-            raise ValueError("Cannot link a customer to itself")
+            raise BadRequestError("Cannot link a customer to itself")
 
         dao = CustomerDAO(self.session)
         primary = await dao.get_by_id(primary_id)
         if primary is None:
-            raise ValueError(f"Customer {primary_id} not found")
+            raise NotFoundError(f"Customer {primary_id} not found")
         linked = await dao.get_by_id(linked_id)
         if linked is None:
-            raise ValueError(f"Customer {linked_id} not found")
+            raise NotFoundError(f"Customer {linked_id} not found")
 
         link_dao = CustomerLinkDAO(self.session)
         if await link_dao.is_linked(linked_id):
@@ -83,7 +84,7 @@ class CustomerMergeService:
                 parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
             else:
                 parent_label = "another customer"
-            raise ValueError(
+            raise ConflictError(
                 f"{linked.name} ({linked.email}) is already linked as an alias of {parent_label}"
             )
         if await link_dao.is_linked(primary_id):
@@ -93,7 +94,7 @@ class CustomerMergeService:
                 parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
             else:
                 parent_label = "another customer"
-            raise ValueError(
+            raise ConflictError(
                 f"{primary.name} ({primary.email}) is already linked as an alias of {parent_label}"
             )
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -9,7 +9,6 @@ from halo.api.deps import (
     require_admin,
     require_outlet_admin_or_admin,
 )
-from halo.api.models.errors import ErrorDetail
 from halo.api.models.services import (
     ServiceCreate,
     ServiceImpactAppointment,
@@ -51,19 +50,8 @@ async def create_service(
     )
     # Add this new service to every existing outlet's service list (active by default)
     from halo.domain.outlets.dao import OutletDAO
-    from halo.infrastructure.orm import OutletService as OutletServiceORM
 
-    outlet_dao = OutletDAO(session)
-    outlets = await outlet_dao.list_all(include_inactive=True)
-    for outlet in outlets:
-        session.add(
-            OutletServiceORM(
-                outlet_id=outlet.id,
-                service_id=svc.id,
-                is_active=True,
-            )
-        )
-    await session.commit()
+    await OutletDAO(session).add_service_to_all_outlets(svc.id)
     return ServiceOut.from_domain(svc)
 
 
@@ -73,13 +61,7 @@ async def get_service_impact(
     session: AsyncSession = Depends(get_db),
     service: ServiceService = Depends(get_service_service),
 ) -> ServiceImpactOut:
-    try:
-        await service.get(service_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.get(service_id)
 
     emp_dao = EmployeeDAO(session=session)
     appt_dao = AppointmentDAO(session=session)
@@ -106,13 +88,7 @@ async def get_service(
     service_id: str,
     service: ServiceService = Depends(get_service_service),
 ) -> ServiceOut:
-    try:
-        svc = await service.get(service_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    svc = await service.get(service_id)
     return ServiceOut.from_domain(svc)
 
 
@@ -122,18 +98,12 @@ async def update_service(
     body: ServiceUpdate,
     service: ServiceService = Depends(get_service_service),
 ) -> ServiceOut:
-    try:
-        svc = await service.update(
-            service_id,
-            name=body.name,
-            description=body.description,
-            duration_minutes=body.duration_minutes,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    svc = await service.update(
+        service_id,
+        name=body.name,
+        description=body.description,
+        duration_minutes=body.duration_minutes,
+    )
     return ServiceOut.from_domain(svc)
 
 
@@ -142,13 +112,7 @@ async def deactivate_service(
     service_id: str,
     service: ServiceService = Depends(get_service_service),
 ) -> None:
-    try:
-        await service.deactivate(service_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.deactivate(service_id)
 
 
 @router.post("/{service_id}/reactivate", status_code=200)
@@ -156,12 +120,6 @@ async def reactivate_service(
     service_id: str,
     service: ServiceService = Depends(get_service_service),
 ) -> ServiceOut:
-    try:
-        await service.reactivate(service_id)
-        svc = await service.get(service_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.reactivate(service_id)
+    svc = await service.get(service_id)
     return ServiceOut.from_domain(svc)

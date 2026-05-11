@@ -14,12 +14,12 @@ if TYPE_CHECKING:
 from halo.domain.appointments.models import (
     Appointment,
     AppointmentStatus,
-    ConflictError,
 )
 from halo.domain.appointments.dao import AppointmentDAO
 from halo.domain.availability.service import AvailabilityService
 from halo.domain.employees.service import EmployeeService
 from halo.domain.services.service import ServiceService
+from halo.exceptions import BadRequestError, ConflictError, NotFoundError
 
 
 @dataclass
@@ -51,19 +51,16 @@ class AppointmentService:
         outlet_id: str | None = None,
         pending_confirmation: bool = False,
         dry_run: bool = False,
-    ) -> Appointment | ConflictError:
+    ) -> Appointment:
         conflicting = await self._dao.list_confirmed_in_range(
             start_time, end_time, employee_id=employee_id
         )
         if conflicting:
-            return ConflictError(
-                conflicting_appointment=conflicting[0],
-                message=(
-                    f"Time conflict with existing appointment "
-                    f"'{conflicting[0].title}' "
-                    f"({conflicting[0].start_time.strftime('%H:%M')}"
-                    f"–{conflicting[0].end_time.strftime('%H:%M')})"
-                ),
+            raise ConflictError(
+                f"Time conflict with existing appointment "
+                f"'{conflicting[0].title}' "
+                f"({conflicting[0].start_time.strftime('%H:%M')}"
+                f"–{conflicting[0].end_time.strftime('%H:%M')})"
             )
 
         appointment = Appointment.new(
@@ -101,9 +98,11 @@ class AppointmentService:
     async def confirm(self, appointment_id: str) -> Appointment:
         appointment = await self._dao.get_by_id(appointment_id)
         if appointment is None:
-            raise ValueError(f"Appointment {appointment_id} not found")
+            raise NotFoundError(f"Appointment {appointment_id} not found")
         if appointment.status == AppointmentStatus.CANCELLED:
-            raise ValueError(f"Appointment {appointment_id} is cancelled and cannot be confirmed")
+            raise ConflictError(
+                f"Appointment {appointment_id} is cancelled and cannot be confirmed"
+            )
         appointment.status = AppointmentStatus.CONFIRMED
         return await self._dao.update(appointment)
 
@@ -114,9 +113,9 @@ class AppointmentService:
     ) -> Appointment:
         appointment = await self._dao.get_by_id(appointment_id)
         if appointment is None:
-            raise ValueError(f"Appointment {appointment_id} not found")
+            raise NotFoundError(f"Appointment {appointment_id} not found")
         if appointment.status == AppointmentStatus.CANCELLED:
-            raise ValueError(f"Appointment {appointment_id} is already cancelled")
+            raise ConflictError(f"Appointment {appointment_id} is already cancelled")
 
         if dry_run:
             return appointment
@@ -145,12 +144,12 @@ class AppointmentService:
         service_id: str | None = None,
         clear_employee: bool = False,
         dry_run: bool = False,
-    ) -> Appointment | ConflictError:
+    ) -> Appointment:
         existing = await self._dao.get_by_id(appointment_id)
         if existing is None:
-            raise ValueError(f"Appointment {appointment_id} not found")
+            raise NotFoundError(f"Appointment {appointment_id} not found")
         if existing.status == AppointmentStatus.CANCELLED:
-            raise ValueError(f"Appointment {appointment_id} is cancelled and cannot be edited")
+            raise NotFoundError(f"Appointment {appointment_id} is cancelled and cannot be edited")
 
         new_end_time = existing.end_time
 
@@ -169,7 +168,9 @@ class AppointmentService:
         if clear_employee:
             effective_svc_id = service_id if service_id is not None else existing.service_id
             if effective_svc_id is None:
-                raise ValueError("Cannot auto-assign employee without a service on the appointment")
+                raise BadRequestError(
+                    "Cannot auto-assign employee without a service on the appointment"
+                )
             capable = await self._employee_svc.list_capable_employees(effective_svc_id)
             assigned = False
             for emp in capable:
@@ -183,22 +184,14 @@ class AppointmentService:
                 assigned = True
                 break
             if not assigned:
-                return ConflictError(
-                    conflicting_appointment=Appointment(
-                        id="",
-                        title="",
-                        start_time=effective_start,
-                        end_time=new_end_time,
-                    ),
-                    message="No employees are available for the selected service and time",
-                )
+                raise ConflictError("No employees are available for the selected service and time")
         elif employee_id is not None and employee_id != existing.employee_id:
             await self._employee_svc.get(employee_id)
             effective_svc_id = service_id if service_id is not None else existing.service_id
             if effective_svc_id is not None:
                 assigned_services = await self._employee_svc.list_services(employee_id)
                 if effective_svc_id not in assigned_services:
-                    raise ValueError(
+                    raise BadRequestError(
                         f"Employee {employee_id} is not assigned to service {effective_svc_id}"
                     )
             effective_employee_id = employee_id
@@ -210,14 +203,11 @@ class AppointmentService:
             exclude_id=appointment_id,
         )
         if conflicting:
-            return ConflictError(
-                conflicting_appointment=conflicting[0],
-                message=(
-                    f"Time conflict with existing appointment "
-                    f"'{conflicting[0].title}' "
-                    f"({conflicting[0].start_time.strftime('%H:%M')}"
-                    f"–{conflicting[0].end_time.strftime('%H:%M')})"
-                ),
+            raise ConflictError(
+                f"Time conflict with existing appointment "
+                f"'{conflicting[0].title}' "
+                f"({conflicting[0].start_time.strftime('%H:%M')}"
+                f"–{conflicting[0].end_time.strftime('%H:%M')})"
             )
 
         updated = Appointment(
@@ -318,72 +308,6 @@ async def _do_notify_booking_cancellation(appointment: Appointment, db: Database
         _send_booking_cancellation_template,
     )
 
-    session = db.session()
-    try:
-        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
-        if customer is None:
-            return
-
-        service_name = appointment.title
-        if appointment.service_id:
-            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
-            if svc:
-                service_name = svc.name
-    finally:
-        await session.close()
-
-    await _send_booking_cancellation_template(appointment, customer, service_name)
-
-
-async def _do_notify_booking_confirmation(appointment: Appointment) -> None:
-    from halo.api.deps import _get_db_instance
-    from halo.domain.customers.dao import CustomerDAO
-    from halo.domain.employees.dao import EmployeeDAO
-    from halo.domain.services.dao import ServiceDAO
-    from halo.integrations.meta._templates import (
-        _send_booking_confirmation_template,
-    )
-
-    db = _get_db_instance()
-    session = db.session()
-    try:
-        customer = await CustomerDAO(session).get_by_id(appointment.customer_id)
-        if customer is None:
-            return
-
-        employee_name = "Staff"
-        if appointment.employee_id:
-            emp = await EmployeeDAO(session).get_by_id(appointment.employee_id)
-            if emp:
-                employee_name = emp.name
-
-        service_name = appointment.title
-        if appointment.service_id:
-            svc = await ServiceDAO(session).get_by_id(appointment.service_id)
-            if svc:
-                service_name = svc.name
-    finally:
-        await session.close()
-
-    await _send_booking_confirmation_template(appointment, customer, employee_name, service_name)
-
-
-async def _notify_booking_cancellation(appointment: Appointment) -> None:
-    try:
-        await _do_notify_booking_cancellation(appointment)
-    except Exception:
-        _logger.exception("Failed to send booking cancellation notification")
-
-
-async def _do_notify_booking_cancellation(appointment: Appointment) -> None:
-    from halo.api.deps import _get_db_instance
-    from halo.domain.customers.dao import CustomerDAO
-    from halo.domain.services.dao import ServiceDAO
-    from halo.integrations.meta._templates import (
-        _send_booking_cancellation_template,
-    )
-
-    db = _get_db_instance()
     session = db.session()
     try:
         customer = await CustomerDAO(session).get_by_id(appointment.customer_id)

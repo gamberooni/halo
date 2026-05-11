@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, Response
 
 from halo.api.deps import get_auth_service, require_admin
 from halo.api.models.auth import (
@@ -11,6 +11,7 @@ from halo.api.models.auth import (
 )
 from halo.domain.auth.models import User
 from halo.domain.auth.service import AuthService
+from halo.exceptions import BadRequestError, DuplicateError, NotFoundError
 
 router = APIRouter(
     prefix="/admin/users",
@@ -34,7 +35,7 @@ async def create_user(
 ) -> UserOut:
     existing = await auth_svc._dao.get_by_email(body.email)
     if existing is not None:
-        raise HTTPException(status_code=409, detail="Email already exists")
+        raise DuplicateError("Email already exists")
     user = await auth_svc._dao.create_user(
         email=body.email,
         password=body.password,
@@ -53,7 +54,7 @@ async def update_user(
 ) -> UserOut:
     user = await auth_svc._dao.get_by_id(user_id)
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise NotFoundError("User not found")
     if body.email is not None:
         user.email = body.email
     if body.role is not None:
@@ -72,10 +73,10 @@ async def deactivate_user(
     auth_svc: AuthService = Depends(get_auth_service),
 ) -> Response:
     if admin.id == user_id:
-        raise HTTPException(status_code=400, detail="Cannot deactivate yourself")
+        raise BadRequestError("Cannot deactivate yourself")
     user = await auth_svc._dao.get_by_id(user_id)
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise NotFoundError("User not found")
     await auth_svc._dao.deactivate(user_id)
     return Response(status_code=204)
 
@@ -87,7 +88,7 @@ async def reactivate_user(
 ) -> Response:
     user = await auth_svc._dao.get_by_id(user_id)
     if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise NotFoundError("User not found")
     await auth_svc._dao.reactivate(user_id)
     return Response(status_code=204)
 
@@ -98,8 +99,5 @@ async def reset_password(
     body: ResetPasswordRequest,
     auth_svc: AuthService = Depends(get_auth_service),
 ) -> Response:
-    try:
-        await auth_svc.reset_password(user_id, body.new_password)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="User not found") from None
+    await auth_svc.reset_password(user_id, body.new_password)
     return Response(status_code=204)

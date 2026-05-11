@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -19,9 +19,9 @@ from halo.api.models.blasts import (
     BlastAnalyticsSummary,
     MediaUploadOut,
 )
-from halo.api.models.errors import ErrorDetail
 from halo.domain.blasts.dao import BlastDAO, BlastRecipientDAO
 from halo.domain.blasts.service import BlastService
+from halo.exceptions import NotFoundError, ServiceUnavailableError
 from halo.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -50,12 +50,7 @@ async def get_blast(
 
     blast = await blast_dao.get_by_id(blast_id)
     if blast is None:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Blast {blast_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Blast {blast_id} not found")
 
     recipients = await recipient_dao.list_by_blast(blast_id)
     recipient_outs = [BlastRecipientOut.from_domain(r) for r in recipients]
@@ -123,20 +118,8 @@ async def update_blast(
     session: AsyncSession = Depends(get_db),
 ) -> BlastOut:
     svc = BlastService(session)
-    try:
-        update_fields = body.model_dump(exclude_none=True)
-        blast = await svc.update_draft(blast_id, **update_fields)
-    except ValueError as e:
-        if "not a draft" in str(e).lower():
-            raise HTTPException(
-                status_code=409,
-                detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-            ) from e
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
-
+    update_fields = body.model_dump(exclude_none=True)
+    blast = await svc.update_draft(blast_id, **update_fields)
     return BlastOut.from_domain(blast)
 
 
@@ -146,18 +129,7 @@ async def send_blast(
     session: AsyncSession = Depends(get_db),
 ) -> BlastOut:
     svc = BlastService(session)
-    try:
-        blast = await svc.send_draft(blast_id)
-    except ValueError as e:
-        if "not a draft" in str(e).lower():
-            raise HTTPException(
-                status_code=409,
-                detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-            ) from e
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    blast = await svc.send_draft(blast_id)
 
     from halo.domain.blasts._dispatch import dispatch_blast_workflow
     from dbos import DBOS
@@ -172,12 +144,7 @@ async def upload_media(
     file: UploadFile,
 ) -> MediaUploadOut:
     if settings.storage is None:
-        raise HTTPException(
-            status_code=503,
-            detail=ErrorDetail(
-                code="SERVICE_UNAVAILABLE", message="Storage is not configured"
-            ).model_dump(),
-        )
+        raise ServiceUnavailableError("Storage is not configured")
 
     from halo.integrations.storage.client import StorageClient
 

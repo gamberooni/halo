@@ -283,7 +283,7 @@ class CustomerInsightsService:
             pain_points = json.loads(raw)
             return pain_points if isinstance(pain_points, list) else []
         except Exception as e:
-            logger.warning("Pain point extraction failed: %s", e)
+            logger.warning("Pain point extraction failed: %s — raw LLM output: %r", e, raw)
             return []
 
 

@@ -13,6 +13,7 @@ from halo.domain.customers.dao import (
     resolve_to_primary,
 )
 from halo.domain.customers.models import Customer, CustomerLink, CustomerNote
+from halo.exceptions import BadRequestError, ConflictError, NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -129,13 +130,13 @@ class CustomerService:
 
     async def link(self, primary_id: str, linked_id: str, admin_id: str | None) -> CustomerLink:
         if primary_id == linked_id:
-            raise ValueError("Cannot link a customer to itself")
+            raise BadRequestError("Cannot link a customer to itself")
         primary = await self._dao.get_by_id(primary_id)
         if primary is None:
-            raise ValueError(f"Customer {primary_id} not found")
+            raise NotFoundError(f"Customer {primary_id} not found")
         linked = await self._dao.get_by_id(linked_id)
         if linked is None:
-            raise ValueError(f"Customer {linked_id} not found")
+            raise NotFoundError(f"Customer {linked_id} not found")
         is_linked = await self._link_dao.is_linked(linked_id)
         if is_linked:
             existing_link = await self._link_dao.get_link(linked_id)
@@ -144,7 +145,7 @@ class CustomerService:
                 parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
             else:
                 parent_label = "another customer"
-            raise ValueError(
+            raise ConflictError(
                 f"{linked.name} ({linked.email}) is already linked as an alias of {parent_label}"
             )
         is_linked_primary = await self._link_dao.is_linked(primary_id)
@@ -155,7 +156,7 @@ class CustomerService:
                 parent_label = f"{parent.name} ({parent.email})" if parent else "another customer"
             else:
                 parent_label = "another customer"
-            raise ValueError(
+            raise ConflictError(
                 f"{primary.name} ({primary.email}) is already linked as an alias of {parent_label}"
             )
         return await self._link_dao.link(primary_id, linked_id, admin_id)
@@ -165,13 +166,13 @@ class CustomerService:
         if existing is None:
             cust = await self._dao.get_by_id(linked_id)
             label = f"{cust.name} ({cust.email})" if cust else linked_id
-            raise ValueError(f"{label} is not currently linked")
+            raise ConflictError(f"{label} is not currently linked")
         return await self._link_dao.unlink(linked_id)
 
     async def get_linked(self, customer_id: str) -> list[Customer]:
         customer = await self._dao.get_by_id(customer_id)
         if customer is None:
-            raise ValueError(f"Customer {customer_id} not found")
+            raise NotFoundError(f"Customer {customer_id} not found")
 
         primary = await self._link_dao.get_primary_for(customer_id)
         effective_primary_id = primary.id if primary else customer.id
@@ -197,7 +198,7 @@ class CustomerService:
     async def add_note(self, customer_id: str, author_id: str | None, content: str) -> CustomerNote:
         customer = await self._dao.get_by_id(customer_id)
         if customer is None:
-            raise ValueError(f"Customer {customer_id} not found")
+            raise NotFoundError(f"Customer {customer_id} not found")
         note = CustomerNote.new(customer_id=customer_id, author_id=author_id, content=content)
         return await self._note_dao.create(note)
 
@@ -207,12 +208,12 @@ class CustomerService:
     async def update_note(self, note_id: str, content: str) -> CustomerNote:
         note = await self._note_dao.get_by_id(note_id)
         if note is None:
-            raise ValueError(f"Note {note_id} not found")
+            raise NotFoundError(f"Note {note_id} not found")
         note.content = content
         return await self._note_dao.update(note)
 
     async def delete_note(self, note_id: str) -> bool:
         note = await self._note_dao.get_by_id(note_id)
         if note is None:
-            raise ValueError(f"Note {note_id} not found")
+            raise NotFoundError(f"Note {note_id} not found")
         return await self._note_dao.delete(note_id)

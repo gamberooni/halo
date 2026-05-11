@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from halo.domain.availability.models import EmployeeSchedule, AvailabilityOverride
+from halo.exceptions import BadRequestError
 
 
 class TestEmployeeScheduleNew:
@@ -35,7 +36,7 @@ class TestEmployeeScheduleNew:
         assert s.notes == "morning shift"
 
     def test_end_not_after_start_raises(self):
-        with pytest.raises(ValueError, match="end_time must be after start_time"):
+        with pytest.raises(BadRequestError, match="end_time must be after start_time"):
             EmployeeSchedule.new(
                 employee_id="emp-1",
                 date=date(2026, 6, 1),
@@ -44,7 +45,7 @@ class TestEmployeeScheduleNew:
             )
 
     def test_end_equals_start_raises(self):
-        with pytest.raises(ValueError, match="end_time must be after start_time"):
+        with pytest.raises(BadRequestError, match="end_time must be after start_time"):
             EmployeeSchedule.new(
                 employee_id="emp-1",
                 date=date(2026, 6, 1),
@@ -79,7 +80,7 @@ class TestAvailabilityOverrideNew:
         assert o.end_time == "17:00"
 
     def test_partial_without_times_raises(self):
-        with pytest.raises(ValueError, match="start_time and end_time are required"):
+        with pytest.raises(BadRequestError, match="start_time and end_time are required"):
             AvailabilityOverride.new(
                 employee_id="emp-1",
                 date=date(2026, 6, 4),
@@ -87,7 +88,7 @@ class TestAvailabilityOverrideNew:
             )
 
     def test_partial_with_only_start_raises(self):
-        with pytest.raises(ValueError, match="start_time and end_time are required"):
+        with pytest.raises(BadRequestError, match="start_time and end_time are required"):
             AvailabilityOverride.new(
                 employee_id="emp-1",
                 date=date(2026, 6, 4),
@@ -96,7 +97,7 @@ class TestAvailabilityOverrideNew:
             )
 
     def test_partial_end_not_after_start_raises(self):
-        with pytest.raises(ValueError, match="end_time must be after start_time"):
+        with pytest.raises(BadRequestError, match="end_time must be after start_time"):
             AvailabilityOverride.new(
                 employee_id="emp-1",
                 date=date(2026, 6, 4),

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Briefcase } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Textarea, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { DEFAULT_SERVICE_DURATION_MINUTES } from "../../../lib/constants";
 
 interface Service {
   id: string;
@@ -38,7 +39,7 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
   const [editService, setEditService] = useState<Service | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [duration, setDuration] = useState(60);
+  const [duration, setDuration] = useState(DEFAULT_SERVICE_DURATION_MINUTES);
 
   // Delete impact dialog
   const [deleteTarget, setDeleteTarget] = useState<Service | null>(null);

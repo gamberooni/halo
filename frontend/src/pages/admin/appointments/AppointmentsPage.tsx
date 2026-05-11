@@ -13,10 +13,23 @@ import { useAuth } from "../../../lib/auth";
 import type { CustomerRef } from "../../../types/models";
 import type { Appointment, Employee, Service, AvailableEmployee, ViewMode, EditForm, CalendarEventProps } from "./types";
 import { toLocalDateString, toLocalTimeString } from "./utils";
+import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME } from "../../../lib/constants";
 import { PendingBanner } from "./PendingBanner";
 
 const FullCalendar = lazy(() => import("@fullcalendar/react"));
 
+/**
+ * Appointments management page supporting both calendar (FullCalendar) and
+ * table view modes.
+ *
+ * Features: booking creation, appointment editing/cancellation, conflict-aware
+ * rescheduling, pending confirmation banner with one-click approve/decline, and
+ * multi-field filtering (employee, customer, service, status).
+ *
+ * @param employeeId          Pre-filter to a specific employee's appointments.
+ * @param outletId            Pre-filter to a specific outlet's appointments.
+ * @param hideEmployeeFilter  Hide the employee filter pill (used in embedded contexts).
+ */
 export default function AppointmentsPage({
   employeeId,
   outletId,
@@ -148,7 +161,8 @@ export default function AppointmentsPage({
       await api.post(`/appointments/${selectedAppt.id}/confirm`);
       setSelectedAppt(null);
       await fetchAppointments();
-    } catch {
+    } catch (e) {
+      console.error("Failed to confirm appointment", e);
       toast.error("Failed to confirm appointment");
     }
   }
@@ -163,7 +177,8 @@ export default function AppointmentsPage({
           await api.delete(`/appointments/${selectedAppt.id}`);
           setSelectedAppt(null);
           await fetchAppointments();
-        } catch {
+        } catch (e) {
+          console.error("Failed to cancel appointment", e);
           toast.error("Failed to cancel appointment");
         }
       },
@@ -201,7 +216,8 @@ export default function AppointmentsPage({
         params: { service_id: serviceId, date: dateTime },
       });
       setAvailableEmployees(res.data);
-    } catch {
+    } catch (e) {
+      console.error("Failed to fetch available employees", e);
       setAvailableEmployees([]);
     }
   }
@@ -400,8 +416,8 @@ export default function AppointmentsPage({
               }}
               height="auto"
               displayEventTime={false}
-              slotMinTime="06:00:00"
-              slotMaxTime="22:00:00"
+              slotMinTime={CALENDAR_SLOT_MIN_TIME}
+              slotMaxTime={CALENDAR_SLOT_MAX_TIME}
             />
             </Suspense>
           </div>

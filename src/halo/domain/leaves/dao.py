@@ -7,6 +7,7 @@ from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.leaves.models import EmployeeLeave, LeaveType
+from halo.exceptions import ConflictError
 from halo.infrastructure.orm import EmployeeLeave as EmployeeLeaveORM
 
 
@@ -37,7 +38,7 @@ class EmployeeLeaveDAO:
             .where(EmployeeLeaveORM.to_date >= leave.from_date)
         )
         if existing.scalar_one_or_none() is not None:
-            raise ValueError(
+            raise ConflictError(
                 f"Employee {leave.employee_id} already has leave overlapping "
                 f"{leave.from_date} to {leave.to_date}"
             )

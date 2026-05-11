@@ -9,6 +9,7 @@ from halo.domain.outlets.models import Outlet
 from halo.domain.closures.models import BusinessClosure, ClosureType
 from halo.domain.leaves.models import EmployeeLeave, LeaveType
 from halo.domain.availability.service import AvailabilityService
+from halo.exceptions import BadRequestError
 from datetime import date
 
 
@@ -21,11 +22,11 @@ class TestOutletNew:
         assert outlet.id
 
     def test_empty_name_raises(self):
-        with pytest.raises(ValueError, match="Outlet name must be non-empty"):
+        with pytest.raises(BadRequestError, match="Outlet name must be non-empty"):
             Outlet.new(name="")
 
     def test_whitespace_name_raises(self):
-        with pytest.raises(ValueError, match="Outlet name must be non-empty"):
+        with pytest.raises(BadRequestError, match="Outlet name must be non-empty"):
             Outlet.new(name="   ")
 
 
@@ -93,7 +94,7 @@ class TestEmployeeLeaveNew:
         assert leave.leave_type == LeaveType.ANNUAL_LEAVE
 
     def test_to_date_before_from_date_raises(self):
-        with pytest.raises(ValueError, match="to_date must be on or after from_date"):
+        with pytest.raises(BadRequestError, match="to_date must be on or after from_date"):
             EmployeeLeave.new(
                 employee_id="emp-1",
                 from_date=date(2026, 6, 10),

@@ -1,6 +1,8 @@
 import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input } from "../../../components/ui";
+import { extractApiError } from "../../../lib/utils";
+import { DEFAULT_SERVICE_DURATION_MINUTES } from "../../../lib/constants";
 import {
   CustomerSearchInput,
   type CustomerOption,
@@ -125,7 +127,7 @@ export default function NewAppointmentForm({
       }
       const start_time = startDate.toISOString();
       const selectedService = services.find((s) => s.id === serviceId);
-      const duration = selectedService?.duration_minutes || 60;
+      const duration = selectedService?.duration_minutes || DEFAULT_SERVICE_DURATION_MINUTES;
       const end_time = new Date(startDate.getTime() + duration * 60000).toISOString();
 
       const payload: Record<string, unknown> = {
@@ -148,8 +150,7 @@ export default function NewAppointmentForm({
       await api.post("/appointments", payload);
       onDone();
     } catch (err: unknown) {
-      const axiosErr = err as { response?: { data?: { detail?: { message?: string } } } };
-      setError(axiosErr.response?.data?.detail?.message || "Booking failed");
+      setError(extractApiError(err, "Booking failed"));
     }
   }
 

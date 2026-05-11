@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -28,6 +28,7 @@ from halo.domain.chat.models import ConversationStatus, MessageRole, Platform
 from halo.domain.chat.service import ChatService
 from halo.domain.customers.dao import CustomerDAO
 from halo.domain.customers.service import CustomerService
+from halo.exceptions import BadRequestError, ForbiddenError, ServiceUnavailableError
 from halo.infrastructure.orm import Outlet as OutletORM
 from halo.settings import settings as _settings
 
@@ -88,9 +89,7 @@ async def create_conversation(
     session: AsyncSession = Depends(get_db),
 ) -> ConversationOut:
     if _settings.app_env != "dev":
-        from fastapi import HTTPException
-
-        raise HTTPException(status_code=403, detail="Chat endpoint only available in dev mode")
+        raise ForbiddenError("Chat endpoint only available in dev mode")
 
     customer = await customer_svc.get_or_create(
         name=body.name,
@@ -122,10 +121,7 @@ async def reroute_conversation(
     chat_svc: ChatService = Depends(get_chat_service),
     session: AsyncSession = Depends(get_db),
 ) -> ConversationOut:
-    try:
-        conversation = await chat_svc.set_outlet(conversation_id, body.outlet_id)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+    conversation = await chat_svc.set_outlet(conversation_id, body.outlet_id)
 
     outlet_name: str | None = None
     if conversation.outlet_id:
@@ -144,11 +140,11 @@ async def send_message(
     conversation = await chat_svc.get_conversation(body.conversation_id)
 
     if conversation.status == ConversationStatus.PENDING_HUMAN:
-        raise HTTPException(status_code=400, detail="Conversation is pending human assistance")
+        raise BadRequestError("Conversation is pending human assistance")
     if conversation.status == ConversationStatus.HUMAN_ACTIVE:
-        raise HTTPException(status_code=400, detail="Conversation is being handled by staff")
+        raise BadRequestError("Conversation is being handled by staff")
     if conversation.status == ConversationStatus.RESOLVED:
-        raise HTTPException(status_code=400, detail="Conversation is resolved")
+        raise BadRequestError("Conversation is resolved")
 
     guard_result = check_input(body.content, _settings.guardrails)
     if guard_result.blocked:
@@ -181,7 +177,7 @@ async def send_message(
 
     agent = getattr(request.app.state, "agent", None)
     if agent is None:
-        raise HTTPException(status_code=503, detail="Agent not available")
+        raise ServiceUnavailableError("Agent not available")
 
     from halo.deps import BookingDeps
     from halo.domain.appointments.service import AppointmentService
@@ -207,6 +203,7 @@ async def send_message(
         result = await agent.run(body.content, deps=deps, message_history=agent_history)
         reply_text = result.output
     except Exception:
+        logger.exception("Agent run failed for conversation %s", body.conversation_id)
         reply_text = "I'm sorry, I encountered an error. Please try again."
 
     if reply_text.startswith("ESCALATE_TO_HUMAN:"):
@@ -260,15 +257,12 @@ async def staff_message(
     user: User = Depends(require_staff),
     chat_svc: ChatService = Depends(get_chat_service),
 ) -> MessageOut:
-    try:
-        conversation = await chat_svc.get_conversation(body.conversation_id)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    conversation = await chat_svc.get_conversation(body.conversation_id)
 
     await _verify_conversation_outlet_access(conversation, user)
 
     if conversation.status == ConversationStatus.RESOLVED:
-        raise HTTPException(status_code=400, detail="Conversation is resolved")
+        raise BadRequestError("Conversation is resolved")
 
     if conversation.status in (
         ConversationStatus.PENDING_HUMAN,
@@ -355,10 +349,7 @@ async def return_to_agent(
     user: User = Depends(require_staff),
     chat_svc: ChatService = Depends(get_chat_service),
 ) -> ConversationOut:
-    try:
-        conversation = await chat_svc.get_conversation(conversation_id)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    conversation = await chat_svc.get_conversation(conversation_id)
 
     await _verify_conversation_outlet_access(conversation, user)
 
@@ -378,15 +369,12 @@ async def resolve_conversation(
     user: User = Depends(require_staff),
     chat_svc: ChatService = Depends(get_chat_service),
 ) -> ConversationOut:
-    try:
-        conversation = await chat_svc.get_conversation(conversation_id)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    conversation = await chat_svc.get_conversation(conversation_id)
 
     await _verify_conversation_outlet_access(conversation, user)
 
     if conversation.status == ConversationStatus.RESOLVED:
-        raise HTTPException(status_code=400, detail="Conversation is already resolved")
+        raise BadRequestError("Conversation is already resolved")
 
     # Notify the customer over their live WebSocket before closing.
     active_connections: dict = request.app.state.active_connections
@@ -455,7 +443,4 @@ async def _verify_conversation_outlet_access(conversation, user: User) -> None:
         return
     if user.role == UserRole.OUTLET_ADMIN and conversation.outlet_id:
         if conversation.outlet_id not in user.outlet_ids:
-            raise HTTPException(
-                status_code=403,
-                detail="You do not have access to this conversation",
-            )
+            raise ForbiddenError("You do not have access to this conversation")

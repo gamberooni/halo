@@ -4,11 +4,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from halo.domain.appointments.models import ConflictError
+from halo.domain.appointments.models import Appointment
 from halo.domain.availability.models import AvailabilityRule
 from halo.domain.employees.models import Employee
 from halo.domain.services.models import Service
 from halo.domain.smart_booking.service import SmartBookingService
+from halo.exceptions import BadRequestError, ConflictError, NotFoundError
 
 TZ = timezone(timedelta(hours=8))
 
@@ -55,7 +56,7 @@ class TestFindAvailableEmployees:
         assert results == []
 
     async def test_unknown_service_raises(self, smart_booking_svc: SmartBookingService):
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await smart_booking_svc.find_available_employees("nonexistent", _dt(0))
 
     async def test_employee_with_conflict_has_reduced_slots(
@@ -82,7 +83,7 @@ class TestFindAvailableEmployees:
             customer_phone=None,
             start_time=_dt(14),
         )
-        assert not isinstance(result, ConflictError)
+        assert isinstance(result, Appointment)
 
         availability = await smart_booking_svc.find_available_employees(svc.id, _dt(0))
         assert len(availability) == 1
@@ -120,7 +121,7 @@ class TestSmartBook:
             customer_phone=None,
             start_time=_dt(10),
         )
-        assert not isinstance(result, ConflictError)
+        assert isinstance(result, Appointment)
         assert result.employee_id == emp.id
         assert result.service_id == svc.id
         assert result.customer_id is not None
@@ -128,7 +129,7 @@ class TestSmartBook:
         assert result.end_time.astimezone(TZ).hour == 11
         assert result.end_time.astimezone(TZ).minute == 30
 
-    async def test_conflict_returns_conflict_error(
+    async def test_conflict_raises_conflict_error(
         self,
         smart_booking_svc: SmartBookingService,
         employee_dao,
@@ -151,15 +152,15 @@ class TestSmartBook:
             customer_phone=None,
             start_time=_dt(10),
         )
-        result = await smart_booking_svc.book(
-            service_id=svc.id,
-            employee_id=emp.id,
-            customer_email="c2@example.com",
-            customer_name="C2",
-            customer_phone=None,
-            start_time=_dt(10),
-        )
-        assert isinstance(result, ConflictError)
+        with pytest.raises(ConflictError):
+            await smart_booking_svc.book(
+                service_id=svc.id,
+                employee_id=emp.id,
+                customer_email="c2@example.com",
+                customer_name="C2",
+                customer_phone=None,
+                start_time=_dt(10),
+            )
 
     async def test_employee_not_assigned_raises(
         self,
@@ -172,7 +173,7 @@ class TestSmartBook:
         await employee_dao.create(emp)
         await service_dao.create(svc)
 
-        with pytest.raises(ValueError, match="not assigned"):
+        with pytest.raises(BadRequestError, match="not assigned"):
             await smart_booking_svc.book(
                 service_id=svc.id,
                 employee_id=emp.id,
@@ -207,7 +208,7 @@ class TestSmartBook:
             start_time=_dt(10),
             dry_run=True,
         )
-        assert not isinstance(result, ConflictError)
+        assert isinstance(result, Appointment)
         assert result.employee_id == emp.id
         appointments = await appt_dao.list_by_date_range(_dt(0), _dt(23))
         assert len(appointments) == 0

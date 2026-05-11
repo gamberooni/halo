@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.outlets.dao import OutletDAO
 from halo.domain.outlets.models import Outlet
+from halo.exceptions import NotFoundError
 
 
 @dataclass
@@ -27,7 +28,7 @@ class OutletService:
     async def get(self, outlet_id: str) -> Outlet:
         outlet = await self._dao.get(outlet_id)
         if outlet is None:
-            raise ValueError(f"Outlet {outlet_id} not found")
+            raise NotFoundError(f"Outlet {outlet_id} not found")
         return outlet
 
     async def list_all(self, include_inactive: bool = False) -> list[Outlet]:
@@ -50,11 +51,11 @@ class OutletService:
 
         outlet = await self._dao.get(outlet_id)
         if outlet is None:
-            raise ValueError(f"Outlet {outlet_id} not found")
+            raise NotFoundError(f"Outlet {outlet_id} not found")
         emp_dao = EmployeeDAO(self.session)
         emp = await emp_dao.get_by_id(employee_id)
         if emp is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         await self._dao.assign_employee(outlet_id, employee_id)
 
     async def unassign_employee(self, outlet_id: str, employee_id: str) -> bool:
@@ -62,11 +63,11 @@ class OutletService:
 
         outlet = await self._dao.get(outlet_id)
         if outlet is None:
-            raise ValueError(f"Outlet {outlet_id} not found")
+            raise NotFoundError(f"Outlet {outlet_id} not found")
         emp_dao = EmployeeDAO(self.session)
         emp = await emp_dao.get_by_id(employee_id)
         if emp is None:
-            raise ValueError(f"Employee {employee_id} not found")
+            raise NotFoundError(f"Employee {employee_id} not found")
         return await self._dao.unassign_employee(outlet_id, employee_id)
 
     async def list_employee_ids(self, outlet_id: str) -> list[str]:

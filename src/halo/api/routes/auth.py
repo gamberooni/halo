@@ -14,6 +14,7 @@ from halo.api.models.auth import (
 )
 from halo.domain.auth.models import User
 from halo.domain.auth.service import AuthService, get_token_jti_exp
+from halo.exceptions import BadRequestError
 from halo.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def login_rate_key(request: Request) -> str:
 
             body = json.loads(request._body)
             email = body.get("email", "")
-    except Exception:
+    except json.JSONDecodeError:
         logger.warning("Failed to parse request body for login rate key", exc_info=True)
     if email:
         return f"{client_ip}:{email}"
@@ -46,8 +47,8 @@ async def login(
 ) -> Response:
     try:
         user = await auth_svc.authenticate(body.email, body.password)
-    except ValueError:
-        raise HTTPException(status_code=401, detail="Invalid email or password") from None
+    except BadRequestError as e:
+        raise HTTPException(status_code=401, detail=e.message) from None
 
     access_token = auth_svc.create_access_token(user)
     refresh_token = auth_svc.create_refresh_token(user)
@@ -90,8 +91,8 @@ async def refresh_token(
 
     try:
         user = await auth_svc.verify_refresh_token(refresh_tok)
-    except ValueError:
-        raise HTTPException(status_code=401, detail="Invalid or expired refresh token") from None
+    except BadRequestError as e:
+        raise HTTPException(status_code=401, detail=e.message) from None
 
     access_token = auth_svc.create_access_token(user)
     return Response(
@@ -144,6 +145,6 @@ async def change_password(
 ) -> Response:
     try:
         await auth_svc.change_password(user, body.current_password, body.new_password)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Current password is incorrect") from None
+    except BadRequestError as e:
+        raise HTTPException(status_code=400, detail=e.message) from None
     return Response(status_code=204)

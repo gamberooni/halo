@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.employees.models import Employee
+from halo.exceptions import NotFoundError
 from halo.infrastructure.orm import Employee as EmployeeORM
 from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
 from halo.infrastructure.orm import EmployeeService as EmployeeServiceORM
@@ -93,7 +94,7 @@ class EmployeeDAO:
     async def update(self, employee: Employee) -> Employee:
         row = await self.session.get(EmployeeORM, employee.id)
         if row is None:
-            raise ValueError(f"Employee {employee.id} not found")
+            raise NotFoundError(f"Employee {employee.id} not found")
         row.name = employee.name
         row.email = employee.email
         row.phone = employee.phone

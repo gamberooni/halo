@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.api.deps import (
@@ -19,11 +18,12 @@ from halo.api.models.employees import (
     EmployeeUpdate,
 )
 from halo.api.models.leaves import LeaveCreate, LeaveOut
-from halo.api.models.errors import ErrorDetail
 from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.employees.service import EmployeeService
 from halo.domain.leaves.models import LeaveType
 from halo.domain.leaves.service import EmployeeLeaveService
+from halo.domain.outlets.dao import OutletDAO
+from halo.exceptions import ForbiddenError, NotFoundError
 
 router = APIRouter(prefix="/employees", tags=["employees"])
 
@@ -53,13 +53,7 @@ async def create_employee(
     session: AsyncSession = Depends(get_db),
     current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
-    try:
-        employee = await service.create(name=body.name, email=body.email, phone=body.phone)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    employee = await service.create(name=body.name, email=body.email, phone=body.phone)
 
     if current_user.role != "admin" and current_user.outlet_ids:
         from halo.domain.employees.dao import EmployeeDAO as _EmpDAO
@@ -76,13 +70,7 @@ async def get_employee(
     employee_id: str,
     service: EmployeeService = Depends(get_employee_service),
 ) -> EmployeeOut:
-    try:
-        employee = await service.get(employee_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    employee = await service.get(employee_id)
     dao = EmployeeDAO(service.session)
     service_ids = await dao.list_services(employee_id)
     return EmployeeOut.from_domain(employee, service_ids=service_ids, linked=employee.linked)
@@ -97,15 +85,7 @@ async def update_employee(
     current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
     await _verify_employee_outlet_access(employee_id, session, current_user)
-    try:
-        employee = await service.update(
-            employee_id, name=body.name, email=body.email, phone=body.phone
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    employee = await service.update(employee_id, name=body.name, email=body.email, phone=body.phone)
     return EmployeeOut.from_domain(employee)
 
 
@@ -117,14 +97,8 @@ async def deactivate_employee(
     current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
     await _verify_employee_outlet_access(employee_id, session, current_user)
-    try:
-        await service.deactivate(employee_id)
-        employee = await service.get(employee_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.deactivate(employee_id)
+    employee = await service.get(employee_id)
     return EmployeeOut.from_domain(employee)
 
 
@@ -136,14 +110,8 @@ async def reactivate_employee(
     current_user=Depends(require_outlet_admin_or_admin),
 ) -> EmployeeOut:
     await _verify_employee_outlet_access(employee_id, session, current_user)
-    try:
-        await service.reactivate(employee_id)
-        employee = await service.get(employee_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.reactivate(employee_id)
+    employee = await service.get(employee_id)
     return EmployeeOut.from_domain(employee)
 
 
@@ -160,13 +128,7 @@ async def assign_service(
     current_user=Depends(require_outlet_admin_or_admin),
 ) -> None:
     await _verify_employee_outlet_access(employee_id, session, current_user)
-    try:
-        await service.assign_service(employee_id, service_id)
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(code="NOT_FOUND", message=str(e)).model_dump(),
-        ) from e
+    await service.assign_service(employee_id, service_id)
 
 
 @router.delete(
@@ -218,20 +180,9 @@ async def _verify_employee_outlet_access(
 ) -> None:
     if current_user.role == "admin":
         return
-    from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
-
-    result = await session.execute(
-        select(EmployeeOutletORM.outlet_id).where(EmployeeOutletORM.employee_id == employee_id)
-    )
-    emp_outlet_ids = set(result.scalars().all())
+    emp_outlet_ids = set(await OutletDAO(session).list_outlet_ids_for_employee(employee_id))
     if not emp_outlet_ids.intersection(set(current_user.outlet_ids)):
-        raise HTTPException(
-            status_code=403,
-            detail=ErrorDetail(
-                code="FORBIDDEN",
-                message="You do not have access to this employee",
-            ).model_dump(),
-        )
+        raise ForbiddenError("You do not have access to this employee")
 
 
 @router.post(
@@ -244,19 +195,13 @@ async def create_leave(
     body: LeaveCreate,
     leave_service: EmployeeLeaveService = Depends(get_leave_service),
 ) -> LeaveOut:
-    try:
-        leave = await leave_service.add_leave(
-            employee_id=employee_id,
-            from_date=body.from_date,
-            to_date=body.to_date,
-            leave_type=LeaveType(body.leave_type),
-            notes=body.notes,
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=409,
-            detail=ErrorDetail(code="CONFLICT", message=str(e)).model_dump(),
-        ) from e
+    leave = await leave_service.add_leave(
+        employee_id=employee_id,
+        from_date=body.from_date,
+        to_date=body.to_date,
+        leave_type=LeaveType(body.leave_type),
+        notes=body.notes,
+    )
     return LeaveOut.from_domain(leave)
 
 
@@ -281,9 +226,4 @@ async def delete_employee_leave(
 ) -> None:
     deleted = await leave_service.delete(leave_id)
     if not deleted:
-        raise HTTPException(
-            status_code=404,
-            detail=ErrorDetail(
-                code="NOT_FOUND", message=f"Leave {leave_id} not found"
-            ).model_dump(),
-        )
+        raise NotFoundError(f"Leave {leave_id} not found")

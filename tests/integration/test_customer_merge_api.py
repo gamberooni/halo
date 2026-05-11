@@ -25,7 +25,7 @@ class TestCustomerMergeAPI:
             "/customers/merge/preview",
             json={"primary_id": "nonexistent", "linked_id": "also_nonexistent"},
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 404
 
     async def test_merge_execute_creates_link(self, auth_client):
         c1 = await auth_client.post("/customers", json={"name": "P", "email": "exec_p@example.com"})

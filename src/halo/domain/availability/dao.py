@@ -12,6 +12,7 @@ from halo.domain.availability.models import (
     EmployeeSchedule,
     AvailabilityOverride,
 )
+from halo.exceptions import ConflictError
 from halo.infrastructure.orm import AvailabilityRule as AvailabilityRuleORM
 from halo.infrastructure.orm import AvailabilityRuleService
 from halo.infrastructure.orm import EmployeeSchedule as EmployeeScheduleORM
@@ -34,7 +35,7 @@ class AvailabilityRuleDAO:
         except IntegrityError as e:
             await self.session.rollback()
             if "uq_availability_rules_employee_day_slot" in str(e.orig):
-                raise ValueError(
+                raise ConflictError(
                     "An availability rule already exists for this employee, day, and time slot."
                 ) from e
             raise
@@ -180,7 +181,7 @@ class EmployeeScheduleDAO:
             await self.session.commit()
         except IntegrityError as e:
             await self.session.rollback()
-            raise ValueError(
+            raise ConflictError(
                 "A schedule entry already exists for this employee, date, and time slot."
             ) from e
         return schedule
@@ -238,7 +239,7 @@ class AvailabilityOverrideDAO:
             await self.session.commit()
         except IntegrityError as e:
             await self.session.rollback()
-            raise ValueError("An override already exists for this employee and date.") from e
+            raise ConflictError("An override already exists for this employee and date.") from e
         return override
 
     async def list_by_range(

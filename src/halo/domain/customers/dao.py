@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.chat.models import Platform
 from halo.domain.customers.models import Customer, CustomerLink, CustomerNote
+from halo.exceptions import BadRequestError, NotFoundError
 from halo.infrastructure.orm import Customer as CustomerORM
 from halo.infrastructure.orm import CustomerLink as CustomerLinkORM
 from halo.infrastructure.orm import CustomerNote as CustomerNoteORM
@@ -50,7 +51,7 @@ class CustomerDAO:
     async def update(self, customer: Customer) -> Customer:
         row = await self.session.get(CustomerORM, customer.id)
         if row is None:
-            raise ValueError(f"Customer {customer.id} not found")
+            raise NotFoundError(f"Customer {customer.id} not found")
         row.name = customer.name
         row.email = customer.email
         row.phone = customer.phone
@@ -107,7 +108,7 @@ class CustomerDAO:
         }
         column = column_map.get(platform)
         if column is None:
-            raise ValueError(f"Unknown platform: {platform}")
+            raise BadRequestError(f"Unknown platform: {platform}")
         result = await self.session.execute(select(CustomerORM).where(column == platform_id))
         row = result.scalar_one_or_none()
         return _from_row(row) if row else None
@@ -139,7 +140,7 @@ class CustomerNoteDAO:
     async def update(self, note: CustomerNote) -> CustomerNote:
         row = await self.session.get(CustomerNoteORM, note.id)
         if row is None:
-            raise ValueError(f"Note {note.id} not found")
+            raise NotFoundError(f"Note {note.id} not found")
         row.content = note.content
         await self.session.commit()
         await self.session.refresh(row)
@@ -252,7 +253,7 @@ async def resolve_to_primary(session: AsyncSession, customer_id: str) -> Custome
     customer_dao = CustomerDAO(session)
     customer = await customer_dao.get_by_id(customer_id)
     if customer is None:
-        raise ValueError(f"Customer {customer_id} not found")
+        raise NotFoundError(f"Customer {customer_id} not found")
     return customer
 
 

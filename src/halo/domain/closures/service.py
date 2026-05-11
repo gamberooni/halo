@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.closures.dao import BusinessClosureDAO
 from halo.domain.closures.models import BusinessClosure, ClosureType
+from halo.exceptions import NotFoundError
 
 
 @dataclass
@@ -33,7 +34,7 @@ class BusinessClosureService:
         outlet_dao = OutletDAO(self.session)
         outlet = await outlet_dao.get(outlet_id)
         if outlet is None:
-            raise ValueError(f"Outlet {outlet_id} not found")
+            raise NotFoundError(f"Outlet {outlet_id} not found")
         closure = BusinessClosure.new(
             outlet_id=outlet_id,
             from_datetime=from_datetime,

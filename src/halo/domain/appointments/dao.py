@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.appointments.models import Appointment, AppointmentStatus
+from halo.exceptions import ConflictError, NotFoundError
 from halo.infrastructure.orm import Appointment as AppointmentORM
 
 
@@ -84,7 +85,7 @@ class AppointmentDAO:
     async def update(self, appointment: Appointment) -> Appointment:
         row = await self.session.get(AppointmentORM, appointment.id)
         if row is None:
-            raise ValueError(f"Appointment {appointment.id} not found")
+            raise NotFoundError(f"Appointment {appointment.id} not found")
         row.title = appointment.title
         row.description = appointment.description
         row.start_time = appointment.start_time
@@ -113,9 +114,9 @@ class AppointmentDAO:
     async def cancel(self, appointment_id: str) -> Appointment:
         appointment = await self.get_by_id(appointment_id)
         if appointment is None:
-            raise ValueError(f"Appointment {appointment_id} not found")
+            raise NotFoundError(f"Appointment {appointment_id} not found")
         if appointment.status == AppointmentStatus.CANCELLED:
-            raise ValueError(f"Appointment {appointment_id} is already cancelled")
+            raise ConflictError(f"Appointment {appointment_id} is already cancelled")
         appointment.status = AppointmentStatus.CANCELLED
         return await self.update(appointment)
 

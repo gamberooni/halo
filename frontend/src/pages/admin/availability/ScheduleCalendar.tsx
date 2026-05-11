@@ -6,6 +6,7 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { EventClickArg, DatesSetArg } from "@fullcalendar/core";
 import api from "../../../api/axios-instance";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME } from "../../../lib/constants";
 
 interface Employee {
   id: string;
@@ -63,7 +64,17 @@ interface MergedBlock {
   is_day_off: boolean;
 }
 
-function mergeCalendarBlocks(blocks: CalendarBlock[]): {
+/**
+ * Partition calendar blocks into working slots and merged day-off ranges.
+ *
+ * Day-off blocks with the same `leave_id` and consecutive dates are merged
+ * into a single multi-day block to reduce visual clutter in FullCalendar.
+ * Working (non-day-off) blocks are returned as-is.
+ *
+ * @param blocks  Raw calendar blocks from the availability API.
+ * @returns       `{ workingBlocks, mergedDayOffs }` ready for FullCalendar events.
+ */
+export function mergeCalendarBlocks(blocks: CalendarBlock[]): {
   workingBlocks: CalendarBlock[];
   mergedDayOffs: MergedBlock[];
 } {
@@ -449,8 +460,8 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         }}
         height="auto"
         allDaySlot={true}
-        slotMinTime="06:00:00"
-        slotMaxTime="22:00:00"
+        slotMinTime={CALENDAR_SLOT_MIN_TIME}
+        slotMaxTime={CALENDAR_SLOT_MAX_TIME}
         events={allEvents}
         datesSet={handleDatesSet}
         eventClick={handleEventClick}

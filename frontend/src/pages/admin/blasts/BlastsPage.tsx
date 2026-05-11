@@ -11,6 +11,14 @@ import { PLATFORMS, MESSAGE_TYPES, DISABLED_FOR_WHATSAPP, DISABLED_FOR_NON_WHATS
 import { SendConfirmDialog } from "./SendConfirmDialog";
 import { BlastDetailSheet } from "./BlastDetailSheet";
 
+/**
+ * Admin page for managing bulk message blasts.
+ *
+ * Allows creating, previewing, and sending broadcast messages to customer
+ * segments via WhatsApp, Messenger, or Instagram. Displays a table of past
+ * blasts with send analytics and per-recipient delivery status via a detail
+ * sheet. Supports text messages, HSM templates, and media types.
+ */
 export default function BlastsPage() {
   const [tab, setTab] = useState<"drafts" | "history">("drafts");
   const [blasts, setBlasts] = useState<Blast[]>([]);
@@ -143,9 +151,9 @@ export default function BlastsPage() {
     setComposing(true);
     try {
       let parsedFilter: Record<string, string> | null = null;
-      try { parsedFilter = filterCriteria ? JSON.parse(filterCriteria) : null; } catch { /* */ }
+      try { parsedFilter = filterCriteria ? JSON.parse(filterCriteria) : null; } catch (e) { console.error("Failed to parse filterCriteria JSON", e); }
       let parsedVars: Record<string, string> | null = null;
-      try { parsedVars = templateVars ? JSON.parse(templateVars) : null; } catch { /* */ }
+      try { parsedVars = templateVars ? JSON.parse(templateVars) : null; } catch (e) { console.error("Failed to parse templateVars JSON", e); }
 
       const payload = {
         platform,

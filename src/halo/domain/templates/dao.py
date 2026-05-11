@@ -9,6 +9,7 @@ from halo.domain.templates.models import (
     MetaTemplateConfig,
     ReplySnippet,
 )
+from halo.exceptions import NotFoundError
 from halo.infrastructure.orm import (
     MetaTemplateConfig as MetaTemplateConfigORM,
     ReplySnippet as ReplySnippetORM,
@@ -108,7 +109,7 @@ class ReplySnippetDAO:
     ) -> ReplySnippet:
         row = await self.session.get(ReplySnippetORM, snippet_id)
         if row is None:
-            raise ValueError(f"ReplySnippet {snippet_id} not found")
+            raise NotFoundError(f"ReplySnippet {snippet_id} not found")
         if title is not None:
             row.title = title
         if category is not None:
@@ -124,7 +125,7 @@ class ReplySnippetDAO:
     async def soft_delete(self, snippet_id: str) -> ReplySnippet:
         row = await self.session.get(ReplySnippetORM, snippet_id)
         if row is None:
-            raise ValueError(f"ReplySnippet {snippet_id} not found")
+            raise NotFoundError(f"ReplySnippet {snippet_id} not found")
         row.is_active = False
         await self.session.commit()
         await self.session.refresh(row)

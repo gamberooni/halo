@@ -7,6 +7,7 @@ from halo.domain.customers.dao import (
     resolve_to_primary,
 )
 from halo.domain.customers.models import Customer
+from halo.exceptions import BadRequestError, NotFoundError
 
 
 class TestCustomerDAOSearch:
@@ -86,7 +87,7 @@ class TestCustomerDAOSearch:
         assert result is None
 
     async def test_get_by_platform_id_unknown_platform(self, session, customer_dao):
-        with pytest.raises(ValueError, match="Unknown platform"):
+        with pytest.raises(BadRequestError, match="Unknown platform"):
             await customer_dao.get_by_platform_id("wechat", "id123")
 
 
@@ -215,5 +216,5 @@ class TestResolveToPrimary:
         assert result.id == c1.id
 
     async def test_not_found_raises(self, session):
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(NotFoundError, match="not found"):
             await resolve_to_primary(session, "nonexistent-id")

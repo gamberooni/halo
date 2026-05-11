@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from halo.exceptions import BadRequestError
+
 if TYPE_CHECKING:
     from halo.infrastructure.orm import AvailabilityRule as AvailabilityRuleORM
     from halo.infrastructure.orm import EmployeeSchedule as EmployeeScheduleORM
@@ -81,7 +83,7 @@ class EmployeeSchedule(BaseModel):
         notes: str | None = None,
     ) -> EmployeeSchedule:
         if end_time <= start_time:
-            raise ValueError("end_time must be after start_time")
+            raise BadRequestError("end_time must be after start_time")
         return cls(
             id=str(uuid4()),
             employee_id=employee_id,
@@ -130,9 +132,9 @@ class AvailabilityOverride(BaseModel):
     ) -> AvailabilityOverride:
         if not is_day_off:
             if not start_time or not end_time:
-                raise ValueError("start_time and end_time are required when is_day_off=False")
+                raise BadRequestError("start_time and end_time are required when is_day_off=False")
             if end_time <= start_time:
-                raise ValueError("end_time must be after start_time")
+                raise BadRequestError("end_time must be after start_time")
         return cls(
             id=str(uuid4()),
             employee_id=employee_id,

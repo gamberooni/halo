@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from sqlalchemy import select, distinct
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.blasts.dao import BlastDAO, BlastRecipientDAO, OptOutDAO
@@ -13,10 +12,8 @@ from halo.domain.blasts.models import (
     RecipientSource,
     RecipientStatus,
 )
-from halo.infrastructure.orm import (
-    Conversation as ConversationORM,
-    Appointment as AppointmentORM,
-)
+from halo.domain.chat.dao import ConversationDAO
+from halo.exceptions import ConflictError, NotFoundError
 
 
 @dataclass
@@ -53,8 +50,8 @@ class BlastService:
 
         filter_customer_ids: set[str] = set()
         if filter_criteria:
-            filter_customer_ids = await _resolve_filter_recipients(
-                self.session, platform, filter_criteria
+            filter_customer_ids = await ConversationDAO(self.session).resolve_filter_recipients(
+                platform, filter_criteria
             )
 
         merged_ids = filter_customer_ids | manual_ids
@@ -80,7 +77,9 @@ class BlastService:
                 )
                 continue
 
-            conv_id = await _get_platform_conversation_id(self.session, customer_id, platform)
+            conv_id = await ConversationDAO(self.session).get_platform_conversation_id(
+                customer_id, platform
+            )
             resolved_recipients.append(
                 BlastRecipient.new(
                     blast_id="",
@@ -128,71 +127,23 @@ class BlastService:
     async def update_draft(self, blast_id: str, **fields) -> Blast:
         blast = await self._blast_dao.get_by_id(blast_id)
         if blast is None:
-            raise ValueError(f"Blast {blast_id} not found")
+            raise NotFoundError(f"Blast {blast_id} not found")
         if blast.status != BlastStatus.DRAFT:
-            raise ValueError(f"Blast {blast_id} is not a draft (status={blast.status})")
+            raise ConflictError(f"Blast {blast_id} is not a draft (status={blast.status})")
 
         updated = await self._blast_dao.update_blast(blast_id, **fields)
         if updated is None:
-            raise ValueError(f"Blast {blast_id} not found")
+            raise NotFoundError(f"Blast {blast_id} not found")
         return updated
 
     async def send_draft(self, blast_id: str) -> Blast:
         blast = await self._blast_dao.get_by_id(blast_id)
         if blast is None:
-            raise ValueError(f"Blast {blast_id} not found")
+            raise NotFoundError(f"Blast {blast_id} not found")
         if blast.status != BlastStatus.DRAFT:
-            raise ValueError(f"Blast {blast_id} is not a draft (status={blast.status})")
+            raise ConflictError(f"Blast {blast_id} is not a draft (status={blast.status})")
 
         updated = await self._blast_dao.update_status(blast_id, BlastStatus.PENDING)
         if updated is None:
-            raise ValueError(f"Blast {blast_id} not found")
+            raise NotFoundError(f"Blast {blast_id} not found")
         return updated
-
-
-async def _resolve_filter_recipients(
-    session: AsyncSession,
-    platform: str,
-    filter_criteria: dict,
-) -> set[str]:
-    stmt = select(distinct(ConversationORM.customer_id)).where(ConversationORM.platform == platform)
-
-    service_id: str | None = filter_criteria.get("service_id")
-    booked_after: str | None = filter_criteria.get("booked_after")
-    booked_before: str | None = filter_criteria.get("booked_before")
-
-    if service_id or booked_after or booked_before:
-        stmt = stmt.join(
-            AppointmentORM,
-            ConversationORM.customer_id == AppointmentORM.customer_id,
-        )
-        if service_id:
-            stmt = stmt.where(AppointmentORM.service_id == service_id)
-        if booked_after:
-            from datetime import datetime
-
-            stmt = stmt.where(AppointmentORM.start_time >= datetime.fromisoformat(booked_after))
-        if booked_before:
-            from datetime import datetime
-
-            stmt = stmt.where(AppointmentORM.start_time <= datetime.fromisoformat(booked_before))
-
-    result = await session.execute(stmt)
-    rows = result.scalars().all()
-    return set(rows)
-
-
-async def _get_platform_conversation_id(
-    session: AsyncSession,
-    customer_id: str,
-    platform: str,
-) -> str | None:
-    stmt = (
-        select(ConversationORM.platform_conversation_id)
-        .where(ConversationORM.customer_id == customer_id)
-        .where(ConversationORM.platform == platform)
-        .limit(1)
-    )
-    result = await session.execute(stmt)
-    row = result.scalar_one_or_none()
-    return row
