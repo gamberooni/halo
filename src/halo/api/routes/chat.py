@@ -55,7 +55,6 @@ async def list_conversations(
     else:
         conversations = await chat_svc.list_all()
 
-    # Resolve outlet names in a single batch query
     outlet_ids = {c.outlet_id for c in conversations if c.outlet_id}
     outlet_map: dict[str, str] = {}
     if outlet_ids:
@@ -131,45 +130,28 @@ async def reroute_conversation(
     return ConversationOut.from_domain(conversation, outlet_name=outlet_name)
 
 
-@router.post("/message")
-async def send_message(
+async def _handle_human_active_message(
+    body: ChatMessageRequest,
+    chat_svc: ChatService,
+    conversation_status: ConversationStatus,
+) -> ChatMessageResponse | None:
+    """Return a blocked response when conversation is under human control, or None to continue."""
+    if conversation_status == ConversationStatus.PENDING_HUMAN:
+        raise BadRequestError("Conversation is pending human assistance")
+    if conversation_status == ConversationStatus.HUMAN_ACTIVE:
+        raise BadRequestError("Conversation is being handled by staff")
+    if conversation_status == ConversationStatus.RESOLVED:
+        raise BadRequestError("Conversation is resolved")
+    return None
+
+
+async def _handle_agent_message(
     body: ChatMessageRequest,
     request: Request,
-    chat_svc: ChatService = Depends(get_chat_service),
-) -> ChatMessageResponse:
-    conversation = await chat_svc.get_conversation(body.conversation_id)
-
-    if conversation.status == ConversationStatus.PENDING_HUMAN:
-        raise BadRequestError("Conversation is pending human assistance")
-    if conversation.status == ConversationStatus.HUMAN_ACTIVE:
-        raise BadRequestError("Conversation is being handled by staff")
-    if conversation.status == ConversationStatus.RESOLVED:
-        raise BadRequestError("Conversation is resolved")
-
-    guard_result = check_input(body.content, _settings.guardrails)
-    if guard_result.blocked:
-        customer_msg = await chat_svc.add_message(
-            conversation_id=body.conversation_id,
-            role=MessageRole.CUSTOMER,
-            content=body.content,
-        )
-        reply_text = REDIRECT_MESSAGE
-        assistant_msg = await chat_svc.add_message(
-            conversation_id=body.conversation_id,
-            role=MessageRole.ASSISTANT,
-            content=reply_text,
-        )
-        return ChatMessageResponse(
-            message=MessageOut.from_domain(customer_msg),
-            reply=MessageOut.from_domain(assistant_msg),
-        )
-
-    customer_msg = await chat_svc.add_message(
-        conversation_id=body.conversation_id,
-        role=MessageRole.CUSTOMER,
-        content=body.content,
-    )
-
+    chat_svc: ChatService,
+    conversation_outlet_id: str | None,
+) -> str:
+    """Run the agent and return the reply text, applying escalation and outlet routing."""
     from halo.domain.chat.service import messages_to_pydantic_ai
 
     history = await chat_svc.get_history(body.conversation_id)
@@ -195,7 +177,7 @@ async def send_message(
         smart_booking=smart_svc,
         session=chat_svc.session,
         timezone=ZoneInfo(app_settings.timezone),
-        outlet_id=conversation.outlet_id,
+        outlet_id=conversation_outlet_id,
         conversation_id=body.conversation_id,
     )
 
@@ -211,16 +193,11 @@ async def send_message(
         await handle_escalation(body.conversation_id, reason, chat_svc, request.app.state)
         reply_text = "I've connected you with our team. A staff member will be with you shortly."
 
-    # Detect if the customer explicitly mentioned a known outlet by name.
-    # If so, reroute the conversation to that outlet (if different) and
-    # prepend a routing acknowledgement to the reply.
     from halo.domain.chat.service import detect_outlet_in_message
-    from halo.infrastructure.orm import Outlet as OutletORM
 
     detected_outlet_id = await detect_outlet_in_message(body.content, chat_svc.session)
-    if detected_outlet_id is not None and detected_outlet_id != conversation.outlet_id:
+    if detected_outlet_id is not None and detected_outlet_id != conversation_outlet_id:
         await chat_svc.set_outlet(body.conversation_id, detected_outlet_id)
-        # Resolve the outlet name for the acknowledgement
         outlet_row = await chat_svc.session.get(OutletORM, detected_outlet_id)
         outlet_name = outlet_row.name if outlet_row else "the requested branch"
         ack = (
@@ -228,6 +205,45 @@ async def send_message(
             f"I'll route you to their team. "
         )
         reply_text = ack + reply_text
+
+    return reply_text
+
+
+@router.post("/message")
+async def send_message(
+    body: ChatMessageRequest,
+    request: Request,
+    chat_svc: ChatService = Depends(get_chat_service),
+) -> ChatMessageResponse:
+    conversation = await chat_svc.get_conversation(body.conversation_id)
+
+    await _handle_human_active_message(body, chat_svc, conversation.status)
+
+    guard_result = check_input(body.content, _settings.guardrails)
+    if guard_result.blocked:
+        customer_msg = await chat_svc.add_message(
+            conversation_id=body.conversation_id,
+            role=MessageRole.CUSTOMER,
+            content=body.content,
+        )
+        reply_text = REDIRECT_MESSAGE
+        assistant_msg = await chat_svc.add_message(
+            conversation_id=body.conversation_id,
+            role=MessageRole.ASSISTANT,
+            content=reply_text,
+        )
+        return ChatMessageResponse(
+            message=MessageOut.from_domain(customer_msg),
+            reply=MessageOut.from_domain(assistant_msg),
+        )
+
+    customer_msg = await chat_svc.add_message(
+        conversation_id=body.conversation_id,
+        role=MessageRole.CUSTOMER,
+        content=body.content,
+    )
+
+    reply_text = await _handle_agent_message(body, request, chat_svc, conversation.outlet_id)
 
     assistant_msg = await chat_svc.add_message(
         conversation_id=body.conversation_id,
@@ -376,7 +392,6 @@ async def resolve_conversation(
     if conversation.status == ConversationStatus.RESOLVED:
         raise BadRequestError("Conversation is already resolved")
 
-    # Notify the customer over their live WebSocket before closing.
     active_connections: dict = request.app.state.active_connections
     ws = active_connections.get(conversation_id)
     if ws is not None:
@@ -400,7 +415,6 @@ async def resolve_conversation(
 
     conversation = await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
 
-    # Fire-and-forget: regenerate AI insights for this customer
     from halo.domain.customers.insights import CustomerInsightsService
     from halo.api.deps import get_db
 

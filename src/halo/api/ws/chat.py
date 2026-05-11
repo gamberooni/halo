@@ -22,7 +22,6 @@ from halo.settings import settings
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# How often (seconds) to wake up and check idle time when no message arrives.
 _IDLE_CHECK_INTERVAL = 60
 
 
@@ -32,6 +31,96 @@ def _get_chat_service_for_ws() -> ChatService:
     db = _get_db_instance()
     session = db.session()
     return ChatService(session=session)
+
+
+async def _check_idle_timeout(
+    conversation_id: str,
+    chat_svc: ChatService,
+    websocket: WebSocket,
+    idle_timeout_s: float,
+    warning_threshold_s: float,
+    warning_sent: bool,
+) -> tuple[bool, bool]:
+    """Handle an idle timeout tick; return (should_break, updated_warning_sent).
+
+    Resolves the conversation and closes the WebSocket when the full idle timeout
+    elapses, or sends a single warning when the warning threshold is crossed.
+    Returns (True, _) to signal the caller should exit the receive loop.
+    """
+    try:
+        conv = await chat_svc.get_conversation(conversation_id)
+    except ValueError:
+        return True, warning_sent
+
+    if conv.status != ConversationStatus.ACTIVE:
+        return False, False
+
+    idle_s = (datetime.now(UTC) - conv.updated_at).total_seconds()
+
+    if idle_s >= idle_timeout_s:
+        close_msg = (
+            "This session has been closed due to inactivity. "
+            "Feel free to start a new conversation anytime."
+        )
+        await chat_svc.add_message(
+            conversation_id=conversation_id,
+            role=MessageRole.ASSISTANT,
+            content=close_msg,
+        )
+        await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
+        await websocket.send_json({"type": "delta", "content": close_msg})
+        await websocket.send_json({"type": "done"})
+        await websocket.close(code=4000, reason="Session closed due to inactivity")
+        return True, warning_sent
+
+    if idle_s >= warning_threshold_s and not warning_sent:
+        mins_left = settings.chat.idle_warning_minutes
+        warn_msg = (
+            f"This session will close in {mins_left} "
+            f"minute{'s' if mins_left != 1 else ''} due to inactivity. "
+            f"Send a message to keep it open."
+        )
+        await chat_svc.add_message(
+            conversation_id=conversation_id,
+            role=MessageRole.ASSISTANT,
+            content=warn_msg,
+        )
+        await websocket.send_json({"type": "delta", "content": warn_msg})
+        await websocket.send_json({"type": "done"})
+        return False, True
+
+    return False, warning_sent
+
+
+async def _check_rate_limit(
+    data: str,
+    calls_this_minute: int,
+    window_start: float,
+    websocket: WebSocket,
+) -> tuple[bool, int, float]:
+    """Enforce per-minute rate and message-size limits.
+
+    Returns (blocked, updated_calls, updated_window_start). When blocked is True
+    the caller must skip processing and continue the receive loop.
+    """
+    if len(data) > settings.ws_max_message_bytes:
+        await websocket.send_json({"type": "error", "content": "Message too long."})
+        return True, calls_this_minute, window_start
+
+    now = time.monotonic()
+    if now - window_start > 60:
+        calls_this_minute = 0
+        window_start = now
+
+    calls_this_minute += 1
+    if calls_this_minute > settings.ws_max_calls_per_minute:
+        await websocket.send_json(
+            {"type": "error", "content": "Too many messages. Please wait a moment."}
+        )
+        await websocket.send_json({"type": "done"})
+        return True, calls_this_minute, window_start
+
+    return False, calls_this_minute, window_start
 
 
 @router.websocket("/ws/chat/{conversation_id}")
@@ -80,89 +169,30 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
 
     try:
         while True:
-            # Wait for the next customer message, timing out after the check interval
-            # so we can periodically evaluate idle time even with no activity.
             try:
                 data = await asyncio.wait_for(
                     websocket.receive_text(),
                     timeout=_IDLE_CHECK_INTERVAL,
                 )
             except TimeoutError:
-                # No message received — check how long this conversation has been idle.
-                # Re-fetch from DB so the timer reflects staff messages too
-                # (add_message commits → updated_at refreshes server-side).
-                try:
-                    conv = await chat_svc.get_conversation(conversation_id)
-                except ValueError:
+                should_break, warning_sent = await _check_idle_timeout(
+                    conversation_id,
+                    chat_svc,
+                    websocket,
+                    idle_timeout_s,
+                    warning_threshold_s,
+                    warning_sent,
+                )
+                if should_break:
                     break
-
-                # Only apply auto-resolve to ACTIVE conversations.
-                if conv.status != ConversationStatus.ACTIVE:
-                    warning_sent = False
-                    continue
-
-                idle_s = (datetime.now(UTC) - conv.updated_at).total_seconds()
-
-                if idle_s >= idle_timeout_s:
-                    close_msg = (
-                        "This session has been closed due to inactivity. "
-                        "Feel free to start a new conversation anytime."
-                    )
-                    await chat_svc.add_message(
-                        conversation_id=conversation_id,
-                        role=MessageRole.ASSISTANT,
-                        content=close_msg,
-                    )
-                    await chat_svc.update_status(conversation_id, ConversationStatus.RESOLVED)
-                    await websocket.send_json({"type": "delta", "content": close_msg})
-                    await websocket.send_json({"type": "done"})
-                    await websocket.close(code=4000, reason="Session closed due to inactivity")
-                    break
-
-                elif idle_s >= warning_threshold_s and not warning_sent:
-                    mins_left = settings.chat.idle_warning_minutes
-                    warn_msg = (
-                        f"This session will close in {mins_left} "
-                        f"minute{'s' if mins_left != 1 else ''} due to inactivity. "
-                        f"Send a message to keep it open."
-                    )
-                    await chat_svc.add_message(
-                        conversation_id=conversation_id,
-                        role=MessageRole.ASSISTANT,
-                        content=warn_msg,
-                    )
-                    await websocket.send_json({"type": "delta", "content": warn_msg})
-                    await websocket.send_json({"type": "done"})
-                    warning_sent = True
-
                 continue
 
-            # A real message arrived — reset warning state (activity resets via add_message → updated_at).  # noqa: E501
             warning_sent = False
 
-            # Rate-limit window reset.
-            if time.monotonic() - window_start > 60:
-                calls_this_minute = 0
-                window_start = time.monotonic()
-
-            if len(data) > settings.ws_max_message_bytes:
-                await websocket.send_json(
-                    {
-                        "type": "error",
-                        "content": "Message too long.",
-                    }
-                )
-                continue
-
-            calls_this_minute += 1
-            if calls_this_minute > settings.ws_max_calls_per_minute:
-                await websocket.send_json(
-                    {
-                        "type": "error",
-                        "content": "Too many messages. Please wait a moment.",
-                    }
-                )
-                await websocket.send_json({"type": "done"})
+            rate_blocked, calls_this_minute, window_start = await _check_rate_limit(
+                data, calls_this_minute, window_start, websocket
+            )
+            if rate_blocked:
                 continue
 
             guard_result = check_input(data, settings.guardrails)
@@ -187,7 +217,7 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                 await websocket.send_json(
                     {
                         "type": "delta",
-                        "content": "Your request is being reviewed by our team. Please hold.",  # noqa: E501
+                        "content": "Your request is being reviewed by our team. Please hold.",
                     }
                 )
                 await websocket.send_json({"type": "done"})
@@ -250,7 +280,7 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                     reason = reply_text[len("ESCALATE_TO_HUMAN:") :]
                     await handle_escalation(conversation_id, reason, chat_svc, websocket.app.state)
                     reply_text = (
-                        "I've connected you with our team. A staff member will be with you shortly."  # noqa: E501
+                        "I've connected you with our team. A staff member will be with you shortly."
                     )
 
             except Exception:

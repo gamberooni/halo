@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
-import { CalendarOff } from "lucide-react";
+import { CalendarOff, MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { DATE_RANGE_MIN, DATE_RANGE_MAX } from "../../../lib/constants";
@@ -82,8 +82,7 @@ export default function ClosuresPage() {
           outlets.map((o) =>
             api.get(`/outlets/${o.id}/closures`, { params: { from, to } })
               .then((r) => r.data ?? [])
-              .catch((err) => {
-                console.warn(`Failed to fetch closures for outlet ${o.id}`, err);
+              .catch(() => {
                 return [] as Closure[];
               })
           )
@@ -155,7 +154,7 @@ export default function ClosuresPage() {
         notes: form.notes || null,
       });
       setSheetOpen(false);
-      fetchClosures();
+      await fetchClosures();
     } catch {
       setFormError("Failed to save closure");
     }
@@ -167,7 +166,7 @@ export default function ClosuresPage() {
       message: `Delete closure "${closure.name}"?`,
       onConfirm: async () => {
         await api.delete(`/outlets/${closure.outlet_id}/closures/${closure.id}`);
-        fetchClosures();
+        await fetchClosures();
       },
     });
   }
@@ -199,7 +198,7 @@ export default function ClosuresPage() {
             <TableHead>From</TableHead>
             <TableHead>To</TableHead>
             <TableHead>Type</TableHead>
-            <TableHead>Actions</TableHead>
+            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -236,7 +235,14 @@ export default function ClosuresPage() {
                 </Badge>
               </TableCell>
               <TableCell>
-                <Button variant="outline" size="sm" onClick={() => openEdit(c)}>Edit</Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  onClick={() => openEdit(c)}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
               </TableCell>
             </TableRow>
           ))

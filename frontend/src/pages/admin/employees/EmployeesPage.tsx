@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
-import { Users } from "lucide-react";
+import { Users, MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
@@ -158,7 +158,7 @@ export default function EmployeesPage({
     setName(""); setEmail(""); setPhone("");
     setAssignedServiceIds(new Set());
     setAssignedOutletIds(new Set());
-    fetchEmployees();
+    await fetchEmployees();
   }
 
   function openEdit(emp: Employee) {
@@ -192,7 +192,7 @@ export default function EmployeesPage({
       notes: leaveNotes || null,
     });
     setLeaveFromDate(""); setLeaveToDate(""); setLeaveType("annual_leave"); setLeaveNotes("");
-    fetchLeaves(editEmployee.id);
+    await fetchLeaves(editEmployee.id);
   }
 
   async function deleteLeave(leaveId: string) {
@@ -202,7 +202,7 @@ export default function EmployeesPage({
       message: "This will permanently remove the leave record.",
       onConfirm: async () => {
         await api.delete(`/employees/${editEmployee.id}/leave/${leaveId}`);
-        fetchLeaves(editEmployee.id);
+        await fetchLeaves(editEmployee.id);
       },
     });
   }
@@ -229,7 +229,7 @@ export default function EmployeesPage({
     } else {
       await api.post(`/employees/${emp.id}/reactivate`);
     }
-    fetchEmployees();
+    await fetchEmployees();
   }
 
   return (
@@ -258,7 +258,7 @@ export default function EmployeesPage({
             <TableHead>Linked</TableHead>
             <TableHead>Services</TableHead>
             {!hideOutletColumn && <TableHead>Outlets</TableHead>}
-            <TableHead>Actions</TableHead>
+            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -328,12 +328,14 @@ export default function EmployeesPage({
                 </TableCell>
               )}
               <TableCell>
-                <div className="flex gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(emp)}>Edit</Button>
-                  {!emp.is_active && (
-                    <Button variant="ghost" size="sm" onClick={() => toggleActive(emp)}>Reactivate</Button>
-                  )}
-                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  onClick={() => openEdit(emp)}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
               </TableCell>
             </TableRow>
           ))

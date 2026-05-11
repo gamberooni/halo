@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { toast } from "sonner";
 import api from "../../../api/axios-instance";
 import { Button } from "../../../components/ui";
 import { INSIGHT_CATEGORIES } from "./constants";
@@ -15,7 +14,6 @@ export function InsightsPanel({ customerId }: { customerId: string }) {
       const res = await api.get(`/customers/${customerId}/insights`);
       setInsights(res.data.insights);
     } catch {
-      toast.error("Failed to load insights");
       setInsights(null);
     } finally {
       setLoading(false);

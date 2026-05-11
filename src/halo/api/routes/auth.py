@@ -8,6 +8,7 @@ from halo.api.deps import get_auth_service, get_current_user
 from halo.api.limiter import limiter
 from halo.api.models.auth import (
     ChangePasswordRequest,
+    DevSwitchRequest,
     LoginRequest,
     LoginResponse,
     UserBasicOut,
@@ -148,3 +149,41 @@ async def change_password(
     except BadRequestError as e:
         raise HTTPException(status_code=400, detail=e.message) from None
     return Response(status_code=204)
+
+
+@router.post("/dev-switch")
+async def dev_switch(
+    body: DevSwitchRequest,
+    auth_svc: AuthService = Depends(get_auth_service),
+) -> Response:
+    if settings.app_env != "dev":
+        raise HTTPException(status_code=404)
+    user = await auth_svc.get_user_by_email(body.email)
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=404, detail="User not found")
+    access_token = auth_svc.create_access_token(user)
+    refresh_token = auth_svc.create_refresh_token(user)
+    response = Response(
+        content=LoginResponse(
+            access_token=access_token,
+            must_change_password=user.must_change_password,
+            user=UserBasicOut(
+                id=user.id,
+                email=user.email,
+                role=user.role,
+                employee_id=user.employee_id,
+                employee_name=user.employee_name,
+                outlet_ids=user.outlet_ids,
+            ),
+        ).model_dump_json(),
+        media_type="application/json",
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        max_age=settings.auth.refresh_token_expire_days * 24 * 60 * 60,
+        samesite="lax",
+        secure=settings.auth.cookie_secure,
+    )
+    return response

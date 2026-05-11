@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
-import { Building2 } from "lucide-react";
+import { Building2, ExternalLink, MoreHorizontal } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
@@ -62,8 +62,7 @@ export default function OutletsPage() {
     try {
       const res = await api.get("/outlets", { params: { include_inactive: true } });
       setOutlets(res.data);
-    } catch (e) {
-      console.error("Failed to load outlets", e);
+    } catch {
       toast.error("Failed to load outlets");
     } finally {
       setIsLoading(false);
@@ -74,8 +73,7 @@ export default function OutletsPage() {
     try {
       const res = await api.get("/employees", { params: { include_inactive: false } });
       setEmployees(res.data);
-    } catch (e) {
-      console.error("Failed to load employees", e);
+    } catch {
       toast.error("Failed to load employees");
     }
   }
@@ -90,7 +88,7 @@ export default function OutletsPage() {
     await api.post("/outlets", { name: createName, address: createAddress || null, phone: createPhone || null });
     setCreateOpen(false);
     setCreateName(""); setCreateAddress(""); setCreatePhone("");
-    fetchOutlets();
+    await fetchOutlets();
     toast("Outlet created");
   }
 
@@ -108,8 +106,7 @@ export default function OutletsPage() {
       setDetailOutlet(updated);
       setOutlets((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       toast("Outlet updated");
-    } catch (e) {
-      console.error("Failed to save outlet changes", e);
+    } catch {
       setEditError("Failed to save changes");
     }
   }
@@ -125,8 +122,7 @@ export default function OutletsPage() {
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
-    } catch (e) {
-      console.error("Failed to load assigned employees", e);
+    } catch {
       toast.error("Failed to load assigned employees");
       setAssignedEmployeeIds(new Set());
       setUnassignedEmployees([]);
@@ -137,8 +133,7 @@ export default function OutletsPage() {
         .filter((u) => u.role === "outlet_admin")
         .map((u) => ({ id: u.id, email: u.email, employee_id: u.employee_id }));
       setOutletAdminUsers(admins);
-    } catch (e) {
-      console.error("Failed to load admin users", e);
+    } catch {
       toast.error("Failed to load admin users");
       setOutletAdminUsers([]);
     }
@@ -151,7 +146,7 @@ export default function OutletsPage() {
   async function toggleActive(outlet: Outlet) {
     await api.patch(`/outlets/${outlet.id}`, { is_active: !outlet.is_active });
     closeDetail();
-    fetchOutlets();
+    await fetchOutlets();
     toast(outlet.is_active ? "Outlet deactivated" : "Outlet reactivated");
   }
 
@@ -203,8 +198,7 @@ export default function OutletsPage() {
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
-    } catch (e) {
-      console.error("Failed to change outlet admin", e);
+    } catch {
       toast.error("Failed to change outlet admin");
     } finally {
       setChangingAdmin(false);
@@ -235,7 +229,7 @@ export default function OutletsPage() {
             <TableHead>Phone</TableHead>
             <TableHead>Admin</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead>Actions</TableHead>
+            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -262,7 +256,22 @@ export default function OutletsPage() {
           ) : (
             displayedOutlets.map((outlet) => (
               <TableRow key={outlet.id} className={!outlet.is_active ? "opacity-50" : ""}>
-                <TableCell className="font-medium">{outlet.name}</TableCell>
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-1.5">
+                    <span>{outlet.name}</span>
+                    <button
+                      title="Enter outlet view"
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        sessionStorage.setItem("admin_outlet_override", outlet.id);
+                        navigate("/outlet/appointments");
+                      }}
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </button>
+                  </div>
+                </TableCell>
                 <TableCell>{outlet.address || "-"}</TableCell>
                 <TableCell>{outlet.phone || "-"}</TableCell>
                 <TableCell>
@@ -278,19 +287,9 @@ export default function OutletsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="default"
-                      size="sm"
-                      onClick={() => {
-                        sessionStorage.setItem("admin_outlet_override", outlet.id);
-                        navigate("/outlet/appointments");
-                      }}
-                    >
-                      Enter outlet view →
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => openDetail(outlet)}>Manage</Button>
-                  </div>
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => openDetail(outlet)}>
+                    <MoreHorizontal className="size-4" />
+                  </Button>
                 </TableCell>
               </TableRow>
             ))

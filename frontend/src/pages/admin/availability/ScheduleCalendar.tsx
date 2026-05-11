@@ -7,6 +7,7 @@ import type { EventClickArg, DatesSetArg } from "@fullcalendar/core";
 import api from "../../../api/axios-instance";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME } from "../../../lib/constants";
+import { cssVar } from "../../../lib/utils";
 
 interface Employee {
   id: string;
@@ -43,12 +44,18 @@ const LEAVE_TYPE_LABELS: Record<string, string> = {
 };
 
 const EMPLOYEE_COLORS = [
-  "#4f46e5", "#0891b2", "#059669", "#d97706",
-  "#dc2626", "#7c3aed", "#db2777", "#2563eb",
+  "--color-cal-emp-1",
+  "--color-cal-emp-2",
+  "--color-cal-emp-3",
+  "--color-cal-emp-4",
+  "--color-cal-emp-5",
+  "--color-cal-emp-6",
+  "--color-cal-emp-7",
+  "--color-cal-emp-8",
 ];
 
 function getEmployeeColor(index: number): string {
-  return EMPLOYEE_COLORS[index % EMPLOYEE_COLORS.length];
+  return cssVar(EMPLOYEE_COLORS[index % EMPLOYEE_COLORS.length]);
 }
 
 interface MergedBlock {
@@ -223,7 +230,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
       const date = b.date;
       const title = `${getEmployeeTitle(b.employee_id)} — ${b.start_time}-${b.end_time}`;
       const colors = employeeColorMap();
-      const color = colors[b.employee_id] ?? "#6b7280";
+      const color = colors[b.employee_id] ?? cssVar("--color-cal-emp-unknown");
 
       if (b.type === "override") {
         return {
@@ -231,9 +238,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
           title,
           start: `${date}T${b.start_time}`,
           end: `${date}T${b.end_time}`,
-          backgroundColor: "#f59e0b",
-          borderColor: "#d97706",
-          textColor: "#1f2937",
+          backgroundColor: cssVar("--color-cal-override-bg"),
+          borderColor: cssVar("--color-cal-override-border"),
+          textColor: cssVar("--color-cal-override-text"),
           extendedProps: {
             block: b,
             employeeName: getEmployeeTitle(b.employee_id),
@@ -264,9 +271,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
           start: b.start_date,
           end: b.end_date !== b.start_date ? b.end_date : undefined,
           allDay: true,
-          backgroundColor: "#fecaca",
-          borderColor: "#ef4444",
-          textColor: "#991b1b",
+          backgroundColor: cssVar("--color-cal-closure-bg"),
+          borderColor: cssVar("--color-cal-closure-border"),
+          textColor: cssVar("--color-cal-closure-text"),
           classNames: ["cursor-default"],
           extendedProps: {
             block: b,
@@ -283,9 +290,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
           start: b.start_date,
           end: b.end_date !== b.start_date ? b.end_date : undefined,
           allDay: true,
-          backgroundColor: "#fde68a",
-          borderColor: "#d97706",
-          textColor: "#92400e",
+          backgroundColor: cssVar("--color-cal-leave-bg"),
+          borderColor: cssVar("--color-cal-leave-border"),
+          textColor: cssVar("--color-cal-leave-text"),
           extendedProps: {
             block: b,
             employeeName: getEmployeeTitle(b.employee_id),
@@ -299,9 +306,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         start: b.start_date,
         end: b.end_date !== b.start_date ? b.end_date : undefined,
         allDay: true,
-        backgroundColor: "#fecaca",
-        borderColor: "#f87171",
-        textColor: "#991b1b",
+        backgroundColor: cssVar("--color-cal-dayoff-bg"),
+        borderColor: cssVar("--color-cal-dayoff-border"),
+        textColor: cssVar("--color-cal-dayoff-text"),
         extendedProps: {
           block: b,
           employeeName: getEmployeeTitle(b.employee_id),
@@ -322,7 +329,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         if (calApi) {
           const from = calApi.view.activeStart.toISOString().slice(0, 10);
           const to = calApi.view.activeEnd.toISOString().slice(0, 10);
-          fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
+          await fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
         }
       },
     });
@@ -339,7 +346,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         if (calApi) {
           const from = calApi.view.activeStart.toISOString().slice(0, 10);
           const to = calApi.view.activeEnd.toISOString().slice(0, 10);
-          fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
+          await fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
         }
       },
     });
@@ -352,7 +359,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
     if (calApi) {
       const from = calApi.view.activeStart.toISOString().slice(0, 10);
       const to = calApi.view.activeEnd.toISOString().slice(0, 10);
-      fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
+      await fetchCalendar(from, to, selectedEmployeeId || null, selectedOutletId || null);
     }
   }
 

@@ -24,6 +24,8 @@ from halo.api.routes import outlets, leave
 from halo.api.ws import chat as ws_chat
 from halo.settings import settings
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -32,6 +34,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from halo.api.deps import _get_db_instance
 
     db = _get_db_instance()
+
+    logger.info("LLM provider: %s", settings.llm_provider)
 
     tz = ZoneInfo(settings.timezone)
     today_str = datetime.now(tz).strftime("%A, %B %d, %Y")
@@ -91,6 +95,8 @@ def _init_dbos(app: FastAPI) -> None:
 
 
 def create_app() -> FastAPI:
+    logging.getLogger("halo").setLevel(logging.INFO)
+
     app = FastAPI(
         title="Halo",
         version="0.1.0",

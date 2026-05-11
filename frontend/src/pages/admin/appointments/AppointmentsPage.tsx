@@ -13,7 +13,8 @@ import { useAuth } from "../../../lib/auth";
 import type { CustomerRef } from "../../../types/models";
 import type { Appointment, Employee, Service, AvailableEmployee, ViewMode, EditForm, CalendarEventProps } from "./types";
 import { toLocalDateString, toLocalTimeString } from "./utils";
-import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME } from "../../../lib/constants";
+import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME, APPOINTMENT_STATUS_CANCELLED, APPOINTMENT_STATUS_PENDING_CONFIRMATION } from "../../../lib/constants";
+import { cssVar } from "../../../lib/utils";
 import { PendingBanner } from "./PendingBanner";
 
 const FullCalendar = lazy(() => import("@fullcalendar/react"));
@@ -48,6 +49,18 @@ export default function AppointmentsPage({
   const [showBooking, setShowBooking] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("calendar");
   const [showAgenda, setShowAgenda] = useState(true);
+
+  // Track the date range currently visible in FullCalendar (updated via datesSet)
+  const [calendarRange, setCalendarRange] = useState<{ start: Date; end: Date }>(() => {
+    const now = new Date();
+    const start = new Date(now);
+    start.setDate(now.getDate() - now.getDay()); // start of current week
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 7);
+    end.setHours(23, 59, 59, 999);
+    return { start, end };
+  });
   const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
 
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -113,6 +126,12 @@ export default function AppointmentsPage({
     return true;
   });
 
+  // Appointments visible in the current calendar range (month/week/day view)
+  const agendaAppts = filteredAppts.filter((a) => {
+    const start = new Date(a.start_time);
+    return start >= calendarRange.start && start < calendarRange.end;
+  });
+
   const events = filteredAppts.map((a) => ({
     id: a.id,
     title: a.customer_name || a.title,
@@ -120,9 +139,9 @@ export default function AppointmentsPage({
     end: a.end_time,
     status: a.status,
     backgroundColor:
-      a.status === "cancelled" ? "#ef4444"
-      : a.status === "pending_confirmation" ? "#f59e0b"
-      : "#3b82f6",
+      a.status === APPOINTMENT_STATUS_CANCELLED ? cssVar("--color-appt-cancelled")
+      : a.status === APPOINTMENT_STATUS_PENDING_CONFIRMATION ? cssVar("--color-appt-pending")
+      : cssVar("--color-appt-confirmed"),
     extendedProps: {
       title: a.title,
       customer_name: a.customer_name,
@@ -161,8 +180,7 @@ export default function AppointmentsPage({
       await api.post(`/appointments/${selectedAppt.id}/confirm`);
       setSelectedAppt(null);
       await fetchAppointments();
-    } catch (e) {
-      console.error("Failed to confirm appointment", e);
+    } catch {
       toast.error("Failed to confirm appointment");
     }
   }
@@ -177,8 +195,7 @@ export default function AppointmentsPage({
           await api.delete(`/appointments/${selectedAppt.id}`);
           setSelectedAppt(null);
           await fetchAppointments();
-        } catch (e) {
-          console.error("Failed to cancel appointment", e);
+        } catch {
           toast.error("Failed to cancel appointment");
         }
       },
@@ -216,8 +233,7 @@ export default function AppointmentsPage({
         params: { service_id: serviceId, date: dateTime },
       });
       setAvailableEmployees(res.data);
-    } catch (e) {
-      console.error("Failed to fetch available employees", e);
+    } catch {
       setAvailableEmployees([]);
     }
   }
@@ -283,7 +299,7 @@ export default function AppointmentsPage({
       setSelectedAppt(updated);
       setIsEditing(false);
       setEditError("");
-      fetchAppointments();
+      await fetchAppointments();
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { detail?: Record<string, unknown> | string } } };
       const detail = axiosErr.response?.data?.detail;
@@ -397,6 +413,9 @@ export default function AppointmentsPage({
               initialView="timeGridWeek"
               headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay" }}
               events={visibleEvents}
+              datesSet={(info) => {
+                setCalendarRange({ start: info.start, end: info.end });
+              }}
               eventClick={(info: { event: { id: string; extendedProps: CalendarEventProps } }) => {
                 const ev = filteredAppts.find((a) => a.id === info.event.id);
                 if (ev) { setSelectedAppt(ev); setIsEditing(false); }
@@ -424,7 +443,7 @@ export default function AppointmentsPage({
           {showAgenda && (
             <div className="w-80 shrink-0">
               <AgendaPanel
-                appointments={filteredAppts.filter((a) => showCancelled || a.status !== "cancelled")}
+                appointments={agendaAppts.filter((a) => showCancelled || a.status !== "cancelled")}
                 onSelect={(a) => { setSelectedAppt(a); setIsEditing(false); }}
               />
             </div>
@@ -580,7 +599,7 @@ export default function AppointmentsPage({
 
       <Sheet open={showBooking} onClose={() => setShowBooking(false)} title="New Appointment">
         <NewAppointmentForm
-          onDone={() => { setShowBooking(false); fetchAppointments(); }}
+          onDone={async () => { setShowBooking(false); await fetchAppointments(); }}
           outletId={outletId}
           customers={customers}
         />

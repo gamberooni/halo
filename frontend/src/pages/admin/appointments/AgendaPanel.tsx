@@ -16,6 +16,24 @@ interface Appointment {
   service_name: string | null;
 }
 
+function formatDayHeader(dateStr: string): string {
+  return new Date(dateStr).toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/** Returns a local YYYY-MM-DD key for grouping. */
+function localDateKey(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export default function AgendaPanel({
   appointments,
   onSelect,
@@ -27,43 +45,87 @@ export default function AgendaPanel({
     (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
   );
 
+  // Group by local date
+  const groups: { dateKey: string; items: Appointment[] }[] = [];
+  for (const appt of sorted) {
+    const key = localDateKey(appt.start_time);
+    const last = groups[groups.length - 1];
+    if (last && last.dateKey === key) {
+      last.items.push(appt);
+    } else {
+      groups.push({ dateKey: key, items: [appt] });
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Agenda</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-2 max-h-[calc(100vh-280px)] overflow-y-auto">
-        {sorted.length === 0 && (
+      <CardContent className="space-y-4 max-h-[calc(100vh-280px)] overflow-y-auto pr-1">
+        {groups.length === 0 && (
           <p className="text-sm text-gray-400 py-4 text-center">No appointments</p>
         )}
-        {sorted.map((a) => (
-          <button
-            key={a.id}
-            className="w-full text-left p-3 rounded-md border border-gray-100 hover:border-gray-300 hover:bg-gray-50 transition-colors"
-            onClick={() => onSelect(a)}
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-sm font-medium truncate pr-2">
-                {a.customer_name || "(no customer)"}
-              </span>
-              <Badge variant={a.status === "cancelled" ? "destructive" : "success"}>
-                {a.status === "cancelled" ? "CXL" : "OK"}
-              </Badge>
-            </div>
-            <p className="text-xs text-gray-500">
-              {new Date(a.start_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-              {" – "}
-              {new Date(a.end_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        {groups.map(({ dateKey, items }) => (
+          <div key={dateKey}>
+            {/* Day header */}
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1 px-1">
+              {formatDayHeader(items[0].start_time)}
             </p>
-            <div className="flex gap-2 mt-1">
-              {a.service_name && (
-                <span className="text-xs text-gray-400 truncate">{a.service_name}</span>
-              )}
-              {a.employee_name && (
-                <span className="text-xs text-gray-400 truncate">with {a.employee_name}</span>
-              )}
+            <div className="space-y-1">
+              {items.map((a) => (
+                <button
+                  key={a.id}
+                  className="w-full text-left p-3 rounded-md border border-gray-100 hover:border-gray-300 hover:bg-gray-50 transition-colors"
+                  onClick={() => onSelect(a)}
+                >
+                  {/* Row 1: customer + status badge */}
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium truncate pr-2">
+                      {a.customer_name || "(no customer)"}
+                    </span>
+                    <Badge
+                      variant={
+                        a.status === "cancelled"
+                          ? "destructive"
+                          : a.status === "pending_confirmation"
+                          ? "warning"
+                          : "success"
+                      }
+                    >
+                      {a.status === "cancelled"
+                        ? "CXL"
+                        : a.status === "pending_confirmation"
+                        ? "Pending"
+                        : "OK"}
+                    </Badge>
+                  </div>
+
+                  {/* Row 2: service name */}
+                  {a.service_name && (
+                    <p className="text-xs font-medium text-foreground truncate mb-0.5">
+                      {a.service_name}
+                    </p>
+                  )}
+
+                  {/* Row 3: time + employee */}
+                  <div className="flex items-center gap-2 text-xs text-gray-500">
+                    <span>
+                      {formatTime(a.start_time)}
+                      {" – "}
+                      {formatTime(a.end_time)}
+                    </span>
+                    {a.employee_name && (
+                      <>
+                        <span className="text-gray-300">·</span>
+                        <span className="truncate">with {a.employee_name}</span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              ))}
             </div>
-          </button>
+          </div>
         ))}
       </CardContent>
     </Card>

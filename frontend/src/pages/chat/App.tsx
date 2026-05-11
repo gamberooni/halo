@@ -3,17 +3,18 @@ import EmailGate from "./EmailGate";
 import ConversationThread from "./ConversationThread";
 import ChatInput from "./ChatInput";
 import { useWebSocket } from "../../lib/useWebSocket";
+import { SESSION_KEY_CONVERSATION_ID } from "../../lib/constants";
 
 export default function ChatApp() {
   const [conversationId, setConversationId] = useState<string | null>(
-    sessionStorage.getItem("conversation_id"),
+    sessionStorage.getItem(SESSION_KEY_CONVERSATION_ID),
   );
 
   const { messages, sendMessage, connected, terminated } = useWebSocket(conversationId);
 
   if (!conversationId) {
     return <EmailGate onConversationCreated={(id: string) => {
-      sessionStorage.setItem("conversation_id", id);
+      sessionStorage.setItem(SESSION_KEY_CONVERSATION_ID, id);
       setConversationId(id);
     }} />;
   }
@@ -33,7 +34,7 @@ export default function ChatApp() {
           <button
             className="text-blue-600 hover:underline"
             onClick={() => {
-              sessionStorage.removeItem("conversation_id");
+              sessionStorage.removeItem(SESSION_KEY_CONVERSATION_ID);
               setConversationId(null);
             }}
           >

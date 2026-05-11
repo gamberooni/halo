@@ -160,6 +160,68 @@ class EmployeeDAO:
                 emp.outlet_ids = outlet_map.get(emp.id, [])
         return employees
 
+    async def get_by_ids(self, employee_ids: list[str]) -> list[Employee]:
+        """Fetch multiple employees by ID in one query, including outlet_ids."""
+        if not employee_ids:
+            return []
+        linked_subq = (
+            select(UserORM.id)
+            .where(
+                UserORM.employee_id == EmployeeORM.id,
+                UserORM.is_active.is_(True),
+            )
+            .correlate(EmployeeORM)
+        )
+        stmt = select(EmployeeORM, linked_subq.exists().label("linked")).where(
+            EmployeeORM.id.in_(employee_ids)
+        )
+        result = await self.session.execute(stmt)
+        employees = []
+        for emp_row, linked in result.all():
+            emp = _from_row(emp_row)
+            emp.linked = bool(linked)
+            employees.append(emp)
+        if employees:
+            outlets_result = await self.session.execute(
+                select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                    EmployeeOutletORM.employee_id.in_(employee_ids)
+                )
+            )
+            outlet_map: dict[str, list[str]] = {}
+            for eid, oid in outlets_result.all():
+                outlet_map.setdefault(eid, []).append(oid)
+            for emp in employees:
+                emp.outlet_ids = outlet_map.get(emp.id, [])
+        return employees
+
+    async def list_services_for_employees(self, employee_ids: list[str]) -> dict[str, list[str]]:
+        """Return a mapping of employee_id → list[service_id] for all given employees."""
+        if not employee_ids:
+            return {}
+        result = await self.session.execute(
+            select(EmployeeServiceORM.employee_id, EmployeeServiceORM.service_id).where(
+                EmployeeServiceORM.employee_id.in_(employee_ids)
+            )
+        )
+        svc_map: dict[str, list[str]] = {}
+        for eid, sid in result.all():
+            svc_map.setdefault(eid, []).append(sid)
+        return svc_map
+
+    async def list_outlets_for_employees(self, employee_ids: list[str]) -> dict[str, list[str]]:
+        """Return a mapping of employee_id → list[outlet_id] for all given employees."""
+        if not employee_ids:
+            return {}
+        result = await self.session.execute(
+            select(EmployeeOutletORM.employee_id, EmployeeOutletORM.outlet_id).where(
+                EmployeeOutletORM.employee_id.in_(employee_ids)
+            )
+        )
+        outlet_map: dict[str, list[str]] = {}
+        for eid, oid in result.all():
+            outlet_map.setdefault(eid, []).append(oid)
+        return outlet_map
+
     async def list_outlets(self, employee_id: str) -> list[str]:
         result = await self.session.execute(
             select(EmployeeOutletORM.outlet_id).where(EmployeeOutletORM.employee_id == employee_id)

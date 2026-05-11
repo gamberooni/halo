@@ -49,6 +49,42 @@
   --color-sidebar-border: oklch(0.912 0.012 240);
   --color-sidebar-ring: oklch(0.40 0.08 240);
 
+  /* ── Calendar: employee palette (cycled by index) ────────────────────── */
+  --color-cal-emp-1: #4f46e5;
+  --color-cal-emp-2: #0891b2;
+  --color-cal-emp-3: #059669;
+  --color-cal-emp-4: #d97706;
+  --color-cal-emp-5: #dc2626;
+  --color-cal-emp-6: #7c3aed;
+  --color-cal-emp-7: #db2777;
+  --color-cal-emp-8: #2563eb;
+  --color-cal-emp-unknown: #6b7280;
+
+  /* ── Calendar: override (working-time exception) ─────────────────────── */
+  --color-cal-override-bg: #f59e0b;
+  --color-cal-override-border: #d97706;
+  --color-cal-override-text: #1f2937;
+
+  /* ── Calendar: business closure ──────────────────────────────────────── */
+  --color-cal-closure-bg: #fecaca;
+  --color-cal-closure-border: #ef4444;
+  --color-cal-closure-text: #991b1b;
+
+  /* ── Calendar: employee leave ────────────────────────────────────────── */
+  --color-cal-leave-bg: #fde68a;
+  --color-cal-leave-border: #d97706;
+  --color-cal-leave-text: #92400e;
+
+  /* ── Calendar: day-off override ──────────────────────────────────────── */
+  --color-cal-dayoff-bg: #fecaca;
+  --color-cal-dayoff-border: #f87171;
+  --color-cal-dayoff-text: #991b1b;
+
+  /* ── Calendar: appointment status ────────────────────────────────────── */
+  --color-appt-cancelled: #ef4444;
+  --color-appt-pending: #f59e0b;
+  --color-appt-confirmed: #3b82f6;
+
   /* ── Radius / Font ────────────────────────────────────────────────────── */
   --radius: 0.5rem;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif,

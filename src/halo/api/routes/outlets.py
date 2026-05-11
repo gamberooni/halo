@@ -38,9 +38,11 @@ async def list_outlets(
     db: AsyncSession = Depends(get_db),
 ) -> list[OutletOut]:
     outlets = await service.list_all(include_inactive=include_inactive)
+    outlet_ids = [o.id for o in outlets]
+    admin_email_map = await OutletDAO(db).get_outlet_admin_emails(outlet_ids)
     result = []
     for o in outlets:
-        admin_email = await OutletDAO(db).get_outlet_admin_email(o.id)
+        admin_email = admin_email_map.get(o.id)
         result.append(OutletOut.from_domain(o, outlet_admin_email=admin_email))
     return result
 
@@ -196,9 +198,12 @@ async def list_outlet_conversations(
     outlet_name = outlet_row.name if outlet_row else None
 
     customer_dao = CustomerDAO(session=session)
+    customer_ids = list({conv.customer_id for conv in conversations})
+    customers = await customer_dao.get_by_ids(customer_ids)
+    customer_map = {c.id: c for c in customers}
     results = []
     for conv in conversations:
-        customer = await customer_dao.get_by_id(conv.customer_id)
+        customer = customer_map.get(conv.customer_id)
         results.append(
             ConversationOut.from_domain(
                 conv,
@@ -303,14 +308,27 @@ async def list_outlet_appointments(
     from halo.api.models.appointments import AppointmentListOut, AppointmentOut
     from halo.domain.employees.dao import EmployeeDAO
     from halo.domain.customers.dao import CustomerDAO
+    from halo.domain.services.dao import ServiceDAO
 
     emp_dao = EmployeeDAO(session)
     cust_dao = CustomerDAO(session)
+    svc_dao = ServiceDAO(session)
+
+    emp_ids = list({a.employee_id for a in appointments if a.employee_id})
+    cust_ids = list({a.customer_id for a in appointments if a.customer_id})
+    svc_ids = list({a.service_id for a in appointments if a.service_id})
+    employees = await emp_dao.get_by_ids(emp_ids)
+    customers = await cust_dao.get_by_ids(cust_ids)
+    services = await svc_dao.get_by_ids(svc_ids)
+    emp_map = {e.id: e for e in employees}
+    cust_map = {c.id: c for c in customers}
+    svc_map = {s.id: s for s in services}
 
     items = []
     for a in appointments:
-        emp = await emp_dao.get_by_id(a.employee_id) if a.employee_id else None
-        cust = await cust_dao.get_by_id(a.customer_id) if a.customer_id else None
+        emp = emp_map.get(a.employee_id) if a.employee_id else None
+        cust = cust_map.get(a.customer_id) if a.customer_id else None
+        svc = svc_map.get(a.service_id) if a.service_id else None
         items.append(
             AppointmentOut.from_domain(
                 appointment=a,
@@ -318,6 +336,7 @@ async def list_outlet_appointments(
                 customer_name=cust.name if cust else None,
                 customer_email=cust.email if cust else None,
                 customer_phone=cust.phone if cust else None,
+                service_name=svc.name if svc else None,
             )
         )
 

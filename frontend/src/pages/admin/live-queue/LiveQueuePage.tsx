@@ -7,7 +7,7 @@ import TakeoverPanel from "./TakeoverPanel";
 import { useAuth } from "../../../lib/auth";
 import type { OutletRef } from "../../../types/models";
 import { PLATFORM_LABELS } from "../../../types/platform";
-import { FUSE_THRESHOLD } from "../../../lib/constants";
+import { FUSE_THRESHOLD, POLL_INTERVAL_MS } from "../../../lib/constants";
 
 interface Conversation {
   id: string;
@@ -89,7 +89,7 @@ export default function LiveQueuePage({ outletId }: { outletId?: string } = {}) 
 
   useEffect(() => {
     fetchConversations();
-    const t = setInterval(fetchConversations, 10000);
+    const t = setInterval(fetchConversations, POLL_INTERVAL_MS);
     return () => clearInterval(t);
   }, [activeStatuses, outletId]);
 

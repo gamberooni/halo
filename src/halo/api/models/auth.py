@@ -81,3 +81,7 @@ class UserUpdateRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     new_password: str
+
+
+class DevSwitchRequest(BaseModel):
+    email: str

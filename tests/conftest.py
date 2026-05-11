@@ -23,6 +23,7 @@ from halo.domain.chat.dao import ConversationDAO, MessageDAO
 from halo.domain.chat.service import ChatService
 from halo.domain.auth.dao import UserDAO
 from halo.domain.auth.service import AuthService
+from tests._tables import ALL_TABLES
 
 _DEFAULT_TEST_DSN = "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
 
@@ -39,16 +40,7 @@ def _get_test_dsn() -> str:
 
 TEST_DSN = _get_test_dsn()
 
-_ALL_TABLES = (
-    "appointments, availability_rule_services, availability_rules, "
-    "availability_overrides, employee_schedules, employee_schedule_services, "
-    "merge_suggestions, customer_links, customer_ai_insights, customer_notes, employee_services, "
-    "employees, customers, services, conversations, messages, "
-    "token_blacklist, users, "
-    "meta_template_configs, reply_snippets, "
-    "blasts, blast_recipients, blast_opt_outs, "
-    "outlets, employee_outlets, outlet_services, business_closures, employee_leaves"
-)
+_ALL_TABLES = ALL_TABLES
 
 
 @pytest_asyncio.fixture

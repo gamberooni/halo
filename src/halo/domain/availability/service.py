@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, UTC
-
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from halo.domain.appointments.dao import AppointmentDAO
@@ -27,6 +26,8 @@ from halo.exceptions import BadRequestError
 
 _MAX_CALENDAR_RANGE_DAYS = 42
 
+_WindowResult = tuple[str, str] | None
+
 
 @dataclass
 class AvailabilityService:
@@ -48,6 +49,39 @@ class AvailabilityService:
         self._closure_dao = BusinessClosureDAO(self.session)
         self._leave_dao = EmployeeLeaveDAO(self.session)
 
+    async def _resolve_window_for_date(
+        self,
+        date: datetime,
+        employee_id: str,
+    ) -> _WindowResult:
+        """Resolve the working window for an employee on a date via override → schedule → rules.
+
+        Returns (start_time_str, end_time_str) from an override, the sentinel
+        (_USE_SCHEDULES, _USE_SCHEDULES) when schedule rows exist, the sentinel
+        (_USE_RULES, _USE_RULES) when only rules apply, or None when the day
+        is a leave/day-off with no availability.
+        """
+        on_leave = await self._leave_dao.is_on_leave(employee_id, date.date())
+        if on_leave:
+            return None
+
+        override = await self._override_dao.get_for_date(employee_id, date.date())
+        if override is not None:
+            if override.is_day_off:
+                return None
+            return (override.start_time, override.end_time)
+
+        schedules = await self._schedule_dao.list_by_range(
+            date.date(), date.date(), employee_id=employee_id
+        )
+        if schedules:
+            return (_USE_SCHEDULES, _USE_SCHEDULES)
+
+        rules = await self._rule_dao.get_employee_rules(employee_id, date.weekday())
+        if not rules:
+            return None
+        return (_USE_RULES, _USE_RULES)
+
     async def check_slots(
         self,
         date: datetime,
@@ -55,6 +89,7 @@ class AvailabilityService:
         exclude_id: str | None = None,
         outlet_id: str | None = None,
     ) -> list[TimeSlot]:
+        """Return free TimeSlots for the given date, employee, and outlet."""
         closure_windows: list[tuple[datetime, datetime]] = []
         if outlet_id is not None:
             day_start = date.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=UTC)
@@ -62,76 +97,88 @@ class AvailabilityService:
             closures = await self._closure_dao.get_for_datetime_range(outlet_id, day_start, day_end)
             for c in closures:
                 closure_windows.append((c.from_datetime, c.to_datetime))
-            # If any closure covers the entire day, return nothing immediately
             for cstart, cend in closure_windows:
                 if cstart <= day_start and cend >= day_start + timedelta(hours=23):
                     return []
 
         if employee_id is not None:
-            on_leave = await self._leave_dao.is_on_leave(employee_id, date.date())
-            if on_leave:
+            window = await self._resolve_window_for_date(date, employee_id)
+            if window is None:
                 return []
 
-            override = await self._override_dao.get_for_date(employee_id, date.date())
-            if override is not None:
-                if override.is_day_off:
-                    return []
-                raw = _free_slots_for_window(
-                    date,
-                    override.start_time,
-                    override.end_time,
+            start_time, end_time = window
+            if start_time == _USE_SCHEDULES:
+                return await self._slots_from_schedules(
+                    date, employee_id, exclude_id, closure_windows
                 )
-                return _clip_slots_for_closures(raw, closure_windows)
-
-            schedules = await self._schedule_dao.list_by_range(
-                date.date(), date.date(), employee_id=employee_id
-            )
-            if schedules:
-                slots: list[TimeSlot] = []
-                day_start = date.replace(hour=0, minute=0, second=0, microsecond=0)
-                day_end = day_start + timedelta(days=1)
-                confirmed = await self._appt_dao.list_confirmed_in_range(
-                    day_start, day_end, employee_id=employee_id, exclude_id=exclude_id
+            if start_time == _USE_RULES:
+                rules = await self._rule_dao.get_employee_rules(employee_id, date.weekday())
+                return await self._slots_from_rules(
+                    date, employee_id, exclude_id, closure_windows, rules
                 )
-                for s in schedules:
-                    win_start = _apply_time_to_date(day_start, s.start_time)
-                    win_end = _apply_time_to_date(day_start, s.end_time)
-                    if win_start >= win_end:
-                        continue
-                    booked_in_window = [
-                        a for a in confirmed if a.end_time > win_start and a.start_time < win_end
-                    ]
-                    booked_in_window.sort(key=lambda a: a.start_time)
-                    slots.extend(_compute_free_slots(win_start, win_end, booked_in_window))
-                return _clip_slots_for_closures(slots, closure_windows)
 
-            rules = await self._rule_dao.get_employee_rules(employee_id, date.weekday())
-        else:
-            rules = await self._rule_dao.get_global_rules(date.weekday())
+            raw = _free_slots_for_window(date, start_time, end_time)
+            return _clip_slots_for_closures(raw, closure_windows)
 
+        rules = await self._rule_dao.get_global_rules(date.weekday())
         if not rules:
             return []
+        return await self._slots_from_rules(date, None, exclude_id, closure_windows, rules)
 
+    async def _slots_from_schedules(
+        self,
+        date: datetime,
+        employee_id: str,
+        exclude_id: str | None,
+        closure_windows: list[tuple[datetime, datetime]],
+    ) -> list[TimeSlot]:
+        """Compute free slots from employee schedule entries for a single day."""
+        schedules = await self._schedule_dao.list_by_range(
+            date.date(), date.date(), employee_id=employee_id
+        )
         day_start = date.replace(hour=0, minute=0, second=0, microsecond=0)
         day_end = day_start + timedelta(days=1)
-
         confirmed = await self._appt_dao.list_confirmed_in_range(
             day_start, day_end, employee_id=employee_id, exclude_id=exclude_id
         )
+        slots: list[TimeSlot] = []
+        for s in schedules:
+            win_start = _apply_time_to_date(day_start, s.start_time)
+            win_end = _apply_time_to_date(day_start, s.end_time)
+            if win_start >= win_end:
+                continue
+            booked_in_window = [
+                a for a in confirmed if a.end_time > win_start and a.start_time < win_end
+            ]
+            booked_in_window.sort(key=lambda a: a.start_time)
+            slots.extend(_compute_free_slots(win_start, win_end, booked_in_window))
+        return _clip_slots_for_closures(slots, closure_windows)
 
+    async def _slots_from_rules(
+        self,
+        date: datetime,
+        employee_id: str | None,
+        exclude_id: str | None,
+        closure_windows: list[tuple[datetime, datetime]],
+        rules: list[AvailabilityRule],
+    ) -> list[TimeSlot]:
+        """Compute free slots from availability rules for a single day."""
+        day_start = date.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        confirmed = await self._appt_dao.list_confirmed_in_range(
+            day_start, day_end, employee_id=employee_id, exclude_id=exclude_id
+        )
         slots: list[TimeSlot] = []
         for rule in rules:
             rule_start = _apply_time_to_date(day_start, rule.start_time)
             rule_end = _apply_time_to_date(day_start, rule.end_time)
             if rule_start >= rule_end:
                 continue
-
             booked_in_window = [
                 a for a in confirmed if a.end_time > rule_start and a.start_time < rule_end
             ]
             booked_in_window.sort(key=lambda a: a.start_time)
             slots.extend(_compute_free_slots(rule_start, rule_end, booked_in_window))
-
         return _clip_slots_for_closures(slots, closure_windows)
 
     async def list_rules(self) -> list[AvailabilityRule]:
@@ -333,6 +380,27 @@ class AvailabilityService:
         blocks.sort(key=lambda b: (b.date, b.employee_id, b.start_time))
         return blocks
 
+    def _make_block(
+        self,
+        block_type: str,
+        emp_id: str,
+        emp_name: str | None,
+        current: date,
+        start_time: str,
+        end_time: str,
+        **kwargs,
+    ) -> CalendarBlock:
+        """Construct a CalendarBlock with common fields, forwarding extra kwargs."""
+        return CalendarBlock(
+            employee_id=emp_id,
+            employee_name=emp_name,
+            date=current,
+            start_time=start_time,
+            end_time=end_time,
+            type=block_type,
+            **kwargs,
+        )
+
     def _build_closure_blocks(
         self,
         emp_id: str,
@@ -348,13 +416,13 @@ class AvailabilityService:
             c_end = min(c.to_datetime, day_end_dt)
             is_full_day = c_start <= day_start_dt and c_end >= day_start_dt + timedelta(hours=23)
             blocks.append(
-                CalendarBlock(
-                    employee_id=emp_id,
-                    employee_name=emp_name,
-                    date=current,
-                    start_time=c_start.strftime("%H:%M"),
-                    end_time=c_end.strftime("%H:%M") if not is_full_day else "00:00",
-                    type="closure",
+                self._make_block(
+                    "closure",
+                    emp_id,
+                    emp_name,
+                    current,
+                    c_start.strftime("%H:%M"),
+                    c_end.strftime("%H:%M") if not is_full_day else "00:00",
                     is_day_off=is_full_day,
                     notes=c.name,
                     closure_id=c.id,
@@ -369,13 +437,13 @@ class AvailabilityService:
         current: date,
         leave: EmployeeLeave,
     ) -> CalendarBlock:
-        return CalendarBlock(
-            employee_id=emp_id,
-            employee_name=emp_name,
-            date=current,
-            start_time="00:00",
-            end_time="00:00",
-            type="leave",
+        return self._make_block(
+            "leave",
+            emp_id,
+            emp_name,
+            current,
+            "00:00",
+            "00:00",
             is_day_off=True,
             notes=leave.leave_type.value,
             leave_id=leave.id,
@@ -388,13 +456,13 @@ class AvailabilityService:
         current: date,
         override: AvailabilityOverride,
     ) -> CalendarBlock:
-        return CalendarBlock(
-            employee_id=emp_id,
-            employee_name=emp_name,
-            date=current,
-            start_time=override.start_time or "00:00",
-            end_time=override.end_time or "00:00",
-            type="override",
+        return self._make_block(
+            "override",
+            emp_id,
+            emp_name,
+            current,
+            override.start_time or "00:00",
+            override.end_time or "00:00",
             is_day_off=override.is_day_off,
             notes=override.notes,
             override_id=override.id,
@@ -408,13 +476,13 @@ class AvailabilityService:
         schedules: list[EmployeeSchedule],
     ) -> list[CalendarBlock]:
         return [
-            CalendarBlock(
-                employee_id=emp_id,
-                employee_name=emp_name,
-                date=current,
-                start_time=s.start_time,
-                end_time=s.end_time,
-                type="schedule",
+            self._make_block(
+                "schedule",
+                emp_id,
+                emp_name,
+                current,
+                s.start_time,
+                s.end_time,
                 notes=s.notes,
                 schedule_id=s.id,
             )
@@ -430,13 +498,13 @@ class AvailabilityService:
     ) -> list[CalendarBlock]:
         rules = rules_by_emp_weekday.get((emp_id, current.weekday()), [])
         return [
-            CalendarBlock(
-                employee_id=emp_id,
-                employee_name=emp_name,
-                date=current,
-                start_time=r.start_time,
-                end_time=r.end_time,
-                type="rule",
+            self._make_block(
+                "rule",
+                emp_id,
+                emp_name,
+                current,
+                r.start_time,
+                r.end_time,
             )
             for r in rules
         ]
@@ -451,6 +519,10 @@ class AvailabilityService:
             sa_select(EmployeeORM.id, EmployeeORM.name).where(EmployeeORM.id.in_(employee_ids))
         )
         return {row[0]: row[1] for row in result.all()}
+
+
+_USE_SCHEDULES = "__schedules__"
+_USE_RULES = "__rules__"
 
 
 def _free_slots_for_window(
@@ -501,15 +573,12 @@ def _clip_slots_for_closures(
         return slots
     result: list[TimeSlot] = []
     for slot in slots:
-        # Start with this slot as a set of sub-ranges to keep
         remaining = [(slot.start, slot.end)]
         for c_start, c_end in closure_windows:
             next_remaining: list[tuple[datetime, datetime]] = []
             for seg_start, seg_end in remaining:
-                # Portion before closure
                 if seg_start < c_start:
                     next_remaining.append((seg_start, min(seg_end, c_start)))
-                # Portion after closure
                 if seg_end > c_end:
                     next_remaining.append((max(seg_start, c_end), seg_end))
             remaining = next_remaining

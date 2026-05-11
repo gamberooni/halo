@@ -33,7 +33,7 @@ serve:  ## Start FastAPI server
 	uv run halo serve --host $(HOST) --port $(PORT)
 
 serve-reload:  ## Start FastAPI server with hot reload (development only)
-	uv run uvicorn halo.api.app:create_app --factory --host $(HOST) --port $(PORT) --reload
+	uv run uvicorn halo.api.app:create_app --factory --host $(HOST) --port $(PORT) --reload --log-level info
 
 cli:  ## Start interactive halo REPL
 	uv run halo

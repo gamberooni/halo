@@ -39,14 +39,14 @@ export function NotesPanel({ customerId }: { customerId: string }) {
     await api.post(`/customers/${customerId}/notes`, { content: newContent.trim() });
     setNewContent("");
     setAddingNote(false);
-    loadNotes();
+    await loadNotes();
   }
 
   async function handleSaveEdit(noteId: string) {
     if (!editContent.trim()) return;
     await api.patch(`/customers/${customerId}/notes/${noteId}`, { content: editContent.trim() });
     setEditingId(null);
-    loadNotes();
+    await loadNotes();
   }
 
   async function handleDelete(noteId: string) {
@@ -55,7 +55,7 @@ export function NotesPanel({ customerId }: { customerId: string }) {
 
   async function doDelete() {
     await api.delete(`/customers/${customerId}/notes/${confirmState.noteId}`);
-    loadNotes();
+    await loadNotes();
   }
 
   return (
@@ -131,7 +131,7 @@ export function NotesPanel({ customerId }: { customerId: string }) {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { doDelete(); setConfirmState((s) => ({ ...s, open: false })); }}>
+          <AlertDialogAction onClick={async () => { await doDelete(); setConfirmState((s) => ({ ...s, open: false })); }}>
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

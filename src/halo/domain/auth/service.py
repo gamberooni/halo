@@ -49,6 +49,10 @@ class AuthService:
             raise BadRequestError("Invalid email or password")
         return user
 
+    async def get_user_by_email(self, email: str) -> User | None:
+        """Return the User for the given email, or None if not found."""
+        return await self._dao.get_by_email(email)
+
     def create_access_token(self, user: User) -> str:
         expire = datetime.now(UTC) + timedelta(minutes=settings.auth.access_token_expire_minutes)
         payload = {

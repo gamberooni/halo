@@ -1,4 +1,5 @@
 import { useState, useEffect, type FormEvent } from "react";
+import { MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
   Button,
@@ -100,7 +101,7 @@ export function MetaConfigTab() {
               <TableHead>Event</TableHead>
               <TableHead>Template Name</TableHead>
               <TableHead>Language</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -118,8 +119,8 @@ export function MetaConfigTab() {
                   {cfg.language_code}
                 </TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(cfg)}>
-                    Edit
+                  <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(cfg)}>
+                    <MoreHorizontal className="size-4" />
                   </Button>
                 </TableCell>
               </TableRow>

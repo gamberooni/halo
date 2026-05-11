@@ -48,9 +48,8 @@ export function PendingBanner({
                         try {
                           await api.post(`/appointments/${a.id}/confirm`);
                           await onRefresh();
-                        } catch (e) {
-                          console.error("Failed to confirm appointment", e);
-                          toast.error("Failed to confirm appointment");
+                        } catch {
+                           toast.error("Failed to confirm appointment");
                       }
                     }}
                   >
@@ -63,9 +62,8 @@ export function PendingBanner({
                           try {
                             await api.delete(`/appointments/${a.id}`);
                             await onRefresh();
-                          } catch (e) {
-                            console.error("Failed to decline appointment", e);
-                            toast.error("Failed to decline appointment");
+                           } catch {
+                             toast.error("Failed to decline appointment");
                         }
                       });
                     }}

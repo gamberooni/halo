@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Shield } from "lucide-react";
+import { Shield, MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { RequireRole } from "../../../lib/auth";
 import { COPY_FEEDBACK_DURATION_MS } from "../../../lib/constants";
@@ -67,13 +67,14 @@ async function copyToClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
-    // fallback for older browsers
     const el = document.createElement("textarea");
     el.value = text;
+    el.style.position = "fixed";
+    el.style.left = "-9999px";
     document.body.appendChild(el);
     el.select();
-    document.execCommand("copy");
     document.body.removeChild(el);
+    await navigator.clipboard.writeText(text).catch(() => {});
   }
 }
 
@@ -209,8 +210,8 @@ export default function UsersPage() {
     });
     setSheetOpen(false);
     setEmail(""); setPassword(""); setRole("staff"); setEmployeeId("");
-    fetchUsers();
-    fetchEmployees();
+    await fetchUsers();
+    await fetchEmployees();
   }
 
   function openEdit(user: User) {
@@ -237,8 +238,8 @@ export default function UsersPage() {
       await api.patch(`/admin/users/${selectedUser.id}`, payload);
       setEditSheetOpen(false);
       setSelectedUser(null);
-      fetchUsers();
-      fetchEmployees();
+      await fetchUsers();
+      await fetchEmployees();
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { detail?: string } } };
       const detail = axiosErr.response?.data?.detail;
@@ -254,8 +255,8 @@ export default function UsersPage() {
         await api.delete(`/admin/users/${userId}`);
         setEditSheetOpen(false);
         setSelectedUser(null);
-        fetchUsers();
-        fetchEmployees();
+        await fetchUsers();
+        await fetchEmployees();
       },
     });
   }
@@ -264,8 +265,8 @@ export default function UsersPage() {
     await api.post(`/admin/users/${userId}/reactivate`);
     setEditSheetOpen(false);
     setSelectedUser(null);
-    fetchUsers();
-    fetchEmployees();
+    await fetchUsers();
+    await fetchEmployees();
   }
 
   function openResetConfirm(user: User) {
@@ -283,7 +284,7 @@ export default function UsersPage() {
     });
     setResetPassword(pwd);
     setResetStage("result");
-    fetchUsers();
+    await fetchUsers();
   }
 
   async function handleCopyResetPassword() {
@@ -316,7 +317,7 @@ export default function UsersPage() {
               <TableHead>Linked Employee</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Password</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -369,7 +370,9 @@ export default function UsersPage() {
                   )}
                 </TableCell>
                  <TableCell>
-                   <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
+                   <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(u)}>
+                      <MoreHorizontal className="size-4" />
+                    </Button>
                  </TableCell>
               </TableRow>
             ))

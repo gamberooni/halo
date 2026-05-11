@@ -108,6 +108,7 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     auth_svc: AuthService = Depends(get_auth_service),
 ) -> User:
+    """Resolve and validate the Bearer token from Authorization header or ?token= query param."""
     token: str | None = None
     if credentials is not None:
         token = credentials.credentials

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 import jwt as pyjwt
 
 from halo.domain.auth.models import UserRole, User
@@ -33,19 +34,13 @@ async def test_authenticate_wrong_password(auth_svc: AuthService):
     user = User.new(email="admin@example.com", password_hash=hashed, role=UserRole.ADMIN)
     await auth_svc._dao.create(user)
 
-    try:
+    with pytest.raises(BadRequestError, match="Invalid"):
         await auth_svc.authenticate("admin@example.com", "wrong")
-        raise AssertionError("Should have raised BadRequestError")
-    except BadRequestError as e:
-        assert "Invalid" in str(e)
 
 
 async def test_authenticate_unknown_email(auth_svc: AuthService):
-    try:
+    with pytest.raises(BadRequestError, match="Invalid"):
         await auth_svc.authenticate("nobody@example.com", "secret123")
-        raise AssertionError("Should have raised BadRequestError")
-    except BadRequestError as e:
-        assert "Invalid" in str(e)
 
 
 async def test_create_and_verify_access_token(auth_svc: AuthService):
@@ -78,11 +73,8 @@ async def test_expired_access_token_rejected(auth_svc: AuthService):
         payload, settings.auth.secret_key, algorithm=settings.auth.algorithm
     )
 
-    try:
+    with pytest.raises(BadRequestError, match="(?i)expired"):
         await auth_svc.verify_access_token(expired_token)
-        raise AssertionError("Should have raised BadRequestError")
-    except BadRequestError as e:
-        assert "expired" in str(e).lower()
 
 
 async def test_create_and_verify_refresh_token(auth_svc: AuthService):
@@ -129,11 +121,8 @@ async def test_verify_refresh_token_rejects_blacklisted(auth_svc: AuthService):
 
     await auth_svc.blacklist_token(jti, expires_at)
 
-    try:
+    with pytest.raises(BadRequestError, match="(?i)revoked"):
         await auth_svc.verify_refresh_token(token)
-        raise AssertionError("Should have raised BadRequestError")
-    except BadRequestError as e:
-        assert "revoked" in str(e).lower()
 
 
 # 8.3 — verify_refresh_token accepts a non-blacklisted token
@@ -167,8 +156,5 @@ async def test_change_password_wrong_current(auth_svc: AuthService):
     user = User.new(email="u@example.com", password_hash=hashed, role=UserRole.STAFF)
     await auth_svc._dao.create(user)
 
-    try:
+    with pytest.raises(BadRequestError, match="(?i)incorrect"):
         await auth_svc.change_password(user, "wrong", "new_pass")
-        raise AssertionError("Should have raised BadRequestError")
-    except BadRequestError as e:
-        assert "incorrect" in str(e).lower()

@@ -39,7 +39,10 @@ class TestPreferredChannelAutoDetect:
         assert updated.preferred_channel_manual is False
 
     async def test_nonexistent_customer_no_error(self, customer_svc: CustomerService):
-        await customer_svc.set_preferred_channel_if_unset("nonexistent-id", Platform.WHATSAPP)
+        result = await customer_svc.set_preferred_channel_if_unset(
+            "nonexistent-id", Platform.WHATSAPP
+        )
+        assert result is None
 
 
 class TestPreferredChannelManualOverride:

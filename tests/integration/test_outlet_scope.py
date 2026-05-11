@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 import httpx
+import pytest_asyncio
 from httpx import ASGITransport
 from sqlalchemy import text
 
@@ -10,20 +11,10 @@ from halo.api.app import create_app
 from halo.domain.auth.models import User, UserRole
 from halo.domain.auth.service import hash_password
 from halo.infrastructure.database import Database
+from tests._tables import ALL_TABLES
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
-)
-
-ALL_TABLES = (
-    "appointments, availability_rule_services, availability_rules, "
-    "availability_overrides, employee_schedules, employee_schedule_services, "
-    "merge_suggestions, customer_links, customer_ai_insights, customer_notes, employee_services, "
-    "employees, customers, services, conversations, messages, "
-    "token_blacklist, users, "
-    "meta_template_configs, reply_snippets, "
-    "blasts, blast_recipients, blast_opt_outs, "
-    "outlets, employee_outlets, outlet_services, business_closures, employee_leaves"
 )
 
 
@@ -50,6 +41,34 @@ async def _create_user(
     return user, token
 
 
+@pytest_asyncio.fixture
+async def outlet_env():
+    import halo.api.deps as deps
+
+    db = await _setup_db()
+    deps._db = db
+    from halo.api.limiter import limiter
+
+    limiter._storage.reset()
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
+        _, admin_token = await _create_user(db, "super@test.com", UserRole.ADMIN, None)
+        admin_headers = {"Authorization": f"Bearer {admin_token}"}
+        await c.post(
+            "/services",
+            json={"name": "ScopeSvc", "description": "", "duration_minutes": 30},
+            headers=admin_headers,
+        )
+
+    yield db, transport, admin_token
+
+    deps._db = None
+    await db.close()
+
+
 class TestOutletScopeAPI:
     async def test_admin_can_access_outlet_appointments(self, auth_client: httpx.AsyncClient):
         r = await auth_client.post("/outlets", json={"name": "ScopeOut"})
@@ -64,32 +83,8 @@ class TestOutletScopeAPI:
         )
         assert resp.status_code == 200
 
-    async def _setup_outlet_env(self):
-        """Create db, inject into deps, return (app, db) for use with transport."""
-        db = await _setup_db()
-        import halo.api.deps as deps
-
-        deps._db = db
-        from halo.api.limiter import limiter
-
-        limiter._storage.reset()
-
-        app = create_app()
-        transport = ASGITransport(app=app)
-
-        # Create a service so outlet seeding works
-        async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
-            _, admin_token = await _create_user(db, "super@test.com", UserRole.ADMIN, None)
-            admin_headers = {"Authorization": f"Bearer {admin_token}"}
-            await c.post(
-                "/services",
-                json={"name": "ScopeSvc", "description": "", "duration_minutes": 30},
-                headers=admin_headers,
-            )
-        return db, transport, admin_token
-
-    async def test_outlet_admin_can_access_own_outlet(self):
-        db, transport, admin_token = await self._setup_outlet_env()
+    async def test_outlet_admin_can_access_own_outlet(self, outlet_env):
+        db, transport, admin_token = outlet_env
         admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -110,13 +105,8 @@ class TestOutletScopeAPI:
             )
             assert resp.status_code == 200
 
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
-
-    async def test_outlet_admin_cannot_access_other_outlet(self):
-        db, transport, admin_token = await self._setup_outlet_env()
+    async def test_outlet_admin_cannot_access_other_outlet(self, outlet_env):
+        db, transport, admin_token = outlet_env
         admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -140,13 +130,8 @@ class TestOutletScopeAPI:
             )
             assert resp.status_code == 403
 
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
-
-    async def test_outlet_admin_can_list_employees(self):
-        db, transport, admin_token = await self._setup_outlet_env()
+    async def test_outlet_admin_can_list_employees(self, outlet_env):
+        db, transport, admin_token = outlet_env
         admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -165,13 +150,8 @@ class TestOutletScopeAPI:
             )
             assert resp.status_code == 403  # require_admin — outlet_admin not sufficient
 
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
-
-    async def test_outlet_admin_can_list_customers(self):
-        db, transport, admin_token = await self._setup_outlet_env()
+    async def test_outlet_admin_can_list_customers(self, outlet_env):
+        db, transport, admin_token = outlet_env
         admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -190,13 +170,8 @@ class TestOutletScopeAPI:
             )
             assert resp.status_code == 200
 
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
-
-    async def test_staff_gets_403_for_outlet_customers(self):
-        db, transport, admin_token = await self._setup_outlet_env()
+    async def test_staff_gets_403_for_outlet_customers(self, outlet_env):
+        db, transport, admin_token = outlet_env
         admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -208,21 +183,18 @@ class TestOutletScopeAPI:
             eid = e.json()["id"]
             await c.post(f"/outlets/{oid}/employees/{eid}", headers=admin_headers)
 
-            # Staff user linked to the outlet can access
             _, token = await _create_user(db, "staff@test.com", UserRole.STAFF, eid)
             resp = await c.get(
                 f"/outlets/{oid}/customers", headers={"Authorization": f"Bearer {token}"}
             )
             assert resp.status_code == 200  # staff with outlet access is allowed
 
-            # Staff user WITHOUT any employee_id gets 403
             _, token2 = await _create_user(db, "staff-noemp@test.com", UserRole.STAFF, None)
             resp2 = await c.get(
                 f"/outlets/{oid}/customers", headers={"Authorization": f"Bearer {token2}"}
             )
             assert resp2.status_code == 403
 
-            # Staff user linked to a different outlet gets 403
             e2 = await c.post(
                 "/employees", json={"name": "S2", "email": "s2@t.com"}, headers=admin_headers
             )
@@ -235,8 +207,3 @@ class TestOutletScopeAPI:
                 f"/outlets/{oid}/customers", headers={"Authorization": f"Bearer {token3}"}
             )
             assert resp3.status_code == 403
-
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()

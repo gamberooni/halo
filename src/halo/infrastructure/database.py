@@ -17,6 +17,7 @@ class Database:
     _session_factory: async_sessionmaker[AsyncSession] | None = field(init=False, default=None)
 
     def connect(self, *, use_null_pool: bool = False) -> None:
+        """Create the async engine and session factory; must be called before any session use."""
         poolclass = NullPool if use_null_pool else AsyncAdaptedQueuePool
         connect_args: dict = {}
         if use_null_pool:
@@ -38,10 +39,12 @@ class Database:
         return self._engine
 
     def session(self) -> AsyncSession:
+        """Return a new AsyncSession from the session factory."""
         assert self._session_factory is not None, "Database.connect() must be called first."
         return self._session_factory()
 
     async def close(self) -> None:
+        """Dispose the engine and clear all connection pool resources."""
         if self._engine is not None:
             await self._engine.dispose()
             self._engine = None

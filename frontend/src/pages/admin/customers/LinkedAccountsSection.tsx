@@ -60,7 +60,12 @@ export function LinkedAccountsSection({ customer, refreshKey, onRefresh }: { cus
           {linkedCustomers.map((linked) => (
             <div key={linked.id} className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded px-3 py-2">
               <div>
-                <p className="text-sm font-medium">{linked.name}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-sm font-medium">{linked.name}</p>
+                  {!linked.linked_to && (
+                    <span className="text-xs font-medium text-blue-600 bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 leading-none">Primary</span>
+                  )}
+                </div>
                 <p className="text-xs text-gray-500">{linked.email}</p>
               </div>
               <Button

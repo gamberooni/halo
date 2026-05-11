@@ -14,4 +14,29 @@ def serve(host: str, port: int) -> None:
         factory=True,
         host=host,
         port=port,
+        log_level="info",
+        log_config={
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {
+                "default": {
+                    "fmt": "%(levelprefix)s %(message)s",
+                    "use_colors": None,
+                    "()": "uvicorn.logging.DefaultFormatter",
+                },
+            },
+            "handlers": {
+                "default": {
+                    "formatter": "default",
+                    "class": "logging.StreamHandler",
+                    "stream": "ext://sys.stderr",
+                },
+            },
+            "loggers": {
+                "uvicorn": {"handlers": ["default"], "level": "INFO", "propagate": False},
+                "uvicorn.error": {"level": "INFO"},
+                "uvicorn.access": {"handlers": ["default"], "level": "INFO", "propagate": False},
+                "halo": {"handlers": ["default"], "level": "INFO", "propagate": False},
+            },
+        },
     )

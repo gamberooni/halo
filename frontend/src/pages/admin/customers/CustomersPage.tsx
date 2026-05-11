@@ -1,13 +1,11 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import Fuse from "fuse.js";
-import { MoreHorizontal, UserCircle, Link2 } from "lucide-react";
+import { UserCircle, Link2 } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
   Button, Input, Badge, Sheet, Skeleton, Separator,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption,
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuSeparator,
 } from "../../../components/ui";
 import { extractApiError } from "../../../lib/utils";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
@@ -70,15 +68,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
   useEffect(() => { fetchCustomers(); }, [outletId]);
 
-  async function toggleActive(cust: Customer) {
-    if (cust.is_active) {
-      await api.delete(`/customers/${cust.id}`);
-    } else {
-      await api.post(`/customers/${cust.id}/reactivate`);
-    }
-    fetchCustomers();
-  }
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -114,7 +103,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
             <TableHead className="w-[260px]">Email</TableHead>
             <TableHead className="w-[140px]">Phone</TableHead>
             <TableHead className="w-[90px]">Status</TableHead>
-            <TableHead className="w-[70px]"><span className="sr-only">Actions</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -125,7 +113,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 <TableCell><Skeleton className="h-5 w-48" /></TableCell>
                 <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                 <TableCell><Skeleton className="h-5 w-16" /></TableCell>
-                <TableCell><Skeleton className="h-8 w-8 rounded-md" /></TableCell>
               </TableRow>
             ))
           ) : filteredCustomers.length === 0 ? (
@@ -159,39 +146,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                   <Badge variant={cust.is_active ? "success" : "destructive"}>
                     {cust.is_active ? "Active" : "Inactive"}
                   </Badge>
-                </TableCell>
-                <TableCell>
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
-                          <MoreHorizontal className="size-4" />
-                          <span className="sr-only">Actions</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setChatHistoryCustomer(cust)}>
-                          View History
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSelectedCustomer(cust)}>
-                          View Details
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {cust.is_active ? (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() => toggleActive(cust)}
-                          >
-                            Deactivate
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem onClick={() => toggleActive(cust)}>
-                            Reactivate
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
                 </TableCell>
               </TableRow>
             ))
@@ -279,6 +233,17 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                     <Badge variant={selectedCustomer.is_active ? "success" : "destructive"}>
                       {selectedCustomer.is_active ? "Active" : "Inactive"}
                     </Badge>
+                    {!selectedCustomer.linked_to && (
+                      <Badge variant="outline" className="text-blue-600 border-blue-300">Primary</Badge>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="ml-auto text-xs h-7 px-2"
+                      onClick={() => setChatHistoryCustomer(selectedCustomer)}
+                    >
+                      Chat History
+                    </Button>
                   </div>
                   <p className="text-sm text-gray-600">{selectedCustomer.email}</p>
                   {selectedCustomer.phone && (
@@ -384,10 +349,10 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 <Button
                   variant="destructive"
                   className="w-full"
-                  onClick={async () => {
-                    await api.delete(`/customers/${selectedCustomer.id}`);
-                    setSelectedCustomer(null);
-                    fetchCustomers();
+                      onClick={async () => {
+                        await api.delete(`/customers/${selectedCustomer.id}`);
+                        setSelectedCustomer(null);
+                        await fetchCustomers();
                   }}
                 >
                   Deactivate Customer
@@ -399,11 +364,11 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 <Button
                   variant="outline"
                   className="w-full"
-                  onClick={async () => {
-                    await api.post(`/customers/${selectedCustomer.id}/reactivate`);
-                    const updated = { ...selectedCustomer, is_active: true };
-                    setSelectedCustomer(updated);
-                    fetchCustomers();
+                    onClick={async () => {
+                        await api.post(`/customers/${selectedCustomer.id}/reactivate`);
+                        const updated = { ...selectedCustomer, is_active: true };
+                        setSelectedCustomer(updated);
+                        await fetchCustomers();
                   }}
                 >
                   Reactivate Customer

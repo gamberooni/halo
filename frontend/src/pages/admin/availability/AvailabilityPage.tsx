@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import { extractApiError } from "../../../lib/utils";
+import { GLOBAL_RULE_KEY } from "../../../lib/constants";
 import ScheduleCalendar from "./ScheduleCalendar";
 import type { ServiceRef } from "../../../types/models";
 
@@ -122,7 +123,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
         service_ids: selectedEmployeeId ? Array.from(assignedServiceIds) : [],
       });
       setAssignedServiceIds(new Set());
-      fetchRules();
+      await fetchRules();
     } catch (err: unknown) {
       const msg = extractApiError(err, "Failed to add rule. Please try again.");
       setAddError(msg);
@@ -173,7 +174,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
     if (!editRule) return;
     await api.delete(`/availability/rules/${editRule.id}`);
     closeEdit();
-    fetchRules();
+    await fetchRules();
   }
 
   // ── Derived display data ──────────────────────────────────────────────────
@@ -182,15 +183,15 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
   const serviceMap = Object.fromEntries(allServices.map((s) => [s.id, s.name]));
 
   const grouped = rules.reduce((acc, r) => {
-    const key = r.employee_id ?? "__global__";
+    const key = r.employee_id ?? GLOBAL_RULE_KEY;
     if (!acc[key]) acc[key] = [];
     acc[key].push(r);
     return acc;
   }, {} as Record<string, Rule[]>);
 
   const sortedKeys = Object.keys(grouped).sort((a, b) => {
-    if (a === "__global__") return 1;
-    if (b === "__global__") return -1;
+    if (a === GLOBAL_RULE_KEY) return 1;
+    if (b === GLOBAL_RULE_KEY) return -1;
     return (employeeMap[a] ?? a).localeCompare(employeeMap[b] ?? b);
   });
 
@@ -320,7 +321,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
             >
               <div className="flex items-center gap-2">
                 <span className="text-base font-semibold">
-                  {key === "__global__" ? "Global Rules" : employeeMap[key] ?? key}
+                  {key === GLOBAL_RULE_KEY ? "Global Rules" : employeeMap[key] ?? key}
                 </span>
                 <Badge variant="secondary">{ruleCount} {ruleCount === 1 ? "rule" : "rules"}</Badge>
               </div>
@@ -335,7 +336,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                       <TableHead>Start</TableHead>
                       <TableHead>End</TableHead>
                       <TableHead>Services</TableHead>
-                      <TableHead>Actions</TableHead>
+                      <TableHead></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -448,7 +449,7 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                       service_ids: editRule.employee_id ? Array.from(editServiceIds) : [],
                     });
                     closeEdit();
-                    fetchRules();
+                    await fetchRules();
                   } catch (err: unknown) {
                     // Restore the deleted rule on conflict so we don't lose it
                     await api.post("/availability/rules", {
@@ -457,10 +458,8 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
                       end_time: editRule.end_time,
                       employee_id: editRule.employee_id,
                       service_ids: editRule.service_ids,
-                    }).catch((restoreErr: unknown) => {
-                      console.error("Failed to restore deleted rule after save conflict", restoreErr);
-                    });
-                    fetchRules();
+                    }).catch(() => {});
+                    await fetchRules();
                     const msg = extractApiError(err, "Failed to save. Please try again.");
                     setEditError(msg ?? "Failed to save. Please try again.");
                   }

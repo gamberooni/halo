@@ -16,6 +16,8 @@ from halo.settings import settings
 
 logger = logging.getLogger(__name__)
 
+_HTTP_TIMEOUT = 30.0
+
 
 def start_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler(timezone=UTC)
@@ -31,8 +33,7 @@ async def _send_reminders() -> None:
         return
 
     db = _get_db_instance()
-    session = db.session()
-    try:
+    async with db.session() as session:
         now = datetime.now(UTC)
         window_start = now + timedelta(hours=meta_settings.reminder_hours_before)
         window_end = window_start + timedelta(minutes=15)
@@ -47,22 +48,54 @@ async def _send_reminders() -> None:
         result = await session.execute(stmt)
         rows = result.scalars().all()
 
+        if not rows:
+            return
+
+        from halo.domain.customers.dao import CustomerDAO
+
+        customer_ids = list({row.customer_id for row in rows if row.customer_id})
+        employee_ids = list({row.employee_id for row in rows if row.employee_id})
+        service_ids = list({row.service_id for row in rows if row.service_id})
+
+        customers = await CustomerDAO(session).get_by_ids(customer_ids)
+        customer_map = {c.id: c for c in customers}
+
+        emp_map: dict[str, EmployeeORM] = {}
+        if employee_ids:
+            emp_result = await session.execute(
+                select(EmployeeORM).where(EmployeeORM.id.in_(employee_ids))
+            )
+            for emp in emp_result.scalars().all():
+                emp_map[emp.id] = emp
+
+        svc_map: dict[str, ServiceORM] = {}
+        if service_ids:
+            svc_result = await session.execute(
+                select(ServiceORM).where(ServiceORM.id.in_(service_ids))
+            )
+            for svc in svc_result.scalars().all():
+                svc_map[svc.id] = svc
+
         for row in rows:
             try:
-                await _send_appointment_reminder(session, row, meta_settings)
+                await _send_appointment_reminder(
+                    session, row, meta_settings, customer_map, emp_map, svc_map
+                )
             except Exception:
                 logger.exception("Failed to send reminder for appointment %s", row.id)
 
         await session.commit()
-    finally:
-        await session.close()
 
 
-async def _send_appointment_reminder(session, row, meta_settings):
-    from halo.domain.customers.dao import CustomerDAO
-
-    customer_dao = CustomerDAO(session)
-    customer = await customer_dao.get_by_id(row.customer_id)
+async def _send_appointment_reminder(
+    session,
+    row,
+    meta_settings,
+    customer_map: dict,
+    emp_map: dict,
+    svc_map: dict,
+) -> None:
+    customer = customer_map.get(row.customer_id)
     if customer is None or not customer.phone:
         logger.debug("Skipping reminder for appointment %s: no customer phone", row.id)
         return
@@ -90,19 +123,13 @@ async def _send_appointment_reminder(session, row, meta_settings):
 
     employee_name = "Staff"
     if row.employee_id:
-        emp_result = await session.execute(
-            select(EmployeeORM).where(EmployeeORM.id == row.employee_id)
-        )
-        emp = emp_result.scalars().first()
+        emp = emp_map.get(row.employee_id)
         if emp:
             employee_name = emp.name
 
     service_name = row.title
     if row.service_id:
-        svc_result = await session.execute(
-            select(ServiceORM).where(ServiceORM.id == row.service_id)
-        )
-        svc = svc_result.scalars().first()
+        svc = svc_map.get(row.service_id)
         if svc:
             service_name = svc.name
 
@@ -124,7 +151,7 @@ async def _send_appointment_reminder(session, row, meta_settings):
 
     from halo.integrations.meta.client import MetaClient, MetaClientError
 
-    async with httpx.AsyncClient(timeout=30.0) as http_client:
+    async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as http_client:
         meta_client = MetaClient(
             _client=http_client,
             graph_api_version=meta_settings.graph_api_version,

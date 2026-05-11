@@ -2,7 +2,7 @@ import { useState, useEffect, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input } from "../../../components/ui";
 import { extractApiError } from "../../../lib/utils";
-import { DEFAULT_SERVICE_DURATION_MINUTES } from "../../../lib/constants";
+import { DEFAULT_SERVICE_DURATION_MINUTES, MS_PER_MINUTE } from "../../../lib/constants";
 import {
   CustomerSearchInput,
   type CustomerOption,
@@ -128,7 +128,7 @@ export default function NewAppointmentForm({
       const start_time = startDate.toISOString();
       const selectedService = services.find((s) => s.id === serviceId);
       const duration = selectedService?.duration_minutes || DEFAULT_SERVICE_DURATION_MINUTES;
-      const end_time = new Date(startDate.getTime() + duration * 60000).toISOString();
+      const end_time = new Date(startDate.getTime() + duration * MS_PER_MINUTE).toISOString();
 
       const payload: Record<string, unknown> = {
         title: title || selectedService?.name || "Appointment",

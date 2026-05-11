@@ -8,37 +8,28 @@ interface DevUser {
   label: string;
   role: string;
   email: string;
-  password: string;
 }
-
-// Dev passwords are read from VITE_DEV_PASSWORD (set in .env.local, gitignored).
-// All dev users share the same seeded password. Never commit real credentials here.
-const DEV_PASSWORD = import.meta.env.VITE_DEV_PASSWORD as string | undefined ?? "";
 
 const DEV_USERS: DevUser[] = [
   {
     label: "Global Admin",
     role: "admin",
     email: "admin@glowspa.com",
-    password: DEV_PASSWORD,
   },
   {
     label: "Outlet Admin — KLCC",
     role: "outlet_admin",
     email: "manager.klcc@glowspa.com",
-    password: DEV_PASSWORD,
   },
   {
     label: "Outlet Admin — KLCC + Bangsar",
     role: "outlet_admin",
     email: "manager.multi@glowspa.com",
-    password: DEV_PASSWORD,
   },
   {
     label: "Staff (Aisha)",
     role: "staff",
     email: "staff.aisha@glowspa.com",
-    password: DEV_PASSWORD,
   },
 ];
 
@@ -62,10 +53,7 @@ export default function DevToolbar() {
     setLoading(devUser.email);
     setError(null);
     try {
-      const res = await api.post("/auth/login", {
-        email: devUser.email,
-        password: devUser.password,
-      });
+      const res = await api.post("/auth/dev-switch", { email: devUser.email });
       const token: string = res.data.access_token;
       const u: UserOut = res.data.user;
       setToken(token, u);

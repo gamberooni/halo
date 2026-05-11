@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Megaphone } from "lucide-react";
+import { Megaphone, MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import type { CustomerRef } from "../../../types/models";
 import {
@@ -8,7 +8,6 @@ import {
 } from "../../../components/ui";
 import type { Blast, BlastDetail } from "./types";
 import { PLATFORMS, MESSAGE_TYPES, DISABLED_FOR_WHATSAPP, DISABLED_FOR_NON_WHATSAPP, statusBadge } from "./constants";
-import { SendConfirmDialog } from "./SendConfirmDialog";
 import { BlastDetailSheet } from "./BlastDetailSheet";
 
 /**
@@ -45,9 +44,6 @@ export default function BlastsPage() {
   const [detail, setDetail] = useState<BlastDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // Send confirmation
-  const [sendTarget, setSendTarget] = useState<Blast | null>(null);
-
   // Media upload
   const [uploading, setUploading] = useState(false);
 
@@ -56,19 +52,26 @@ export default function BlastsPage() {
 
   // Customers for freeform
   const [customers, setCustomers] = useState<CustomerRef[]>([]);
+  const [customersLoaded, setCustomersLoaded] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomers, setSelectedCustomers] = useState<CustomerRef[]>([]);
 
-  useEffect(() => { fetchCustomers(); }, []);
-
   async function fetchCustomers() {
+    if (customersLoaded) return;
     try {
       const res = await api.get("/customers");
       setCustomers(res.data);
-    } catch (err) {
-      console.warn("Failed to fetch customers for blasts", err);
+      setCustomersLoaded(true);
+    } catch {
+      // customer list is optional for manual selection
     }
   }
+
+  useEffect(() => {
+    if (composeOpen) {
+      void fetchCustomers();
+    }
+  }, [composeOpen]);
 
   async function fetchBlasts() {
     setLoading(true);
@@ -83,8 +86,8 @@ export default function BlastsPage() {
         const res = await api.get("/blasts", { params });
         setBlasts(res.data);
       }
-    } catch (err) {
-      console.warn("Failed to fetch blasts", err);
+    } catch {
+      // blasts table will remain at previous state
     }
     setLoading(false);
   }
@@ -172,26 +175,11 @@ export default function BlastsPage() {
 
       await api.post("/blasts", payload);
       setComposeOpen(false);
-      fetchBlasts();
-    } catch (err) {
-      console.warn("Failed to save blast", err);
+      await fetchBlasts();
+    } catch {
+      // compose dialog remains open if save failed
     }
     setComposing(false);
-  }
-
-  async function handleSendDraft(blast: Blast) {
-    setSendTarget(blast);
-  }
-
-  async function confirmSend() {
-    if (!sendTarget) return;
-    try {
-      await api.post(`/blasts/${sendTarget.id}/send`);
-      setSendTarget(null);
-      fetchBlasts();
-    } catch (err) {
-      console.warn("Failed to send blast", err);
-    }
   }
 
   async function openDetail(blast: Blast) {
@@ -199,8 +187,8 @@ export default function BlastsPage() {
     try {
       const res = await api.get(`/blasts/${blast.id}`);
       setDetail(res.data);
-    } catch (err) {
-      console.warn("Failed to fetch blast detail", err);
+    } catch {
+      // detail sheet will remain closed
     }
     setDetailLoading(false);
   }
@@ -256,7 +244,7 @@ export default function BlastsPage() {
                 <TableHead>Status</TableHead>
               </>
             )}
-            <TableHead>Actions</TableHead>
+            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -298,13 +286,17 @@ export default function BlastsPage() {
                 </>
               )}
               <TableCell>
-                <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                  {b.status === "draft" && (
-                    <>
-                      <Button variant="ghost" size="sm" onClick={() => openCompose(b)}>Edit</Button>
-                      <Button variant="outline" size="sm" onClick={() => handleSendDraft(b)}>Send</Button>
-                    </>
-                  )}
+                <div onClick={(e) => e.stopPropagation()}>
+                  {b.status === "draft" ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      onClick={() => openCompose(b)}
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </Button>
+                  ) : null}
                 </div>
               </TableCell>
             </TableRow>
@@ -314,256 +306,267 @@ export default function BlastsPage() {
       </Table>
 
       {/* Compose Dialog */}
-      <Dialog open={composeOpen} onClose={() => setComposeOpen(false)} title="Compose Blast">
-        <div className="space-y-4 max-h-[70vh] overflow-y-auto">
-          {/* Platform */}
-          <div>
-            <label className="block text-sm font-medium mb-1">Platform</label>
-            <div className="flex gap-2">
-              {PLATFORMS.map(p => (
-                <button
-                  key={p}
-                  onClick={() => { setPlatform(p); setMessageType(""); }}
-                  className={`px-3 py-1.5 rounded-md text-sm border ${platform === p ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
-                >
-                  {p.charAt(0).toUpperCase() + p.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Message Type */}
-          {platform && (
+      <Dialog open={composeOpen} onClose={() => setComposeOpen(false)} title="Compose Blast" className="sm:max-w-7xl">
+        <div className="flex gap-6 h-[85vh]">
+          {/* LEFT COLUMN — message config */}
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="overflow-y-auto pr-2 space-y-4 flex-1 flex flex-col min-h-0">
+            {/* Platform */}
             <div>
-              <label className="block text-sm font-medium mb-1">Message Type</label>
-              <div className="flex flex-wrap gap-2">
-                {getAvailableTypes().map(t => (
+              <label className="block text-sm font-medium mb-1">Platform</label>
+              <div className="flex gap-2">
+                {PLATFORMS.map(p => (
                   <button
-                    key={t}
-                    onClick={() => setMessageType(t)}
-                    className={`px-3 py-1.5 rounded-md text-sm border ${messageType === t ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+                    key={p}
+                    onClick={() => { setPlatform(p); setMessageType(""); }}
+                    className={`px-3 py-1.5 rounded-md text-sm border ${platform === p ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
                   >
-                    {t.replace("_", " ")}
+                    {p.charAt(0).toUpperCase() + p.slice(1)}
                   </button>
                 ))}
               </div>
             </div>
-          )}
 
-          {/* Message body */}
-          {(messageType === "text" || messageType === "interactive") && (
-            <div>
-              <label className="block text-sm font-medium mb-1">Message</label>
-              <textarea
-                className="w-full h-24 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500"
-                value={messageBody}
-                onChange={(e) => setMessageBody(e.target.value)}
-              />
-            </div>
-          )}
-
-          {/* Template */}
-          {(messageType === "template" || messageType === "template_media") && (
-            <>
+            {/* Message Type */}
+            {platform && (
               <div>
-                <label className="block text-sm font-medium mb-1">Template Name</label>
-                <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
+                <label className="block text-sm font-medium mb-1">Message Type</label>
+                <div className="flex flex-wrap gap-2">
+                  {getAvailableTypes().map(t => (
+                    <button
+                      key={t}
+                      onClick={() => setMessageType(t)}
+                      className={`px-3 py-1.5 rounded-md text-sm border ${messageType === t ? "bg-primary text-primary-foreground border-primary" : "bg-background text-foreground border-border"}`}
+                    >
+                      {t.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Variables (JSON)</label>
+            )}
+
+            {/* Message body */}
+            {(messageType === "text" || messageType === "interactive") && (
+              <div className="flex flex-col flex-1 min-h-0">
+                <label className="block text-sm font-medium mb-1">Message</label>
                 <textarea
-                  className="w-full h-16 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500"
-                  value={templateVars}
-                  onChange={(e) => setTemplateVars(e.target.value)}
-                  placeholder='{"1": "John", "2": "2pm"}'
+                  className="w-full flex-1 min-h-0 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none"
+                  value={messageBody}
+                  onChange={(e) => setMessageBody(e.target.value)}
                 />
               </div>
-            </>
-          )}
+            )}
 
-          {/* Media upload */}
-          {(messageType === "image" || messageType === "video" || messageType === "document" || messageType === "template_media") && (
-            <div>
-              <label className="block text-sm font-medium mb-1">Media</label>
-              <input
-                type="file"
-                onChange={(e) => { if (e.target.files?.[0]) handleUpload(e.target.files[0]); }}
-                className="text-sm"
-              />
-              {uploading && <p className="text-xs text-gray-400 mt-1">Uploading...</p>}
-              {mediaUrl && <p className="text-xs text-gray-500 mt-1 truncate">{mediaUrl}</p>}
-              {messageType === "image" && (
+            {/* Template */}
+            {(messageType === "template" || messageType === "template_media") && (
+              <>
                 <div>
-                  <label className="block text-sm font-medium mb-1 mt-2">Caption</label>
-                  <Input value={messageBody} onChange={(e) => setMessageBody(e.target.value)} />
+                  <label className="block text-sm font-medium mb-1">Template Name</label>
+                  <Input value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* Interactive buttons */}
-          {messageType === "interactive" && (
-            <div>
-              <label className="block text-sm font-medium mb-1">Buttons</label>
-              {buttons.map((btn, i) => (
-                <div key={i} className="flex gap-2 mb-2">
-                  <Input
-                    placeholder="Label"
-                    value={btn.title}
-                    onChange={(e) => {
-                      const b = [...buttons];
-                      b[i] = { ...b[i], title: e.target.value };
-                      setButtons(b);
-                    }}
+                <div>
+                  <label className="block text-sm font-medium mb-1">Variables (JSON)</label>
+                  <textarea
+                    className="w-full min-h-32 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none"
+                    value={templateVars}
+                    onChange={(e) => setTemplateVars(e.target.value)}
+                    placeholder='{"1": "John", "2": "2pm"}'
                   />
-                  <select
-                    className="h-10 rounded-md border border-gray-300 text-sm px-2"
-                    value={btn.type}
-                    onChange={(e) => {
-                      const b = [...buttons];
-                      b[i] = { ...b[i], type: e.target.value };
-                      setButtons(b);
-                    }}
-                  >
-                    <option value="quick_reply">Quick Reply</option>
-                    <option value="url">URL</option>
-                  </select>
-                  <Input
-                    placeholder={btn.type === "url" ? "URL" : "Payload"}
-                    value={btn.type === "url" ? (btn.url || "") : (btn.payload || "")}
-                    onChange={(e) => {
-                      const b = [...buttons];
-                      if (btn.type === "url") b[i] = { ...b[i], url: e.target.value };
-                      else b[i] = { ...b[i], payload: e.target.value };
-                      setButtons(b);
-                    }}
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => setButtons(buttons.filter((_, j) => j !== i))}>x</Button>
                 </div>
-              ))}
-              <Button variant="outline" onClick={addButton}>+ Add Button</Button>
-            </div>
-          )}
+              </>
+            )}
 
-          {/* Carousel cards */}
-          {messageType === "carousel" && (
-            <div>
-              <label className="block text-sm font-medium mb-1">Cards</label>
-              {cards.map((card, i) => (
-                <div key={i} className="border rounded-md p-3 mb-2 space-y-2">
-                  <Input
-                    placeholder="Title"
-                    value={card.title}
-                    onChange={(e) => {
-                      const c = [...cards];
-                      c[i] = { ...c[i], title: e.target.value };
-                      setCards(c);
-                    }}
-                  />
-                  <Input
-                    placeholder="Subtitle"
-                    value={card.subtitle}
-                    onChange={(e) => {
-                      const c = [...cards];
-                      c[i] = { ...c[i], subtitle: e.target.value };
-                      setCards(c);
-                    }}
-                  />
-                  <Input
-                    placeholder="Image URL"
-                    value={card.image_url}
-                    onChange={(e) => {
-                      const c = [...cards];
-                      c[i] = { ...c[i], image_url: e.target.value };
-                      setCards(c);
-                    }}
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => setCards(cards.filter((_, j) => j !== i))}>Remove Card</Button>
-                </div>
-              ))}
-              <Button variant="outline" onClick={addCard}>+ Add Card</Button>
-            </div>
-          )}
+            {/* Media upload */}
+            {(messageType === "image" || messageType === "video" || messageType === "document" || messageType === "template_media") && (
+              <div>
+                <label className="block text-sm font-medium mb-1">Media</label>
+                <input
+                  type="file"
+                  onChange={(e) => { if (e.target.files?.[0]) handleUpload(e.target.files[0]); }}
+                  className="text-sm"
+                />
+                {uploading && <p className="text-xs text-gray-400 mt-1">Uploading...</p>}
+                {mediaUrl && <p className="text-xs text-gray-500 mt-1 truncate">{mediaUrl}</p>}
+                {messageType === "image" && (
+                  <div>
+                    <label className="block text-sm font-medium mb-1 mt-2">Caption</label>
+                    <Input value={messageBody} onChange={(e) => setMessageBody(e.target.value)} />
+                  </div>
+                )}
+              </div>
+            )}
 
-          {/* Recipient Builder */}
-          <div className="border-t pt-4">
-            <h3 className="text-sm font-semibold mb-2">Recipients</h3>
+            {/* Interactive buttons */}
+            {messageType === "interactive" && (
+              <div>
+                <label className="block text-sm font-medium mb-1">Buttons</label>
+                {buttons.map((btn, i) => (
+                  <div key={i} className="flex gap-2 mb-2">
+                    <Input
+                      placeholder="Label"
+                      value={btn.title}
+                      onChange={(e) => {
+                        const b = [...buttons];
+                        b[i] = { ...b[i], title: e.target.value };
+                        setButtons(b);
+                      }}
+                    />
+                    <select
+                      className="h-10 rounded-md border border-gray-300 text-sm px-2"
+                      value={btn.type}
+                      onChange={(e) => {
+                        const b = [...buttons];
+                        b[i] = { ...b[i], type: e.target.value };
+                        setButtons(b);
+                      }}
+                    >
+                      <option value="quick_reply">Quick Reply</option>
+                      <option value="url">URL</option>
+                    </select>
+                    <Input
+                      placeholder={btn.type === "url" ? "URL" : "Payload"}
+                      value={btn.type === "url" ? (btn.url || "") : (btn.payload || "")}
+                      onChange={(e) => {
+                        const b = [...buttons];
+                        if (btn.type === "url") b[i] = { ...b[i], url: e.target.value };
+                        else b[i] = { ...b[i], payload: e.target.value };
+                        setButtons(b);
+                      }}
+                    />
+                    <Button variant="ghost" size="sm" onClick={() => setButtons(buttons.filter((_, j) => j !== i))}>x</Button>
+                  </div>
+                ))}
+                <Button variant="outline" onClick={addButton}>+ Add Button</Button>
+              </div>
+            )}
+
+            {/* Carousel cards */}
+            {messageType === "carousel" && (
+              <div>
+                <label className="block text-sm font-medium mb-1">Cards</label>
+                {cards.map((card, i) => (
+                  <div key={i} className="border rounded-md p-3 mb-2 space-y-2">
+                    <Input
+                      placeholder="Title"
+                      value={card.title}
+                      onChange={(e) => {
+                        const c = [...cards];
+                        c[i] = { ...c[i], title: e.target.value };
+                        setCards(c);
+                      }}
+                    />
+                    <Input
+                      placeholder="Subtitle"
+                      value={card.subtitle}
+                      onChange={(e) => {
+                        const c = [...cards];
+                        c[i] = { ...c[i], subtitle: e.target.value };
+                        setCards(c);
+                      }}
+                    />
+                    <Input
+                      placeholder="Image URL"
+                      value={card.image_url}
+                      onChange={(e) => {
+                        const c = [...cards];
+                        c[i] = { ...c[i], image_url: e.target.value };
+                        setCards(c);
+                      }}
+                    />
+                    <Button variant="ghost" size="sm" onClick={() => setCards(cards.filter((_, j) => j !== i))}>Remove Card</Button>
+                  </div>
+                ))}
+                <Button variant="outline" onClick={addCard}>+ Add Card</Button>
+              </div>
+            )}
+            </div>
+
+            {/* Action buttons — pinned to bottom of left column */}
+            <div className="flex gap-2 pt-4 border-t mt-4 shrink-0">
+              <Button onClick={() => handleSave(true)} disabled={!platform || !messageType || composing}>
+                Save as Draft
+              </Button>
+              <Button variant="outline" onClick={() => handleSave(false)} disabled={!platform || !messageType || composing}>
+                Send Now
+              </Button>
+            </div>
+          </div>
+
+          {/* RIGHT COLUMN — recipients */}
+          <div className="w-80 shrink-0 flex flex-col border-l pl-6 min-h-0">
+            <h3 className="text-sm font-semibold mb-3">Recipients</h3>
 
             <div className="mb-3">
               <label className="block text-xs text-gray-500 mb-1">Filter Criteria (JSON)</label>
               <textarea
-                className="w-full h-16 rounded-md border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gray-500"
+                className="w-full h-16 rounded-md border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-gray-500 resize-none"
                 value={filterCriteria}
                 onChange={(e) => setFilterCriteria(e.target.value)}
                 placeholder='{"service_id": "...", "booked_after": "2026-01-01"}'
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Manual Recipients</label>
-              <div className="flex gap-2 mb-2">
-                <Input
-                  placeholder="Search customers..."
-                  value={customerSearch}
-                  onChange={(e) => setCustomerSearch(e.target.value)}
-                />
+            <div className="flex-1 flex flex-col min-h-0">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs text-gray-500">Manual Recipients</label>
+                {selectedCustomers.length > 0 && (
+                  <button
+                    className="text-xs text-muted-foreground hover:text-foreground underline"
+                    onClick={() => setSelectedCustomers([])}
+                  >
+                    Clear ({selectedCustomers.length})
+                  </button>
+                )}
               </div>
-              {customerSearch && (
-                <div className="border rounded-md max-h-32 overflow-y-auto mb-2">
-                  {filteredCustomers.slice(0, 20).map(c => (
-                    <button
-                      key={c.id}
-                      className="w-full text-left px-3 py-1.5 text-sm hover:bg-gray-50 border-b last:border-0"
-                      onClick={() => {
-                        if (!selectedCustomers.find(s => s.id === c.id)) {
-                          setSelectedCustomers([...selectedCustomers, c]);
-                        }
-                        setCustomerSearch("");
-                      }}
-                    >
-                      {c.name} ({c.email})
-                    </button>
-                  ))}
-                </div>
-              )}
-              {selectedCustomers.length > 0 && (
-                <div className="space-y-1">
-                  {selectedCustomers.map(c => (
-                    <div key={c.id} className="flex items-center justify-between text-sm bg-gray-50 rounded px-2 py-1">
-                      <span>{c.name}</span>
-                      <button
-                        onClick={() => setSelectedCustomers(selectedCustomers.filter(s => s.id !== c.id))}
-                        className="text-gray-400 hover:text-red-500"
+              <Input
+                placeholder="Search customers..."
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                className="mb-2 h-8 text-sm"
+              />
+              {/* Checkbox customer list */}
+              <div className="border rounded-md flex-1 overflow-y-auto">
+                {customers.length === 0 ? (
+                  <p className="text-xs text-gray-400 px-3 py-2">Loading customers...</p>
+                ) : (customerSearch ? filteredCustomers : customers).length === 0 ? (
+                  <p className="text-xs text-gray-400 px-3 py-2">No customers found</p>
+                ) : (
+                  (customerSearch ? filteredCustomers : customers).map(c => {
+                    const checked = !!selectedCustomers.find(s => s.id === c.id);
+                    return (
+                      <label
+                        key={c.id}
+                        className="flex items-center gap-2 px-3 py-2 border-b last:border-0 cursor-pointer hover:bg-gray-50 transition-colors"
                       >
-                        x
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            if (checked) {
+                              setSelectedCustomers(selectedCustomers.filter(s => s.id !== c.id));
+                            } else {
+                              setSelectedCustomers([...selectedCustomers, c]);
+                            }
+                          }}
+                          className="h-4 w-4 rounded border-gray-300"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{c.name}</p>
+                          {c.email && <p className="text-xs text-gray-400 truncate">{c.email}</p>}
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
               <p className="text-xs text-gray-400 mt-1">
-                {recipientCount !== null ? `${recipientCount} recipients` : ""}
-                {selectedCustomers.length > 0 ? ` (${selectedCustomers.length} manual)` : ""}
+                {selectedCustomers.length > 0 ? `${selectedCustomers.length} selected` : "Select recipients below"}
+                {recipientCount !== null ? ` • ${recipientCount} total` : ""}
               </p>
             </div>
           </div>
-
-          <div className="flex gap-2 pt-2">
-            <Button onClick={() => handleSave(true)} disabled={!platform || !messageType || composing}>
-              Save as Draft
-            </Button>
-            <Button variant="outline" onClick={() => handleSave(false)} disabled={!platform || !messageType || composing}>
-              Send Now
-            </Button>
-          </div>
         </div>
       </Dialog>
-
-      <SendConfirmDialog
-        sendTarget={sendTarget}
-        onClose={() => setSendTarget(null)}
-        onConfirm={confirmSend}
-      />
 
       <BlastDetailSheet
         detail={detail}

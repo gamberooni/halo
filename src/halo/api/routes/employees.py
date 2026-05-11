@@ -35,14 +35,20 @@ async def list_employees(
     service: EmployeeService = Depends(get_employee_service),
 ) -> list[EmployeeOut]:
     employees = await service.list(include_inactive=include_inactive)
+    if not employees:
+        return []
+    emp_ids = [emp.id for emp in employees]
+    dao = EmployeeDAO(service.session)
+    svc_map = await dao.list_services_for_employees(emp_ids)
+    outlet_map = await dao.list_outlets_for_employees(emp_ids)
     results = []
     for emp in employees:
-        dao = EmployeeDAO(service.session)
-        service_ids = await dao.list_services(emp.id)
-        emp.outlet_ids = await dao.list_outlets(emp.id)
+        emp.outlet_ids = outlet_map.get(emp.id, [])
         if outlet_id and outlet_id not in emp.outlet_ids:
             continue
-        results.append(EmployeeOut.from_domain(emp, service_ids=service_ids, linked=emp.linked))
+        results.append(
+            EmployeeOut.from_domain(emp, service_ids=svc_map.get(emp.id, []), linked=emp.linked)
+        )
     return results
 
 

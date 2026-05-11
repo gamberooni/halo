@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 
 import httpx
+import pytest_asyncio
 from httpx import ASGITransport
 from sqlalchemy import text
 
@@ -10,20 +11,10 @@ from halo.api.app import create_app
 from halo.domain.auth.models import User, UserRole
 from halo.domain.auth.service import hash_password
 from halo.infrastructure.database import Database
+from tests._tables import ALL_TABLES
 
 TEST_DSN = os.getenv(
     "TEST_PG_DSN", "postgresql+asyncpg://booking:booking@localhost:5433/booking_test"
-)
-
-ALL_TABLES = (
-    "appointments, availability_rule_services, availability_rules, "
-    "availability_overrides, employee_schedules, employee_schedule_services, "
-    "merge_suggestions, customer_links, customer_ai_insights, customer_notes, employee_services, "
-    "employees, customers, services, conversations, messages, "
-    "token_blacklist, users, "
-    "meta_template_configs, reply_snippets, "
-    "blasts, blast_recipients, blast_opt_outs, "
-    "outlets, employee_outlets, outlet_services, business_closures, employee_leaves"
 )
 
 
@@ -50,32 +41,37 @@ async def _create_user(
     return user, token
 
 
+@pytest_asyncio.fixture
+async def scoped_env():
+    import halo.api.deps as deps
+
+    db = await _setup_db()
+    deps._db = db
+    from halo.api.limiter import limiter
+
+    limiter._storage.reset()
+
+    app = create_app()
+    transport = ASGITransport(app=app)
+
+    _, admin_token = await _create_user(db, "admin@test.com", UserRole.ADMIN, None)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
+        e = await c.post(
+            "/employees", json={"name": "StaffEmp", "email": "se@t.com"}, headers=admin_headers
+        )
+        eid = e.json()["id"]
+
+    yield db, transport, eid, admin_token
+
+    deps._db = None
+    await db.close()
+
+
 class TestRequireStaffScope:
-    async def _setup_env(self):
-        db = await _setup_db()
-        import halo.api.deps as deps
-
-        deps._db = db
-        from halo.api.limiter import limiter
-
-        limiter._storage.reset()
-
-        app = create_app()
-        transport = ASGITransport(app=app)
-
-        _, admin_token = await _create_user(db, "admin@test.com", UserRole.ADMIN, None)
-        admin_headers = {"Authorization": f"Bearer {admin_token}"}
-
-        async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
-            e = await c.post(
-                "/employees", json={"name": "StaffEmp", "email": "se@t.com"}, headers=admin_headers
-            )
-            eid = e.json()["id"]
-
-        return db, transport, eid, admin_token
-
-    async def test_staff_with_employee_id_can_access(self):
-        db, transport, eid, _ = await self._setup_env()
+    async def test_staff_with_employee_id_can_access(self, scoped_env):
+        db, transport, eid, _ = scoped_env
         _, token = await _create_user(db, "staff@test.com", UserRole.STAFF, eid)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -86,13 +82,8 @@ class TestRequireStaffScope:
             )
             assert resp.status_code == 200
 
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
-
-    async def test_staff_without_employee_id_gets_403(self):
-        db, transport, _, _ = await self._setup_env()
+    async def test_staff_without_employee_id_gets_403(self, scoped_env):
+        db, transport, _, _ = scoped_env
         _, token = await _create_user(db, "staff2@test.com", UserRole.STAFF, None)
 
         async with httpx.AsyncClient(transport=transport, base_url="http://test/api") as c:
@@ -102,11 +93,6 @@ class TestRequireStaffScope:
                 headers={"Authorization": f"Bearer {token}"},
             )
             assert resp.status_code == 403
-
-        import halo.api.deps as deps
-
-        deps._db = None
-        await db.close()
 
     async def test_admin_unaffected_by_staff_scope(self, auth_client: httpx.AsyncClient):
         resp = await auth_client.get(

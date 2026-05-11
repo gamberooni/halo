@@ -166,6 +166,25 @@ class OutletDAO:
         row = result.first()
         return row[0] if row else None
 
+    async def get_outlet_admin_emails(self, outlet_ids: list[str]) -> dict[str, str | None]:
+        """Return a mapping of outlet_id to outlet_admin email for all given outlets."""
+        if not outlet_ids:
+            return {}
+        stmt = (
+            select(EmployeeOutletORM.outlet_id, UserORM.email)
+            .join(EmployeeORM, UserORM.employee_id == EmployeeORM.id)
+            .join(EmployeeOutletORM, EmployeeORM.id == EmployeeOutletORM.employee_id)
+            .where(EmployeeOutletORM.outlet_id.in_(outlet_ids))
+            .where(UserORM.role == "outlet_admin")
+            .where(UserORM.is_active.is_(True))
+        )
+        result = await self.session.execute(stmt)
+        email_map: dict[str, str | None] = dict.fromkeys(outlet_ids)
+        for row in result.all():
+            if email_map[row[0]] is None:
+                email_map[row[0]] = row[1]
+        return email_map
+
     async def list_outlet_ids_for_employee(self, employee_id: str) -> list[str]:
         """Return the outlet IDs the given employee is assigned to."""
         result = await self.session.execute(

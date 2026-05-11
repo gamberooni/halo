@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState, useEffect, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase } from "lucide-react";
+import { Briefcase, MoreHorizontal } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Textarea, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import { DEFAULT_SERVICE_DURATION_MINUTES } from "../../../lib/constants";
@@ -71,7 +71,7 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
     }
     setDialogOpen(false);
     setEditService(null);
-    fetchServices();
+    await fetchServices();
   }
 
   function openEdit(svc: Service) {
@@ -101,12 +101,12 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
     if (!deleteTarget) return;
     await api.delete(`/services/${deleteTarget.id}`);
     closeDeleteDialog();
-    fetchServices();
+    await fetchServices();
   }
 
   async function handleReactivate(svc: Service) {
     await api.post(`/services/${svc.id}/reactivate`);
-    fetchServices();
+    await fetchServices();
   }
 
   const hasAppointments = (impact?.appointments.length ?? 0) > 0;
@@ -129,7 +129,7 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
       </div>
       <Table>
         <TableHeader>
-          <TableRow><TableHead>Name</TableHead><TableHead>Description</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead><TableHead>Actions</TableHead></TableRow>
+          <TableRow><TableHead>Name</TableHead><TableHead>Description</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead><TableHead></TableHead></TableRow>
         </TableHeader>
         <TableBody>
           {isLoading ? (
@@ -164,10 +164,14 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
                 </Badge>
               </TableCell>
               <TableCell>
-                <div className="flex gap-2">
-                  {svc.is_active && <Button variant="ghost" size="sm" onClick={() => openEdit(svc)}>Edit</Button>}
-                  {!svc.is_active && <Button variant="outline" size="sm" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
-                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-8"
+                  onClick={() => openEdit(svc)}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
               </TableCell>
             </TableRow>
           ))
@@ -201,7 +205,7 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
             </div>
             <div className="flex flex-col gap-2 pt-1">
               <Button type="submit" className="w-full">{editService ? "Update Service" : "Create Service"}</Button>
-              {editService && (
+              {editService?.is_active && (
                 <Button
                   type="button"
                   variant="destructive"
@@ -209,6 +213,16 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
                   onClick={() => { setDialogOpen(false); openDeleteDialog(editService); }}
                 >
                   Deactivate Service
+                </Button>
+              )}
+              {editService && !editService.is_active && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={async () => { setDialogOpen(false); await handleReactivate(editService); }}
+                >
+                  Reactivate Service
                 </Button>
               )}
             </div>

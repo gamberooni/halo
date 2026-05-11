@@ -66,6 +66,13 @@ class ServiceDAO:
         await self.session.commit()
         return True
 
+    async def get_by_ids(self, ids: list[str]) -> list[Service]:
+        if not ids:
+            return []
+        stmt = select(ServiceORM).where(ServiceORM.id.in_(ids))
+        result = await self.session.execute(stmt)
+        return [_from_row(r) for r in result.scalars().all()]
+
     async def search_by_name(self, query: str) -> list[Service]:
         stmt = (
             select(ServiceORM)

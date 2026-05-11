@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from halo.agent.prompts import load_prompt
 from halo.domain.customers.models import CustomerAIInsights
 from halo.infrastructure.orm import Appointment as AppointmentORM
 from halo.infrastructure.orm import CustomerAIInsights as CustomerAIInsightsORM
@@ -88,6 +89,7 @@ class CustomerInsightsService:
         return await self.generate_insights(customer_id)
 
     async def generate_insights(self, customer_id: str) -> CustomerAIInsights:
+        """Compute and persist AI insights for a customer, returning the upserted record."""
         stats = await self._compute_stats(customer_id)
         pain_points = await self._extract_pain_points(customer_id)
         insights_dict = {**stats, "pain_points": pain_points}
@@ -95,11 +97,20 @@ class CustomerInsightsService:
         return await self._dao.upsert(record)
 
     async def _compute_stats(self, customer_id: str) -> dict:
+        """Aggregate all statistical insight fields for a customer from appointment history."""
         result = await self.session.execute(
             select(AppointmentORM).where(AppointmentORM.customer_id == customer_id)
         )
         appts = result.scalars().all()
 
+        visit_stats = await self._compute_visit_stats(appts)
+        service_stats = await self._compute_service_stats(appts)
+        timing_stats = self._compute_timing_stats(appts)
+
+        return {**visit_stats, **service_stats, **timing_stats}
+
+    async def _compute_visit_stats(self, appts) -> dict:
+        """Compute visit frequency, cancellation rate, no-show count, and lifetime value."""
         total = len(appts)
         confirmed = [a for a in appts if a.status == "confirmed"]
         cancelled = [a for a in appts if a.status == "cancelled"]
@@ -110,7 +121,6 @@ class CustomerInsightsService:
             else "No appointments"
         )
 
-        # visit frequency (last 3 months)
         now = datetime.now(UTC)
 
         def _to_utc(dt: datetime) -> datetime:
@@ -118,8 +128,20 @@ class CustomerInsightsService:
 
         recent = [a for a in appts if (now - _to_utc(a.start_time)).days <= 90]
         visit_frequency = f"{len(recent)} visits in the last 3 months ({total} total)"
+        lifetime_value = f"{len(confirmed)} confirmed appointments"
+        no_show_count = str(len([a for a in appts if a.status == "no_show"]))
 
-        # preferred services
+        return {
+            "visit_frequency": visit_frequency,
+            "cancellation_rate": cancellation_rate,
+            "no_show_count": no_show_count,
+            "lifetime_value": lifetime_value,
+        }
+
+    async def _compute_service_stats(self, appts) -> dict:
+        """Compute preferred services, employee, and outlet from appointment history."""
+        total = len(appts)
+
         svc_ids = [a.service_id for a in appts if a.service_id]
         preferred_services = "No service data"
         if svc_ids:
@@ -132,7 +154,6 @@ class CustomerInsightsService:
                 f"{svc_map.get(sid, sid)} ({cnt}x)" for sid, cnt in svc_counts
             )
 
-        # preferred employee
         emp_ids = [a.employee_id for a in appts if a.employee_id]
         preferred_employee = "No employee data"
         if emp_ids:
@@ -145,7 +166,6 @@ class CustomerInsightsService:
                 f"{emp.name if emp else top_emp_id} ({top_count} of {total} visits)"
             )
 
-        # preferred outlet — find outlet(s) where the customer visits most
         preferred_outlet = "No outlet data"
         if emp_ids:
             unique_emp_ids = list(set(emp_ids))
@@ -173,14 +193,20 @@ class CustomerInsightsService:
                 outlet_name = outlet.name if outlet else top_outlet_id
                 preferred_outlet = f"{outlet_name} ({top_outlet_count} of {total} visits)"
 
-        # preferred time slots
+        return {
+            "preferred_services": preferred_services,
+            "preferred_employee": preferred_employee,
+            "preferred_outlet": preferred_outlet,
+        }
+
+    def _compute_timing_stats(self, appts) -> dict:
+        """Compute preferred time slots and booking lead time from appointment history."""
         hours = [a.start_time.hour for a in appts]
         preferred_time_slots = "No data"
         if hours:
             avg_hour = round(sum(hours) / len(hours))
             preferred_time_slots = f"Usually around {avg_hour:02d}:00"
 
-        # booking lead time (days between created_at and start_time)
         lead_times = [
             (a.start_time - a.created_at).days
             for a in appts
@@ -192,24 +218,12 @@ class CustomerInsightsService:
             else "No data"
         )
 
-        # lifetime value — sum service prices
-        # (services don't have price, use count as proxy)
-        lifetime_value = f"{len(confirmed)} confirmed appointments"
-
         return {
-            "visit_frequency": visit_frequency,
-            "preferred_services": preferred_services,
-            "preferred_employee": preferred_employee,
-            "preferred_outlet": preferred_outlet,
             "preferred_time_slots": preferred_time_slots,
-            "cancellation_rate": cancellation_rate,
             "booking_lead_time": booking_lead_time,
-            "no_show_count": str(len([a for a in appts if a.status == "no_show"])),
-            "lifetime_value": lifetime_value,
         }
 
     async def _extract_pain_points(self, customer_id: str) -> list[str]:
-        # Fetch last 50 messages from customer's conversations
         conv_result = await self.session.execute(
             select(ConversationORM).where(ConversationORM.customer_id == customer_id)
         )
@@ -231,16 +245,7 @@ class CustomerInsightsService:
         transcript = "\n".join(f"- {m}" for m in reversed(messages))
 
         try:
-            system_prompt = (
-                "You are analyzing customer chat messages for a "
-                "booking business. Extract only factual observations "
-                "about this customer's health concerns, skin conditions, "
-                "frustrations, or recurring issues mentioned in their "
-                "messages. Return a JSON array of short strings "
-                "(max 10 words each). Do not fabricate or infer "
-                "information not explicitly stated. If nothing "
-                "relevant is found, return an empty array []."
-            )
+            system_prompt = load_prompt("pain_points")
             messages = [
                 {"role": "system", "content": system_prompt},
                 {
@@ -259,7 +264,7 @@ class CustomerInsightsService:
                     model=settings.deepseek.model,
                     messages=messages,
                     temperature=0,
-                    max_tokens=200,
+                    max_completion_tokens=200,
                 )
             else:
                 from openai import AsyncAzureOpenAI
@@ -273,17 +278,18 @@ class CustomerInsightsService:
                     model=settings.azure_openai.model,
                     messages=messages,
                     temperature=0,
-                    max_tokens=200,
+                    max_completion_tokens=200,
                 )
             raw = response.choices[0].message.content or "[]"
-            # Strip markdown code fences if present
             raw = (
                 raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
             )
             pain_points = json.loads(raw)
             return pain_points if isinstance(pain_points, list) else []
         except Exception as e:
-            logger.warning("Pain point extraction failed: %s — raw LLM output: %r", e, raw)
+            logger.warning(
+                "Pain point extraction failed: %s — raw LLM output: %r", e, locals().get("raw")
+            )
             return []
 
 
