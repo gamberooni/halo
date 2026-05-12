@@ -35,6 +35,7 @@ class UserBasicOut(BaseModel):
     role: str
     employee_id: str | None = None
     employee_name: str | None = None
+    must_change_password: bool = False
     outlet_ids: list[str] = []
 
 

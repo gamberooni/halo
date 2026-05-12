@@ -120,6 +120,8 @@ class AuthService:
     async def change_password(self, user: User, current_password: str, new_password: str) -> None:
         if not verify_password(current_password, user.password_hash):
             raise BadRequestError("Current password is incorrect")
+        if current_password == new_password:
+            raise BadRequestError("New password must be different from current password")
         user.password_hash = hash_password(new_password)
         user.must_change_password = False
         await self._dao.update(user)

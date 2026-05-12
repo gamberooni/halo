@@ -18,7 +18,9 @@ export default function LoginPage() {
       const res = await api.post("/auth/login", { email, password });
       const user = res.data.user;
       setToken(res.data.access_token, user);
-      if (user) {
+      if (user?.must_change_password) {
+        navigate("/admin/change-password");
+      } else if (user) {
         if (user.role === "admin") {
           navigate("/admin");
         } else if (user.role === "outlet_admin") {

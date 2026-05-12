@@ -27,6 +27,10 @@ export default function ChangePasswordPage() {
       setError("Passwords do not match");
       return;
     }
+    if (currentPassword === newPassword) {
+      setError("New password must be different from current password");
+      return;
+    }
 
     try {
       await api.post("/auth/change-password", {
@@ -37,8 +41,12 @@ export default function ChangePasswordPage() {
         setToken(token, { ...user, must_change_password: false });
       }
       navigate("/admin");
-    } catch {
-      setError("Current password is incorrect");
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "response" in err
+          ? ((err as { response: { data: { detail?: string } } }).response.data.detail ?? "Failed to change password")
+          : "Failed to change password";
+      setError(msg);
     }
   }
 

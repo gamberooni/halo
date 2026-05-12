@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth, type UserRole } from "../../../lib/auth";
 
 function roleHome(role: UserRole): string {
@@ -17,7 +17,11 @@ export default function ProtectedRoute({
   allowedRoles?: UserRole[];
 }) {
   const { token, user } = useAuth();
+  const location = useLocation();
   if (!token) return <Navigate to="/admin/login" replace />;
+  if (user?.must_change_password && location.pathname !== "/admin/change-password") {
+    return <Navigate to="/admin/change-password" replace />;
+  }
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
     return <Navigate to={roleHome(user.role)} replace />;
   }

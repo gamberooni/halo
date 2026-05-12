@@ -63,6 +63,7 @@ async def login(
                 role=user.role,
                 employee_id=user.employee_id,
                 employee_name=user.employee_name,
+                must_change_password=user.must_change_password,
                 outlet_ids=user.outlet_ids,
             ),
         ).model_dump_json(),
@@ -133,6 +134,7 @@ async def get_me(
         role=user.role,
         employee_id=user.employee_id,
         employee_name=user.employee_name,
+        must_change_password=user.must_change_password,
         outlet_ids=user.outlet_ids,
     )
 
@@ -172,6 +174,7 @@ async def dev_switch(
                 role=user.role,
                 employee_id=user.employee_id,
                 employee_name=user.employee_name,
+                must_change_password=user.must_change_password,
                 outlet_ids=user.outlet_ids,
             ),
         ).model_dump_json(),

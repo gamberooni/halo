@@ -94,6 +94,24 @@ def _init_dbos(app: FastAPI) -> None:
     logging.getLogger("dbos").info("DBOS initialized with DB at %s", settings.postgres.host)
 
 
+def _resolve_frontend_dist() -> Path:
+    """Find the frontend dist directory.
+
+    Walks up from this file's location looking for ``frontend/dist/``.
+    This handles two distinct layouts:
+
+    * **Development** — ``backend/src/halo/api/app.py``, project root is 5 levels up.
+    * **Docker** — ``/app/src/halo/api/app.py``, project root is 4 levels up.
+    """
+    current = Path(__file__).resolve().parent
+    for _ in range(8):
+        candidate = current / "frontend" / "dist"
+        if candidate.is_dir():
+            return candidate
+        current = current.parent
+    return Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
+
+
 def create_app() -> FastAPI:
     logging.getLogger("halo").setLevel(logging.INFO)
 
@@ -148,7 +166,7 @@ def create_app() -> FastAPI:
 
     _init_dbos(app)
 
-    frontend_dist = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "dist"
+    frontend_dist = _resolve_frontend_dist()
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def static_or_spa(full_path: str) -> Response:
