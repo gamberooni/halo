@@ -3,7 +3,7 @@ FROM node:22-slim AS frontend
 
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 COPY frontend/ ./
 RUN npm run build
 
@@ -15,12 +15,14 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --no-dev --frozen
+COPY backend/README.md ./
+RUN uv sync --no-dev --frozen --no-install-project
 
 COPY backend/src/ src/
 COPY backend/alembic/ alembic/
 COPY backend/alembic.ini ./
 COPY backend/scripts/ scripts/
+RUN uv sync --no-dev --frozen
 
 COPY --from=frontend /app/frontend/dist frontend/dist
 
