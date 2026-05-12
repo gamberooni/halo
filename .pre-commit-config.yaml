@@ -29,3 +29,19 @@ repos:
       - id: ruff-format
         types_or: [ python, pyi ]
         args: [--config=backend/pyproject.toml]
+
+  - repo: local
+    hooks:
+      - id: frontend-eslint
+        name: frontend eslint
+        language: node
+        entry: frontend/node_modules/.bin/eslint
+        files: ^frontend/src/.*\.(js|jsx|ts|tsx)$
+        types_or: [javascript, jsx, ts, tsx]
+
+      - id: frontend-tsc
+        name: frontend tsc
+        language: system
+        entry: bash -c 'cd frontend && npx tsc --noEmit'
+        files: ^frontend/.*\.(ts|tsx)$
+        pass_filenames: false
