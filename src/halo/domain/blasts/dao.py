@@ -21,6 +21,8 @@ from halo.infrastructure.orm import (
     BlastRecipient as BlastRecipientORM,
 )
 
+_DEFAULT_PAGE_SIZE = 50
+
 
 def _from_blast_row(row: BlastORM) -> Blast:
     return Blast(
@@ -89,7 +91,9 @@ class BlastDAO:
         row = await self.session.get(BlastORM, blast_id)
         return _from_blast_row(row) if row else None
 
-    async def list_all(self, limit: int = 50, status_filter: str | None = None) -> list[Blast]:
+    async def list_all(
+        self, limit: int = _DEFAULT_PAGE_SIZE, status_filter: str | None = None
+    ) -> list[Blast]:
         stmt = select(BlastORM).order_by(BlastORM.created_at.desc())
         if status_filter is not None:
             stmt = stmt.where(BlastORM.status == status_filter)

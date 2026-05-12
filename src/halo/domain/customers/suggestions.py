@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 
 class MergeSuggestion(BaseModel):
+    """A system-generated suggestion that two customer records may belong to the same person."""
+
     id: str
     customer_id: str
     suspected_customer_id: str

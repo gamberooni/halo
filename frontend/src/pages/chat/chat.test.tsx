@@ -262,8 +262,9 @@ describe("ChatInput", () => {
     renderWithProviders(<ChatInput onSend={vi.fn()} />);
 
     const buttons = screen.getAllByRole("button");
-    const emojiBtn = buttons.find((b) => b.getAttribute("type") === "button")!;
-    await user.click(emojiBtn);
+    const emojiBtn = buttons.find((b) => b.getAttribute("type") === "button");
+    expect(emojiBtn).toBeDefined();
+    await user.click(emojiBtn!);
 
     await waitFor(() => {
       expect(screen.getByTestId("emoji-picker")).toBeInTheDocument();
@@ -275,8 +276,9 @@ describe("ChatInput", () => {
     renderWithProviders(<ChatInput onSend={vi.fn()} />);
 
     const buttons = screen.getAllByRole("button");
-    const emojiBtn = buttons.find((b) => b.getAttribute("type") === "button")!;
-    await user.click(emojiBtn);
+    const emojiBtn = buttons.find((b) => b.getAttribute("type") === "button");
+    expect(emojiBtn).toBeDefined();
+    await user.click(emojiBtn!);
     await waitFor(() => screen.getByTestId("emoji-picker"));
 
     await user.click(screen.getByText("pick-emoji"));

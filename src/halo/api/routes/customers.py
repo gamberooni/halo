@@ -185,13 +185,19 @@ async def list_notes(
     session: AsyncSession = Depends(get_db),
 ) -> list[CustomerNoteOut]:
     notes = await service.list_notes(customer_id)
+    author_ids = list({n.author_id for n in notes if n.author_id})
+    author_map: dict[str, str] = {}
+    if author_ids:
+        from sqlalchemy import select
+        from halo.infrastructure.orm import User as UserORM
+
+        result = await session.execute(
+            select(UserORM.id, UserORM.email).where(UserORM.id.in_(author_ids))
+        )
+        author_map = {row[0]: row[1] for row in result.all()}
     results = []
     for note in notes:
-        author_name: str | None = None
-        if note.author_id:
-            user_row = await UserDAO(session).get_by_id(note.author_id)
-            if user_row:
-                author_name = user_row.email
+        author_name = author_map.get(note.author_id) if note.author_id else None
         results.append(CustomerNoteOut.from_domain(note, author_name=author_name))
     return results
 
@@ -357,10 +363,17 @@ async def get_suggestions(
 ) -> list[MergeSuggestionOut]:
     dao = MergeSuggestionDAO(session)
     suggestions = await dao.list_active()
+    customer_ids: list[str] = []
+    for s in suggestions:
+        customer_ids.append(s.customer_id)
+        customer_ids.append(s.suspected_customer_id)
+    unique_ids = list(set(customer_ids))
+    customer_rows = await service._dao.get_by_ids(unique_ids)
+    customer_map = {c.id: c for c in customer_rows}
     results = []
     for s in suggestions:
-        primary_customer = await service._dao.get_by_id(s.customer_id)
-        suspected_customer = await service._dao.get_by_id(s.suspected_customer_id)
+        primary_customer = customer_map.get(s.customer_id)
+        suspected_customer = customer_map.get(s.suspected_customer_id)
         results.append(
             MergeSuggestionOut(
                 id=s.id,

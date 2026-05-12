@@ -1,5 +1,6 @@
 {
   "name": "frontend",
+  "description": "Halo admin SPA — React 19 + Vite frontend for the booking agent platform",
   "private": true,
   "version": "0.0.0",
   "type": "module",

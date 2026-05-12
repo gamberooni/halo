@@ -56,7 +56,7 @@ async def find_available_employees(
 
     try:
         results = await ctx.deps.smart_booking.find_available_employees(service_id, target_date)
-    except (NotFoundError, Exception) as e:
+    except Exception as e:
         return _friendly_error(e)
 
     if not results:

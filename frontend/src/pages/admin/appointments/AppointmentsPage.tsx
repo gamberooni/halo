@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import { toast } from "sonner";
 import api from "../../../api/axios-instance";
-import { Sheet, Button, Badge, MultiSelectFilter, Input, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, Skeleton } from "../../../components/ui";
+import { Sheet, Button, Badge, MultiSelectFilter, Input, Skeleton } from "../../../components/ui";
 import NewAppointmentForm from "./NewAppointmentForm";
 import AgendaPanel from "./AgendaPanel";
 import AppointmentsTable from "./AppointmentsTable";
@@ -16,6 +16,7 @@ import { toLocalDateString, toLocalTimeString } from "./utils";
 import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME, APPOINTMENT_STATUS_CANCELLED, APPOINTMENT_STATUS_PENDING_CONFIRMATION } from "../../../lib/constants";
 import { cssVar } from "../../../lib/utils";
 import { PendingBanner } from "./PendingBanner";
+import ConfirmDialog, { type ConfirmState } from "../shared/ConfirmDialog";
 
 const FullCalendar = lazy(() => import("@fullcalendar/react"));
 
@@ -61,7 +62,7 @@ export default function AppointmentsPage({
     end.setHours(23, 59, 59, 999);
     return { start, end };
   });
-  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
+  const [confirmState, setConfirmState] = useState<ConfirmState>({ open: false, message: "", onConfirm: () => {} });
 
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [customers, setCustomers] = useState<CustomerRef[]>([]);
@@ -132,7 +133,7 @@ export default function AppointmentsPage({
     return start >= calendarRange.start && start < calendarRange.end;
   });
 
-  const events = filteredAppts.map((a) => ({
+  const events = useMemo(() => filteredAppts.map((a) => ({
     id: a.id,
     title: a.customer_name || a.title,
     start: a.start_time,
@@ -151,7 +152,7 @@ export default function AppointmentsPage({
       service_name: a.service_name,
       status: a.status,
     },
-  }));
+  })), [filteredAppts]);
 
   const visibleEvents = showCancelled ? events : events.filter((e) => e.status !== "cancelled");
 
@@ -605,20 +606,7 @@ export default function AppointmentsPage({
         />
       </Sheet>
 
-      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Action</AlertDialogTitle>
-            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog confirmState={confirmState} setConfirmState={setConfirmState} />
     </div>
   );
 }

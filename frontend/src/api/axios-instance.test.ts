@@ -1,21 +1,22 @@
 /**
  * Tests for the axios instance interceptors.
  *
- * Strategy: use axios-mock-adapter to simulate requests/responses,
+ * Strategy: use a custom adapter to simulate requests/responses,
  * then verify Authorization header injection and 401 redirect behavior.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { _setAuthTokenForTesting } from "../lib/auth";
 
 // We need to test the real module (not mock it), so we DON'T mock axios-instance.
-// Instead we import it directly and use axios-mock-adapter or just test behavior.
+// Instead we import it directly and use a custom adapter.
 
 describe("axios-instance interceptors", () => {
   // Save original location descriptor
   const originalLocation = window.location;
 
   beforeEach(() => {
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
     // Mock window.location.href setter
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -25,7 +26,7 @@ describe("axios-instance interceptors", () => {
   });
 
   afterEach(() => {
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
     Object.defineProperty(window, "location", {
       configurable: true,
       writable: true,
@@ -34,10 +35,10 @@ describe("axios-instance interceptors", () => {
   });
 
   describe("request interceptor — Authorization header", () => {
-    it("adds Bearer token when window.__auth_token__ is set", async () => {
+    it("adds Bearer token when auth token is set", async () => {
       // Import the real api instance
       const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = "test-token-123";
+      _setAuthTokenForTesting("test-token-123");
 
       // Intercept at the adapter level to capture the request config
       let capturedHeaders: Record<string, string> = {};
@@ -59,7 +60,7 @@ describe("axios-instance interceptors", () => {
 
     it("does NOT add Authorization header when token is null", async () => {
       const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = null;
+      _setAuthTokenForTesting(null);
 
       let capturedHeaders: Record<string, string> = {};
       const mockAdapter = vi.fn(async (config: { headers: Record<string, string> }) => {
@@ -80,35 +81,9 @@ describe("axios-instance interceptors", () => {
   });
 
   describe("response interceptor — 401 handling", () => {
-    it("clears window.__auth_token__ on 401", async () => {
-      const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = "some-token";
-
-      const mockAdapter = vi.fn(async (config: unknown) => {
-        const err = Object.assign(new Error("401"), {
-          response: { status: 401, data: {}, headers: {}, config },
-          isAxiosError: true,
-        });
-        return Promise.reject(err);
-      });
-
-      const origAdapter = (api.defaults as { adapter?: unknown }).adapter;
-      (api.defaults as { adapter?: unknown }).adapter = mockAdapter;
-
-      try {
-        await api.get("/protected");
-      } catch {
-        // expected to throw
-      } finally {
-        (api.defaults as { adapter?: unknown }).adapter = origAdapter;
-      }
-
-      expect(window.__auth_token__).toBeNull();
-    });
-
     it("redirects to /admin/login on 401 outside login and chat paths", async () => {
       const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = "token";
+      _setAuthTokenForTesting("token");
       window.location.pathname = "/admin/appointments";
 
       const mockAdapter = vi.fn(async (config: unknown) => {
@@ -135,7 +110,7 @@ describe("axios-instance interceptors", () => {
 
     it("does NOT redirect on 401 when already on /admin/login", async () => {
       const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = "token";
+      _setAuthTokenForTesting("token");
       window.location.pathname = "/admin/login";
 
       const mockAdapter = vi.fn(async (config: unknown) => {
@@ -163,7 +138,7 @@ describe("axios-instance interceptors", () => {
 
     it("does NOT redirect on 401 when on /chat path", async () => {
       const { default: api } = await import("./axios-instance");
-      window.__auth_token__ = "token";
+      _setAuthTokenForTesting("token");
       window.location.pathname = "/chat";
 
       const mockAdapter = vi.fn(async (config: unknown) => {

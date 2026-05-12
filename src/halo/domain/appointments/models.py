@@ -75,5 +75,7 @@ class Appointment(BaseModel):
 
 
 class AppointmentConflict(BaseModel):
+    """Represents a scheduling conflict between two appointments."""
+
     conflicting_appointment: Appointment
     message: str

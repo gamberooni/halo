@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
-import { AuthProvider } from "../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../lib/auth";
 import { OutletProvider } from "../../lib/outletContext";
 import OutletSelectPage from "./OutletSelectPage";
 
@@ -31,7 +31,7 @@ function setAuth(role: string, outletIds: string[]) {
       outlet_ids: outletIds,
     }),
   );
-  (window as unknown as Record<string, unknown>).__auth_token__ = "test-token";
+  _setAuthTokenForTesting("test-token");
 }
 
 function renderPage() {
@@ -62,7 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
-  delete (window as unknown as Record<string, unknown>).__auth_token__;
+  _setAuthTokenForTesting(null);
   vi.clearAllMocks();
 });
 

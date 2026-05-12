@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { AuthProvider, useAuth } from "../../../lib/auth";
+import { AuthProvider, useAuth, getAuthToken, _setAuthTokenForTesting } from "../../../lib/auth";
 import { act } from "@testing-library/react";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -37,7 +37,7 @@ function SetTokenButton({
 describe("ProtectedRoute — no token", () => {
   beforeEach(() => {
     localStorage.clear();
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
   });
 
   it("redirects to /admin/login when not authenticated", () => {
@@ -71,7 +71,7 @@ describe("ProtectedRoute — no token", () => {
 describe("ProtectedRoute — authenticated", () => {
   beforeEach(() => {
     localStorage.clear();
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
   });
 
   it("renders children when token is present", () => {
@@ -114,7 +114,7 @@ describe("ProtectedRoute — authenticated", () => {
 describe("ProtectedRoute — allowedRoles", () => {
   beforeEach(() => {
     localStorage.clear();
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
   });
 
   function renderWithRole(userRole: "admin" | "outlet_admin" | "staff", allowedRoles: ("admin" | "outlet_admin" | "staff")[]) {
@@ -221,7 +221,7 @@ describe("ProtectedRoute — allowedRoles", () => {
 describe("ProtectedRoute — runtime login", () => {
   beforeEach(() => {
     localStorage.clear();
-    window.__auth_token__ = null;
+    _setAuthTokenForTesting(null);
   });
 
   it("renders children after logging in dynamically", async () => {
@@ -252,7 +252,7 @@ describe("ProtectedRoute — runtime login", () => {
     await act(async () => {
       screen.getByRole("button", { name: "login" }).click();
     });
-    // Token should now be in window
-    expect(window.__auth_token__).toBe("tok");
+    // Token should now be set in module-level store
+    expect(getAuthToken()).toBe("tok");
   });
 });

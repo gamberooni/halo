@@ -5,9 +5,9 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import type { EventClickArg, DatesSetArg } from "@fullcalendar/core";
 import api from "../../../api/axios-instance";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { CALENDAR_SLOT_MIN_TIME, CALENDAR_SLOT_MAX_TIME } from "../../../lib/constants";
 import { cssVar } from "../../../lib/utils";
+import ConfirmDialog, { type ConfirmState } from "../shared/ConfirmDialog";
 
 interface Employee {
   id: string;
@@ -154,7 +154,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
   const [selectedOutletId, setSelectedOutletId] = useState<string>(outletIdProp ?? "");
   const [blocks, setBlocks] = useState<CalendarBlock[]>([]);
   const calendarRef = useRef<FullCalendar>(null);
-  const [confirmState, setConfirmState] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: "", onConfirm: () => {} });
+  const [confirmState, setConfirmState] = useState<ConfirmState>({ open: false, message: "", onConfirm: () => {} });
 
   useEffect(() => {
     const empParams: Record<string, string | boolean> = { include_inactive: false };
@@ -223,9 +223,12 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
     return map;
   }, [employees]);
 
-  const { workingBlocks, mergedDayOffs } = mergeCalendarBlocks(blocks);
+  const { workingBlocks, mergedDayOffs } = useMemo(
+    () => mergeCalendarBlocks(blocks),
+    [blocks]
+  );
 
-  const events = workingBlocks
+  const events = useMemo(() => workingBlocks
     .map((b) => {
       const date = b.date;
       const title = `${getEmployeeTitle(b.employee_id)} — ${b.start_time}-${b.end_time}`;
@@ -260,9 +263,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
           employeeName: getEmployeeTitle(b.employee_id),
         },
       };
-    });
+    }), [workingBlocks, getEmployeeTitle, employeeColorMap]);
 
-  const dayOffEvents = mergedDayOffs.map((b) => {
+  const dayOffEvents = useMemo(() => mergedDayOffs.map((b) => {
       if (b.type === "closure") {
         const closureName = b.notes || "Outlet Closed";
         return {
@@ -314,9 +317,9 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
           employeeName: getEmployeeTitle(b.employee_id),
         },
       };
-    });
+    }), [mergedDayOffs, getEmployeeTitle]);
 
-  const allEvents = [...events, ...dayOffEvents];
+  const allEvents = useMemo(() => [...events, ...dayOffEvents], [events, dayOffEvents]);
 
   async function handleDeleteSchedule(block: CalendarBlock) {
     if (!block.schedule_id) return;
@@ -475,20 +478,7 @@ export default function ScheduleCalendar({ outletId: outletIdProp }: { outletId?
         eventDisplay="block"
       />
 
-      <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirm Action</AlertDialogTitle>
-            <AlertDialogDescription>{confirmState.message}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { confirmState.onConfirm(); setConfirmState((s) => ({ ...s, open: false })); }}>
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog confirmState={confirmState} setConfirmState={setConfirmState} />
     </div>
   );
 }

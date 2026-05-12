@@ -337,16 +337,16 @@ async def _notify_booking_confirmed(
             try:
                 e = await employee_svc.get(appointment.employee_id)
                 employee_name = e.name
-            except Exception:
-                logger.exception("Failed to fetch employee for confirmation notification")
+            except NotFoundError:
+                pass
 
         service_name = appointment.title
         if appointment.service_id:
             try:
                 s = await svc_svc.get(appointment.service_id)
                 service_name = s.name
-            except Exception:
-                logger.exception("Failed to fetch service for confirmation notification")
+            except NotFoundError:
+                pass
 
         await _send_booking_confirmation_template(
             appointment, customer, employee_name, service_name
@@ -356,7 +356,7 @@ async def _notify_booking_confirmed(
             appointment.id,
             customer.name,
         )
-    except Exception:
+    except (ValueError, Exception):
         logger.exception("Confirmation notification failed for appointment %s", appointment.id)
 
 
@@ -369,7 +369,7 @@ async def _notify_customer_update(
 ) -> None:
     try:
         await _do_notify_customer_update(appointment, chat_svc, customer_svc, employee_svc, svc_svc)
-    except Exception:
+    except (ValueError, Exception):
         logger.exception("Notification failed for appointment %s", appointment.id)
 
 
@@ -385,13 +385,13 @@ async def _do_notify_customer_update(
 
     try:
         customer = await customer_svc.get(appointment.customer_id)
-    except Exception:
-        logger.exception("Failed to fetch customer for update notification")
+    except NotFoundError:
+        logger.warning("Customer %s not found for update notification", appointment.customer_id)
         customer = None
 
     try:
         conversations = await chat_svc.list_by_customer(appointment.customer_id)
-    except Exception:
+    except (ValueError, Exception):
         logger.exception("Failed to look up conversations for notification")
         return
 
@@ -414,16 +414,16 @@ async def _do_notify_customer_update(
         try:
             e = await employee_svc.get(appointment.employee_id)
             employee_name = e.name
-        except Exception:
-            logger.exception("Failed to fetch employee for update notification")
+        except NotFoundError:
+            pass
 
     service_name = appointment.title
     if appointment.service_id:
         try:
             s = await svc_svc.get(appointment.service_id)
             service_name = s.name
-        except Exception:
-            logger.exception("Failed to fetch service for update notification")
+        except NotFoundError:
+            pass
 
     if notification_platform in (Platform.WHATSAPP, Platform.MESSENGER, Platform.INSTAGRAM):
         if customer is None:

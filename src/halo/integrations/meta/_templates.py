@@ -49,6 +49,39 @@ async def _open_meta_session(session):
     return db.session(), True
 
 
+async def _send_whatsapp_template_safe(
+    phone_number_id: str,
+    to: str,
+    template_name: str,
+    language_code: str,
+    components: list[dict],
+    token: str,
+    graph_api_version: str,
+    error_msg: str,
+) -> None:
+    """Send a WhatsApp template message, logging on failure."""
+    from halo.integrations.meta.client import MetaClient, MetaClientError
+
+    import httpx
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as http_client:
+            client = MetaClient(
+                _client=http_client,
+                graph_api_version=graph_api_version,
+            )
+            await client.send_whatsapp_template(
+                phone_number_id=phone_number_id,
+                to=to,
+                template_name=template_name,
+                language_code=language_code,
+                components=components,
+                token=token,
+            )
+    except MetaClientError:
+        logger.exception(error_msg)
+
+
 async def _send_booking_confirmation_template(
     appointment: Appointment,
     customer: Customer,
@@ -106,26 +139,16 @@ async def _do_send_confirmation(
         }
     ]
 
-    from halo.integrations.meta.client import MetaClient, MetaClientError
-
-    try:
-        import httpx
-
-        async with httpx.AsyncClient(timeout=30.0) as http_client:
-            client = MetaClient(
-                _client=http_client,
-                graph_api_version=meta_settings.graph_api_version,
-            )
-            await client.send_whatsapp_template(
-                phone_number_id=phone_number_id,
-                to=customer.phone,
-                template_name=template_name,
-                language_code=language_code,
-                components=components,
-                token=token,
-            )
-    except MetaClientError:
-        logger.exception("Failed to send booking confirmation template")
+    await _send_whatsapp_template_safe(
+        phone_number_id=phone_number_id,
+        to=customer.phone,
+        template_name=template_name,
+        language_code=language_code,
+        components=components,
+        token=token,
+        graph_api_version=meta_settings.graph_api_version,
+        error_msg="Failed to send booking confirmation template",
+    )
 
 
 async def _send_booking_cancellation_template(
@@ -184,26 +207,16 @@ async def _do_send_cancellation(
         }
     ]
 
-    from halo.integrations.meta.client import MetaClient, MetaClientError
-
-    try:
-        import httpx
-
-        async with httpx.AsyncClient(timeout=30.0) as http_client:
-            client = MetaClient(
-                _client=http_client,
-                graph_api_version=meta_settings.graph_api_version,
-            )
-            await client.send_whatsapp_template(
-                phone_number_id=phone_number_id,
-                to=customer.phone,
-                template_name=template_name,
-                language_code=language_code,
-                components=components,
-                token=token,
-            )
-    except MetaClientError:
-        logger.exception("Failed to send booking cancellation template")
+    await _send_whatsapp_template_safe(
+        phone_number_id=phone_number_id,
+        to=customer.phone,
+        template_name=template_name,
+        language_code=language_code,
+        components=components,
+        token=token,
+        graph_api_version=meta_settings.graph_api_version,
+        error_msg="Failed to send booking cancellation template",
+    )
 
 
 async def _send_appointment_updated_template(
@@ -268,60 +281,58 @@ async def _do_send_update(
 
     import httpx
 
-    async with httpx.AsyncClient(timeout=30.0) as http_client:
-        client = MetaClient(
-            _client=http_client,
-            graph_api_version=meta_settings.graph_api_version,
-        )
+    if platform == Platform.WHATSAPP and customer.phone:
+        phone_number_id = next(iter(meta_settings.phone_number_ids.values()), None)
+        if phone_number_id:
+            new_time = _format_appointment_time(appointment.start_time)
+            old_time = (
+                _format_appointment_time(old_start_time)
+                if old_start_time
+                else "previously scheduled"
+            )
+            components = [
+                {
+                    "type": "body",
+                    "parameters": [
+                        {"type": "text", "text": customer.name},
+                        {"type": "text", "text": service_name or appointment.title},
+                        {"type": "text", "text": old_time},
+                        {"type": "text", "text": new_time},
+                        {"type": "text", "text": employee_name},
+                    ],
+                }
+            ]
+            await _send_whatsapp_template_safe(
+                phone_number_id=phone_number_id,
+                to=customer.phone,
+                template_name=template_name,
+                language_code=language_code,
+                components=components,
+                token=token,
+                graph_api_version=meta_settings.graph_api_version,
+                error_msg="Failed to send appointment update template",
+            )
+            return
 
-        if platform == Platform.WHATSAPP and customer.phone:
-            phone_number_id = next(iter(meta_settings.phone_number_ids.values()), None)
-            if phone_number_id:
-                new_time = _format_appointment_time(appointment.start_time)
-                old_time = (
-                    _format_appointment_time(old_start_time)
-                    if old_start_time
-                    else "previously scheduled"
-                )
-                components = [
-                    {
-                        "type": "body",
-                        "parameters": [
-                            {"type": "text", "text": customer.name},
-                            {"type": "text", "text": service_name or appointment.title},
-                            {"type": "text", "text": old_time},
-                            {"type": "text", "text": new_time},
-                            {"type": "text", "text": employee_name},
-                        ],
-                    }
-                ]
-                try:
-                    await client.send_whatsapp_template(
-                        phone_number_id=phone_number_id,
-                        to=customer.phone,
-                        template_name=template_name,
-                        language_code=language_code,
-                        components=components,
-                        token=token,
-                    )
-                except MetaClientError:
-                    logger.exception("Failed to send appointment update template")
-                return
-
-        text = (
-            f"Your appointment for {service_name or appointment.title} "
-            f"has been updated. "
-            f"New time: {_format_appointment_time(appointment.start_time)} "
-            f"with {employee_name}."
-        )
-        if platform == Platform.WHATSAPP:
-            to = customer.phone or customer.id
-        else:
-            to = customer.messenger_id or customer.instagram_id or customer.id
-        try:
+    text = (
+        f"Your appointment for {service_name or appointment.title} "
+        f"has been updated. "
+        f"New time: {_format_appointment_time(appointment.start_time)} "
+        f"with {employee_name}."
+    )
+    if platform == Platform.WHATSAPP:
+        to = customer.phone or customer.id
+    else:
+        to = customer.messenger_id or customer.instagram_id or customer.id
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as http_client:
+            client = MetaClient(
+                _client=http_client,
+                graph_api_version=meta_settings.graph_api_version,
+            )
             await client.send_text(platform, to, text, token)
-        except MetaClientError:
-            logger.exception("Failed to send appointment update text")
+    except MetaClientError:
+        logger.exception("Failed to send appointment update text")
 
 
 async def _send_re_engagement_template(customer: Customer, session=None) -> None:
@@ -357,28 +368,16 @@ async def _do_send_re_engagement(customer: Customer, session=None) -> None:
     if not phone_number_id or not token:
         return
 
-    components: list[dict] = []
-
-    from halo.integrations.meta.client import MetaClient, MetaClientError
-
-    try:
-        import httpx
-
-        async with httpx.AsyncClient(timeout=30.0) as http_client:
-            client = MetaClient(
-                _client=http_client,
-                graph_api_version=meta_settings.graph_api_version,
-            )
-            await client.send_whatsapp_template(
-                phone_number_id=phone_number_id,
-                to=customer.phone,
-                template_name=template_name,
-                language_code=language_code,
-                components=components,
-                token=token,
-            )
-    except MetaClientError:
-        logger.exception("Failed to send re-engagement template")
+    await _send_whatsapp_template_safe(
+        phone_number_id=phone_number_id,
+        to=customer.phone,
+        template_name=template_name,
+        language_code=language_code,
+        components=[],
+        token=token,
+        graph_api_version=meta_settings.graph_api_version,
+        error_msg="Failed to send re-engagement template",
+    )
 
 
 def _fire_and_forget(coro):

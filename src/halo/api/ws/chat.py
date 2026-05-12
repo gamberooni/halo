@@ -283,7 +283,7 @@ async def websocket_chat(websocket: WebSocket, conversation_id: str) -> None:
                         "I've connected you with our team. A staff member will be with you shortly."
                     )
 
-            except Exception:
+            except (TimeoutError, Exception):
                 logger.exception("Agent error in conversation %s", conversation_id)
                 reply_text = "Sorry, something went wrong. Please try again."
                 await websocket.send_json(

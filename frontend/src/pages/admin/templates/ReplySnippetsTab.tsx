@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useState, useEffect, useRef, type FormEvent } from "react";
-import { FileText, MoreHorizontal } from "lucide-react";
+import { FileText } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
   Button,
@@ -237,9 +237,20 @@ export function ReplySnippetsTab() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(s)}>
-                    <MoreHorizontal className="size-4" />
-                  </Button>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
+                      Edit
+                    </Button>
+                    {s.is_active && (
+                      <Button
+                        variant="ghost"
+                        className="text-xs h-7 px-2 text-red-600 hover:text-red-700"
+                        onClick={() => setDeleteTarget(s)}
+                      >
+                        Deactivate
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from halo.domain.chat.models import Platform
 from halo.domain.customers.models import Customer, CustomerLink, CustomerNote
 from halo.exceptions import BadRequestError, NotFoundError
+from halo.infrastructure.orm import Appointment as AppointmentORM
 from halo.infrastructure.orm import Customer as CustomerORM
 from halo.infrastructure.orm import CustomerLink as CustomerLinkORM
 from halo.infrastructure.orm import CustomerNote as CustomerNoteORM
@@ -89,6 +90,20 @@ class CustomerDAO:
             .limit(20)
         )
         result = await self.session.execute(stmt)
+        return [_from_row(r) for r in result.scalars().all()]
+
+    async def list_by_employee_appointments(self, employee_ids: list[str]) -> list[Customer]:
+        """Return distinct customers who have had appointments with any of the given employees,
+        ordered by name. Returns empty list if employee_ids is empty."""
+        if not employee_ids:
+            return []
+        result = await self.session.execute(
+            select(CustomerORM)
+            .distinct()
+            .join(AppointmentORM, CustomerORM.id == AppointmentORM.customer_id)
+            .where(AppointmentORM.employee_id.in_(employee_ids))
+            .order_by(CustomerORM.name)
+        )
         return [_from_row(r) for r in result.scalars().all()]
 
     async def search_by_phone(self, phone: str) -> list[Customer]:

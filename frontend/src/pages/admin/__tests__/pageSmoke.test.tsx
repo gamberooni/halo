@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "../../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../../lib/auth";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 
 // ── Mock api ──────────────────────────────────────────────────────────────────
@@ -63,12 +63,12 @@ function setAdminAuth() {
 
 beforeEach(() => {
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 afterEach(() => {
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 // ── ServicesPage ──────────────────────────────────────────────────────────────

@@ -67,7 +67,8 @@ export default function DevToolbar() {
         navigate("/staff/appointments");
       }
       setOpen(false);
-    } catch {
+    } catch (err: unknown) {
+      console.error("Dev login failed", err);
       setError(`Login failed for ${devUser.email}`);
     } finally {
       setLoading(null);

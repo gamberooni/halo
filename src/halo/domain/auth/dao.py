@@ -52,17 +52,7 @@ class UserDAO:
         row = result.one_or_none()
         if row is None:
             return None
-        user_row, employee_name = row
-        user = _from_row(user_row)
-        user.employee_name = employee_name
-        if user.employee_id:
-            outlets_result = await self.session.execute(
-                select(EmployeeOutletORM.outlet_id).where(
-                    EmployeeOutletORM.employee_id == user.employee_id
-                )
-            )
-            user.outlet_ids = [oid for (oid,) in outlets_result.all()]
-        return user
+        return await self._hydrate_user(row)
 
     async def get_by_email(self, email: str) -> User | None:
         result = await self.session.execute(
@@ -73,6 +63,10 @@ class UserDAO:
         row = result.one_or_none()
         if row is None:
             return None
+        return await self._hydrate_user(row)
+
+    async def _hydrate_user(self, row: tuple) -> User:
+        """Populate user.employee_name and user.outlet_ids from a (UserORM, employee_name) row."""
         user_row, employee_name = row
         user = _from_row(user_row)
         user.employee_name = employee_name

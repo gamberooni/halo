@@ -1,9 +1,5 @@
 import { useEffect, useRef } from "react";
-
-interface ChatMessage {
-  role: string;
-  content: string;
-}
+import type { ChatMessage } from "../../types/chat";
 
 export default function ConversationThread({ messages }: { messages: ChatMessage[] }) {
   const bottomRef = useRef<HTMLDivElement>(null);

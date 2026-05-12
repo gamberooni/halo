@@ -1032,8 +1032,8 @@ async def _seed_leaves(
                 )
                 await leave_dao.create(leave)
                 click.echo(f"  added {emp.name}: {lt.value} {from_d} → {to_d}")
-            except (ValueError, IntegrityError):
-                click.echo(f"  skip  {emp.name} leave (overlap)")
+            except (ValueError, IntegrityError) as e:
+                click.echo(f"  skip  {emp.name} leave (overlap — {e!r})")
 
 
 async def _seed_closures(

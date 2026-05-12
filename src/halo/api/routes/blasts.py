@@ -179,7 +179,7 @@ async def upload_media(
                     media_id = await meta_client.upload_media(
                         Platform.WHATSAPP, data, content_type, token, phone_number_id
                     )
-        except Exception:
+        except (httpx.HTTPError, Exception):
             logger.warning("Media upload to Meta failed, returning only storage URL", exc_info=True)
 
     return MediaUploadOut(

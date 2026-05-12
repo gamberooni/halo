@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor, act } from "@testing-library/react"
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
-import { AuthProvider } from "../../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../../lib/auth";
 import LiveQueuePage from "./LiveQueuePage";
 
 // ── Mock axios ────────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ function setAdminAuth() {
     "halo_auth_user",
     JSON.stringify({ id: "u1", email: "admin@test.com", role: "admin", outlet_ids: [] }),
   );
-  (window as unknown as Record<string, unknown>).__auth_token__ = "test-token";
+  _setAuthTokenForTesting("test-token");
 }
 
 function renderPage(props: { outletId?: string } = {}) {
@@ -66,7 +66,7 @@ describe("LiveQueuePage", () => {
 
   afterEach(() => {
     localStorage.clear();
-    (window as unknown as Record<string, unknown>).__auth_token__ = null;
+    _setAuthTokenForTesting(null);
     vi.clearAllMocks();
     vi.useRealTimers();
   });

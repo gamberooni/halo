@@ -19,11 +19,17 @@ export default function ChatApp() {
     }} />;
   }
 
+  function connectionStatusClass() {
+    if (connected) return "text-green-500";
+    if (terminated) return "text-gray-400";
+    return "text-red-500";
+  }
+
   return (
     <div className="flex flex-col h-screen max-w-lg mx-auto bg-white">
       <header className="px-4 py-3 border-b border-gray-200">
         <h1 className="text-lg font-semibold">Booking Assistant</h1>
-        <p className={`text-xs ${connected ? "text-green-500" : terminated ? "text-gray-400" : "text-red-500"}`}>
+        <p className={`text-xs ${connectionStatusClass()}`}>
           {connected ? "Connected" : terminated ? "Session ended" : "Reconnecting..."}
         </p>
       </header>

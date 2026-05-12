@@ -11,7 +11,7 @@ export default function ChatInput({ onSend }: { onSend: (content: string) => voi
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+      if (pickerRef.current && e.target instanceof Node && !pickerRef.current.contains(e.target)) {
         setShowPicker(false);
       }
     }

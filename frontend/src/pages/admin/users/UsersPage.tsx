@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { useState, useEffect, useCallback, type FormEvent } from "react";
-import { Shield, MoreHorizontal } from "lucide-react";
+import { Shield } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { RequireRole } from "../../../lib/auth";
 import { COPY_FEEDBACK_DURATION_MS } from "../../../lib/constants";
@@ -368,12 +368,10 @@ export default function UsersPage() {
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
-                </TableCell>
-                 <TableCell>
-                   <Button variant="ghost" size="icon" className="size-8" onClick={() => openEdit(u)}>
-                      <MoreHorizontal className="size-4" />
-                    </Button>
                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
+                  </TableCell>
               </TableRow>
             ))
             )}

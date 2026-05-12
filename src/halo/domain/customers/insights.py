@@ -24,6 +24,10 @@ from halo.settings import settings
 
 logger = logging.getLogger(__name__)
 
+_RECENT_VISIT_DAYS = 90
+_PAIN_POINT_MAX_MESSAGES = 50
+_PAIN_POINT_MAX_TOKENS = 200
+
 _INSIGHT_KEYS = [
     "visit_frequency",
     "preferred_services",
@@ -126,7 +130,7 @@ class CustomerInsightsService:
         def _to_utc(dt: datetime) -> datetime:
             return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
 
-        recent = [a for a in appts if (now - _to_utc(a.start_time)).days <= 90]
+        recent = [a for a in appts if (now - _to_utc(a.start_time)).days <= _RECENT_VISIT_DAYS]
         visit_frequency = f"{len(recent)} visits in the last 3 months ({total} total)"
         lifetime_value = f"{len(confirmed)} confirmed appointments"
         no_show_count = str(len([a for a in appts if a.status == "no_show"]))
@@ -236,7 +240,7 @@ class CustomerInsightsService:
             .where(MessageORM.conversation_id.in_(conv_ids))
             .where(MessageORM.role == "customer")
             .order_by(MessageORM.created_at.desc())
-            .limit(50)
+            .limit(_PAIN_POINT_MAX_MESSAGES)
         )
         messages = [m.content for m in msg_result.scalars().all()]
         if not messages:
@@ -264,7 +268,7 @@ class CustomerInsightsService:
                     model=settings.deepseek.model,
                     messages=messages,
                     temperature=0,
-                    max_completion_tokens=200,
+                    max_completion_tokens=_PAIN_POINT_MAX_TOKENS,
                 )
             else:
                 from openai import AsyncAzureOpenAI
@@ -278,7 +282,7 @@ class CustomerInsightsService:
                     model=settings.azure_openai.model,
                     messages=messages,
                     temperature=0,
-                    max_completion_tokens=200,
+                    max_completion_tokens=_PAIN_POINT_MAX_TOKENS,
                 )
             raw = response.choices[0].message.content or "[]"
             raw = (
@@ -286,7 +290,7 @@ class CustomerInsightsService:
             )
             pain_points = json.loads(raw)
             return pain_points if isinstance(pain_points, list) else []
-        except Exception as e:
+        except (json.JSONDecodeError, Exception) as e:
             logger.warning(
                 "Pain point extraction failed: %s — raw LLM output: %r", e, locals().get("raw")
             )

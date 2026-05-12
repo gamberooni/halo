@@ -14,6 +14,8 @@ from halo.settings import settings
 
 logger = logging.getLogger(__name__)
 
+_META_HTTP_TIMEOUT = 30.0
+
 
 @DBOS.workflow()
 async def dispatch_blast_workflow(blast_id: str) -> None:
@@ -30,12 +32,12 @@ async def dispatch_blast_workflow(blast_id: str) -> None:
         try:
             await _send_recipient_step(recipient["id"], blast_id)
             sent_count += 1
-        except Exception:
+        except (MetaClientError, httpx.HTTPError) as e:
             logger.warning(
-                "Failed to send blast %s to recipient %s",
+                "Failed to send blast %s to recipient %s: %s",
                 blast_id,
                 recipient["id"],
-                exc_info=True,
+                e,
             )
             failed_count += 1
 
@@ -114,7 +116,9 @@ async def _send_recipient_step(recipient_id: str, blast_id: str) -> None:
         if not target_id:
             raise MetaClientError("No recipient identifier available")
 
-        async with httpx.AsyncClient(base_url="https://graph.facebook.com", timeout=30.0) as client:
+        async with httpx.AsyncClient(
+            base_url="https://graph.facebook.com", timeout=_META_HTTP_TIMEOUT
+        ) as client:
             meta_client = MetaClient(
                 _client=client,
                 graph_api_version=(settings.meta.graph_api_version if settings.meta else "v21.0"),

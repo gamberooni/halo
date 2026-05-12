@@ -20,6 +20,8 @@ def _from_row(row: OutletServiceORM) -> OutletService:
 
 @dataclass
 class OutletServiceDAO:
+    """CRUD operations for outlet-level service availability toggles."""
+
     session: AsyncSession
 
     async def list_for_outlet(self, outlet_id: str) -> list[OutletService]:

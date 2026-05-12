@@ -17,15 +17,24 @@ from halo.api.deps import (
     require_staff,
     verify_outlet_access,
 )
+from halo.api.models.appointments import AppointmentListOut, AppointmentOut
 from halo.api.models.closures import ClosureCreate, ClosureOut
+from halo.api.models.customers import CustomerOut
 from halo.api.models.outlet_services import OutletServiceOut
 from halo.api.models.outlets import OutletCreate, OutletOut, OutletUpdate
+from halo.domain.chat.models import ConversationStatus
+from halo.domain.chat.service import ChatService
 from halo.domain.closures.models import ClosureType
 from halo.domain.closures.service import BusinessClosureService
+from halo.domain.customers.dao import CustomerDAO
+from halo.domain.employees.dao import EmployeeDAO
 from halo.domain.outlets.dao import OutletDAO
 from halo.domain.outlets.outlet_service_dao import OutletServiceDAO
 from halo.domain.outlets.service import OutletService
+from halo.domain.services.dao import ServiceDAO
 from halo.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from halo.infrastructure.orm import Outlet as OutletORM
+from halo.infrastructure.orm import OutletService as OutletServiceORM
 from halo.infrastructure.orm import Service as ServiceORM
 
 router = APIRouter(prefix="/outlets", tags=["outlets"])
@@ -131,45 +140,20 @@ async def list_outlet_customers(
 ):
     await verify_outlet_access(outlet_id, current_user)
 
-    from halo.infrastructure.orm import EmployeeOutlet as EmployeeOutletORM
-    from halo.infrastructure.orm import Appointment as AppointmentORM
-    from halo.infrastructure.orm import Customer as CustomerORM
+    customer_dao = CustomerDAO(session)
 
-    # For staff: scope to only customers who have had appointments with *this* employee
+    # Staff: scope to only customers who have had appointments with *this* employee
     if current_user.role == "staff" and current_user.employee_id:
-        cust_result = await session.execute(
-            select(CustomerORM)
-            .distinct()
-            .join(AppointmentORM, CustomerORM.id == AppointmentORM.customer_id)
-            .where(AppointmentORM.employee_id == current_user.employee_id)
-            .order_by(CustomerORM.name)
-        )
-        from halo.api.models.customers import CustomerOut
-        from halo.domain.customers.dao import _from_row as _customer_from_row
+        customers = await customer_dao.list_by_employee_appointments([current_user.employee_id])
+        return [CustomerOut.from_domain(c) for c in customers]
 
-        return [
-            CustomerOut.from_domain(_customer_from_row(row)) for row in cust_result.scalars().all()
-        ]
-
-    outlet_emp_result = await session.execute(
-        select(EmployeeOutletORM.employee_id).where(EmployeeOutletORM.outlet_id == outlet_id)
-    )
-    outlet_employee_ids = list(outlet_emp_result.scalars().all())
-
+    # Admin / outlet_admin: scope to all customers via the outlet's employees
+    outlet_employee_ids = await OutletDAO(session).list_employee_ids(outlet_id)
     if not outlet_employee_ids:
         return []
 
-    cust_result = await session.execute(
-        select(CustomerORM)
-        .distinct()
-        .join(AppointmentORM, CustomerORM.id == AppointmentORM.customer_id)
-        .where(AppointmentORM.employee_id.in_(outlet_employee_ids))
-        .order_by(CustomerORM.name)
-    )
-    from halo.api.models.customers import CustomerOut
-    from halo.domain.customers.dao import _from_row as _customer_from_row
-
-    return [CustomerOut.from_domain(_customer_from_row(row)) for row in cust_result.scalars().all()]
+    customers = await customer_dao.list_by_employee_appointments(outlet_employee_ids)
+    return [CustomerOut.from_domain(c) for c in customers]
 
 
 @router.get("/{outlet_id}/conversations")
@@ -181,11 +165,7 @@ async def list_outlet_conversations(
 ):
     await verify_outlet_access(outlet_id, current_user)
 
-    from halo.domain.chat.service import ChatService
-    from halo.domain.chat.models import ConversationStatus
     from halo.api.models.chat import ConversationOut
-    from halo.domain.customers.dao import CustomerDAO
-    from halo.infrastructure.orm import Outlet as OutletORM
 
     chat_svc = ChatService(session=session)
     if status is not None:
@@ -305,11 +285,6 @@ async def list_outlet_appointments(
     if len(emp_filter) > 1:
         appointments = [a for a in appointments if a.employee_id in emp_filter]
 
-    from halo.api.models.appointments import AppointmentListOut, AppointmentOut
-    from halo.domain.employees.dao import EmployeeDAO
-    from halo.domain.customers.dao import CustomerDAO
-    from halo.domain.services.dao import ServiceDAO
-
     emp_dao = EmployeeDAO(session)
     cust_dao = CustomerDAO(session)
     svc_dao = ServiceDAO(session)
@@ -350,8 +325,6 @@ async def list_outlet_services(
     current_user=Depends(require_staff),
 ) -> list[OutletServiceOut]:
     await verify_outlet_access(outlet_id, current_user)
-    from halo.infrastructure.orm import OutletService as OutletServiceORM
-
     # Each outlet has its own explicit outlet_services rows (seeded on creation).
     # Join directly — no fallback needed.
     result = await session.execute(

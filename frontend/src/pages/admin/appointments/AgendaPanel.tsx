@@ -1,20 +1,6 @@
 import { Card, CardHeader, CardTitle, CardContent, Badge } from "../../../components/ui";
-
-interface Appointment {
-  id: string;
-  title: string;
-  start_time: string;
-  end_time: string;
-  status: string;
-  employee_id: string | null;
-  customer_id: string | null;
-  service_id: string | null;
-  customer_name: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  employee_name: string | null;
-  service_name: string | null;
-}
+import type { Appointment } from "./types";
+import { AGENDA_PANEL_OFFSET_PX } from "../../../lib/constants";
 
 function formatDayHeader(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString(undefined, {
@@ -62,7 +48,7 @@ export default function AgendaPanel({
       <CardHeader>
         <CardTitle>Agenda</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4 max-h-[calc(100vh-280px)] overflow-y-auto pr-1">
+      <CardContent className={`space-y-4 max-h-[calc(100vh-${AGENDA_PANEL_OFFSET_PX}px)] overflow-y-auto pr-1`}>
         {groups.length === 0 && (
           <p className="text-sm text-gray-400 py-4 text-center">No appointments</p>
         )}

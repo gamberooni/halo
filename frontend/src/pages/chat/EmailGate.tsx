@@ -22,8 +22,9 @@ export default function EmailGate({
         customer_id: "",
         platform: "web",
       });
-      onConversationCreated(convRes.data.id);
-    } catch {
+      onConversationCreated(convRes.data?.id);
+    } catch (err: unknown) {
+      console.error("Failed to start conversation", err);
       toast.error("Failed to start conversation. Please try again.");
     } finally {
       setLoading(false);

@@ -86,7 +86,7 @@ def create_meta_router() -> APIRouter:
     return router
 
 
-_PROCESSING_SEM = asyncio.Semaphore(5)
+_PROCESSING_SEM = asyncio.Semaphore(5)  # limit concurrent webhook event processing
 
 
 async def _process_event(event: MetaEvent, app_state: dict) -> None:

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "../../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../../lib/auth";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import AppointmentsPage from "./AppointmentsPage";
 
@@ -102,7 +102,7 @@ function setAdminAuth() {
   };
   localStorage.setItem("halo_auth_token", "tok");
   localStorage.setItem("halo_auth_user", JSON.stringify(user));
-  window.__auth_token__ = "tok";
+  _setAuthTokenForTesting("tok");
 }
 
 function setStaffAuth(employeeId = "e1") {
@@ -117,7 +117,7 @@ function setStaffAuth(employeeId = "e1") {
   };
   localStorage.setItem("halo_auth_token", "tok");
   localStorage.setItem("halo_auth_user", JSON.stringify(user));
-  window.__auth_token__ = "tok";
+  _setAuthTokenForTesting("tok");
 }
 
 function renderPage(
@@ -141,7 +141,7 @@ function renderPage(
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 
   mockApi.get.mockImplementation((url: string) => {
     if (url === "/employees") return Promise.resolve({ data: EMPLOYEES });
@@ -157,7 +157,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────

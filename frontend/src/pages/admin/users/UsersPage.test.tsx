@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "../../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../../lib/auth";
 import UsersPage from "./UsersPage";
 
 vi.mock("../../../api/axios-instance");
@@ -29,7 +29,7 @@ const ADMIN_USER = {
 function setAdminAuth() {
   localStorage.setItem("halo_auth_token", ADMIN_TOKEN);
   localStorage.setItem("halo_auth_user", JSON.stringify(ADMIN_USER));
-  (window as any).__auth_token__ = ADMIN_TOKEN;
+  _setAuthTokenForTesting(ADMIN_TOKEN);
 }
 
 function makeQueryClient() {
@@ -99,7 +99,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  delete (window as any).__auth_token__;
+  _setAuthTokenForTesting(null);
 });
 
 describe("UsersPage — rendering (requires admin role)", () => {

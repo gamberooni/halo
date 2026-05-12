@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
-import { AuthProvider } from "../../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../../lib/auth";
 import AdminLayout from "./AdminLayout";
 
 vi.mock("../../../api/axios-instance");
@@ -41,7 +41,7 @@ function setAdminAuth() {
       outlet_ids: [],
     }),
   );
-  (window as unknown as Record<string, unknown>).__auth_token__ = "test-token";
+  _setAuthTokenForTesting("test-token");
 }
 
 function setStaffAuth() {
@@ -58,7 +58,7 @@ function setStaffAuth() {
       outlet_ids: ["o1"],
     }),
   );
-  (window as unknown as Record<string, unknown>).__auth_token__ = "test-token";
+  _setAuthTokenForTesting("test-token");
 }
 
 function renderLayout(initialPath = "/admin") {
@@ -87,7 +87,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
-  delete (window as unknown as Record<string, unknown>).__auth_token__;
+  _setAuthTokenForTesting(null);
   vi.clearAllMocks();
 });
 

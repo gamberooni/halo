@@ -1,9 +1,10 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, lazy, Suspense, type FormEvent } from "react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import { extractApiError } from "../../../lib/utils";
 import { GLOBAL_RULE_KEY } from "../../../lib/constants";
-import ScheduleCalendar from "./ScheduleCalendar";
+
+const ScheduleCalendar = lazy(() => import("./ScheduleCalendar"));
 import type { ServiceRef } from "../../../types/models";
 
 interface Rule {
@@ -228,7 +229,11 @@ export default function AvailabilityPage({ outletId }: { outletId?: string } = {
         </div>
       </div>
 
-      {activeTab === "Calendar" && <ScheduleCalendar outletId={outletId} />}
+      {activeTab === "Calendar" && (
+        <Suspense fallback={<div className="text-sm text-gray-500 py-8 text-center">Loading calendar…</div>}>
+          <ScheduleCalendar outletId={outletId} />
+        </Suspense>
+      )}
 
       {activeTab === "Rules" && (
         <>

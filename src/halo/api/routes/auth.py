@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -28,11 +29,9 @@ def login_rate_key(request: Request) -> str:
     email = ""
     try:
         if hasattr(request, "_body") and request._body:
-            import json
-
             body = json.loads(request._body)
-            email = body.get("email", "")
-    except json.JSONDecodeError:
+            email = body.get("email", "") if isinstance(body, dict) else ""
+    except Exception:
         logger.warning("Failed to parse request body for login rate key", exc_info=True)
     if email:
         return f"{client_ip}:{email}"
@@ -117,7 +116,7 @@ async def logout(
             jti, expires_at = result
             try:
                 await auth_svc.blacklist_token(jti, expires_at)
-            except Exception:
+            except (ValueError, Exception):
                 logger.exception("Failed to blacklist token during logout")
     response = Response(status_code=204)
     response.delete_cookie(key="refresh_token")

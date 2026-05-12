@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
 from dataclasses import dataclass, field
 
+# Milliseconds; kills sessions idle inside a transaction during tests to
+# prevent table-level locks from blocking subsequent TRUNCATE / DDL statements.
+_TEST_IDLE_IN_TX_TIMEOUT_MS = "30000"
+
 
 @dataclass
 class Database:
@@ -21,10 +25,9 @@ class Database:
         poolclass = NullPool if use_null_pool else AsyncAdaptedQueuePool
         connect_args: dict = {}
         if use_null_pool:
-            # Kill any session that stays idle inside a transaction for more
-            # than 30 seconds — prevents table-level locks from blocking
-            # subsequent TRUNCATE / DDL statements in other test processes.
-            connect_args["server_settings"] = {"idle_in_transaction_session_timeout": "30000"}
+            connect_args["server_settings"] = {
+                "idle_in_transaction_session_timeout": _TEST_IDLE_IN_TX_TIMEOUT_MS
+            }
         self._engine = create_async_engine(
             self.dsn,
             pool_pre_ping=not use_null_pool,

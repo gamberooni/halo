@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CalendarCheck } from "lucide-react";
+import type { Appointment } from "./types";
 import {
   Table,
   TableHeader,
@@ -8,24 +9,9 @@ import {
   TableHead,
   TableCell,
   Badge,
-  Skeleton,
 } from "../../../components/ui";
-
-interface Appointment {
-  id: string;
-  title: string;
-  start_time: string;
-  end_time: string;
-  status: string;
-  employee_id: string | null;
-  customer_id: string | null;
-  service_id: string | null;
-  customer_name: string | null;
-  customer_email: string | null;
-  customer_phone: string | null;
-  employee_name: string | null;
-  service_name: string | null;
-}
+import TableSkeletonRows from "../shared/TableSkeletonRows";
+import EmptyState from "../shared/EmptyState";
 
 type SortField = "start_time" | "customer_name" | "employee_name" | "service_name" | "status";
 type SortDir = "asc" | "desc";
@@ -94,23 +80,14 @@ export default function AppointmentsTable({
         </TableHeader>
         <TableBody>
           {isLoading ? (
-            Array.from({ length: 5 }).map((_, i) => (
-              <TableRow key={i}>
-                <TableCell colSpan={6}><Skeleton className="h-10 w-full" /></TableCell>
-              </TableRow>
-            ))
+            <TableSkeletonRows count={5} colSpan={6} />
           ) : sorted.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={6} className="py-12 text-center">
-                <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                  <CalendarCheck className="size-10 opacity-40" />
-                  <div>
-                    <p className="font-medium">No appointments match</p>
-                    <p className="text-sm">Try adjusting your filters or date range</p>
-                  </div>
-                </div>
-              </TableCell>
-            </TableRow>
+            <EmptyState
+              colSpan={6}
+              icon={CalendarCheck}
+              title="No appointments match"
+              description="Try adjusting your filters or date range"
+            />
           ) : (sorted.map((a) => (
             <TableRow
               key={a.id}

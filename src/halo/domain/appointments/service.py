@@ -257,7 +257,7 @@ async def _notify_booking_confirmation(appointment: Appointment, db: Database | 
         return
     try:
         await _do_notify_booking_confirmation(appointment, db)
-    except Exception:
+    except (ValueError, Exception):
         _logger.exception("Failed to send booking confirmation notification")
 
 
@@ -297,7 +297,7 @@ async def _notify_booking_cancellation(appointment: Appointment, db: Database | 
         return
     try:
         await _do_notify_booking_cancellation(appointment, db)
-    except Exception:
+    except (ValueError, Exception):
         _logger.exception("Failed to send booking cancellation notification")
 
 

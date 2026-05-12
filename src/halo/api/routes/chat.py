@@ -15,6 +15,7 @@ from halo.api.deps import (
 )
 from halo.api._escalation import handle_escalation
 from halo.agent.guardrails import check_input, scrub_output, REDIRECT_MESSAGE
+from starlette.websockets import WebSocketDisconnect
 from halo.api.models.chat import (
     ChatMessageRequest,
     ChatMessageResponse,
@@ -65,9 +66,12 @@ async def list_conversations(
             outlet_map[o.id] = o.name
 
     customer_dao = CustomerDAO(session=session)
+    customer_ids = [conv.customer_id for conv in conversations]
+    customer_rows = await customer_dao.get_by_ids(customer_ids)
+    customer_map = {c.id: c for c in customer_rows}
     results = []
     for conv in conversations:
-        customer = await customer_dao.get_by_id(conv.customer_id)
+        customer = customer_map.get(conv.customer_id)
         results.append(
             ConversationOut.from_domain(
                 conv,
@@ -184,7 +188,7 @@ async def _handle_agent_message(
     try:
         result = await agent.run(body.content, deps=deps, message_history=agent_history)
         reply_text = result.output
-    except Exception:
+    except (ValueError, RuntimeError):
         logger.exception("Agent run failed for conversation %s", body.conversation_id)
         reply_text = "I'm sorry, I encountered an error. Please try again."
 
@@ -302,7 +306,7 @@ async def staff_message(
                     "content": body.content,
                 }
             )
-        except Exception:
+        except (WebSocketDisconnect, RuntimeError):
             logger.warning(
                 "Failed to send WebSocket message to conversation %s",
                 body.conversation_id,
@@ -406,7 +410,7 @@ async def resolve_conversation(
             )
             await ws.send_json({"type": "done"})
             await ws.close(code=4000, reason="Conversation resolved by staff")
-        except Exception:
+        except (WebSocketDisconnect, RuntimeError):
             logger.warning(
                 "Failed to close WebSocket for conversation %s",
                 conversation_id,
@@ -423,7 +427,7 @@ async def resolve_conversation(
             async for session in get_db():
                 svc = CustomerInsightsService(session=session)
                 await svc.refresh_insights(conversation.customer_id)
-        except Exception:
+        except (ValueError, Exception):
             logger.exception(
                 "Failed to regenerate insights for customer %s", conversation.customer_id
             )
@@ -442,7 +446,7 @@ async def resolve_conversation(
                     )
 
                     await _send_re_engagement_template(customer)
-        except Exception:
+        except (ValueError, Exception):
             logger.exception(
                 "Failed to send re-engagement for customer %s", conversation.customer_id
             )

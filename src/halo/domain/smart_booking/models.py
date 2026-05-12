@@ -7,5 +7,7 @@ from halo.domain.availability.models import TimeSlot
 
 
 class EmployeeAvailability(BaseModel):
+    """Pairs an employee with their available time slots on a given date."""
+
     employee: Employee
     slots: list[TimeSlot]

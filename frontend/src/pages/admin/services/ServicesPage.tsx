@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState, useEffect, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Briefcase, MoreHorizontal } from "lucide-react";
+import { Briefcase } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Textarea, Badge, Dialog, DialogContent, DialogHeader, DialogTitle, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import { DEFAULT_SERVICE_DURATION_MINUTES } from "../../../lib/constants";
@@ -164,14 +164,10 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
                 </Badge>
               </TableCell>
               <TableCell>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8"
-                  onClick={() => openEdit(svc)}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
+                <div className="flex gap-2">
+                  {svc.is_active && <Button variant="ghost" size="sm" onClick={() => openEdit(svc)}>Edit</Button>}
+                  {!svc.is_active && <Button variant="outline" size="sm" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
+                </div>
               </TableCell>
             </TableRow>
           ))

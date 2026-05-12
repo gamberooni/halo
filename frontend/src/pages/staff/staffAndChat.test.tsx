@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "../../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../../lib/auth";
 import { OutletProvider } from "../../lib/outletContext";
 import { useWebSocket } from "../../lib/useWebSocket";
 import { StaffAppointmentsPage } from "./StaffPages";
@@ -49,7 +49,7 @@ function setStaffAuth(employeeId: string | null = "e1") {
   };
   localStorage.setItem("halo_auth_token", "tok");
   localStorage.setItem("halo_auth_user", JSON.stringify(user));
-  window.__auth_token__ = "tok";
+  _setAuthTokenForTesting("tok");
 }
 
 function renderStaffPage() {
@@ -67,7 +67,7 @@ function renderStaffPage() {
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
   mockApi.get.mockResolvedValue({ data: [] });
   // Reset useWebSocket mock to defaults
   vi.mocked(useWebSocket).mockReturnValue({
@@ -81,7 +81,7 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 // ── StaffPages Tests ──────────────────────────────────────────────────────────

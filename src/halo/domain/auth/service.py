@@ -78,17 +78,23 @@ class AuthService:
     async def blacklist_token(self, jti: str, expires_at: datetime) -> None:
         await TokenBlacklistDAO(self.session).blacklist(jti, expires_at)
 
-    async def verify_access_token(self, token: str) -> User:
+    async def _verify_token(self, token: str, expected_type: str) -> User:
+        """Decode and validate a JWT, returning the associated user.
+
+        Raises BadRequestError for expired, invalid, wrong type, revoked, or unknown users.
+        """
         try:
             payload = jwt.decode(
                 token, settings.auth.secret_key, algorithms=[settings.auth.algorithm]
             )
         except jwt.ExpiredSignatureError:
-            raise BadRequestError("Token has expired") from None
+            label = "Token" if expected_type == "access" else "Refresh token"
+            raise BadRequestError(f"{label} has expired") from None
         except jwt.InvalidTokenError:
-            raise BadRequestError("Invalid token") from None
+            label = "token" if expected_type == "access" else "refresh token"
+            raise BadRequestError(f"Invalid {label}") from None
 
-        if payload.get("type") != "access":
+        if payload.get("type") != expected_type:
             raise BadRequestError("Invalid token type")
 
         jti = payload.get("jti")
@@ -104,33 +110,12 @@ class AuthService:
         if user is None:
             raise BadRequestError("User not found")
         return user
+
+    async def verify_access_token(self, token: str) -> User:
+        return await self._verify_token(token, "access")
 
     async def verify_refresh_token(self, token: str) -> User:
-        try:
-            payload = jwt.decode(
-                token, settings.auth.secret_key, algorithms=[settings.auth.algorithm]
-            )
-        except jwt.ExpiredSignatureError:
-            raise BadRequestError("Refresh token has expired") from None
-        except jwt.InvalidTokenError:
-            raise BadRequestError("Invalid refresh token") from None
-
-        if payload.get("type") != "refresh":
-            raise BadRequestError("Invalid token type")
-
-        jti = payload.get("jti")
-        if jti is not None:
-            if await TokenBlacklistDAO(self.session).is_blacklisted(jti):
-                raise BadRequestError("Token has been revoked")
-
-        user_id = payload.get("sub")
-        if user_id is None:
-            raise BadRequestError("Invalid token payload")
-
-        user = await self._dao.get_by_id(user_id)
-        if user is None:
-            raise BadRequestError("User not found")
-        return user
+        return await self._verify_token(token, "refresh")
 
     async def change_password(self, user: User, current_password: str, new_password: str) -> None:
         if not verify_password(current_password, user.password_hash):

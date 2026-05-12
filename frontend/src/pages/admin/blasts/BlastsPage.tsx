@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Megaphone, MoreHorizontal } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import api from "../../../api/axios-instance";
 import type { CustomerRef } from "../../../types/models";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../../../components/ui";
 import type { Blast, BlastDetail } from "./types";
 import { PLATFORMS, MESSAGE_TYPES, DISABLED_FOR_WHATSAPP, DISABLED_FOR_NON_WHATSAPP, statusBadge } from "./constants";
+import { SendConfirmDialog } from "./SendConfirmDialog";
 import { BlastDetailSheet } from "./BlastDetailSheet";
 
 /**
@@ -43,6 +44,9 @@ export default function BlastsPage() {
   // Detail state
   const [detail, setDetail] = useState<BlastDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // Send confirmation
+  const [sendTarget, setSendTarget] = useState<Blast | null>(null);
 
   // Media upload
   const [uploading, setUploading] = useState(false);
@@ -182,6 +186,21 @@ export default function BlastsPage() {
     setComposing(false);
   }
 
+  async function handleSendDraft(blast: Blast) {
+    setSendTarget(blast);
+  }
+
+  async function confirmSend() {
+    if (!sendTarget) return;
+    try {
+      await api.post(`/blasts/${sendTarget.id}/send`);
+      setSendTarget(null);
+      fetchBlasts();
+    } catch {
+      // send failure handled by toast elsewhere
+    }
+  }
+
   async function openDetail(blast: Blast) {
     setDetailLoading(true);
     try {
@@ -288,14 +307,10 @@ export default function BlastsPage() {
               <TableCell>
                 <div onClick={(e) => e.stopPropagation()}>
                   {b.status === "draft" ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8"
-                      onClick={() => openCompose(b)}
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </Button>
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => openCompose(b)}>Edit</Button>
+                      <Button variant="outline" size="sm" onClick={() => handleSendDraft(b)}>Send</Button>
+                    </>
                   ) : null}
                 </div>
               </TableCell>
@@ -573,6 +588,12 @@ export default function BlastsPage() {
         detailLoading={detailLoading}
         customers={customers}
         onClose={() => setDetail(null)}
+      />
+
+      <SendConfirmDialog
+        sendTarget={sendTarget}
+        onClose={() => setSendTarget(null)}
+        onConfirm={confirmSend}
       />
     </div>
   );

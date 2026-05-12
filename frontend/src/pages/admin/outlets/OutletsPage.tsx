@@ -118,23 +118,21 @@ export default function OutletsPage() {
     setEditPhone(outlet.phone || "");
     setEditError("");
     try {
-      const empRes = await api.get<string[]>(`/outlets/${outlet.id}/employees`);
+      const [empRes, usersRes] = await Promise.all([
+        api.get<string[]>(`/outlets/${outlet.id}/employees`),
+        api.get<{ id: string; email: string; role: string; employee_id: string | null }[]>("/admin/users"),
+      ]);
       const assigned = new Set<string>(empRes.data);
       setAssignedEmployeeIds(assigned);
       setUnassignedEmployees(employees.filter((e) => !assigned.has(e.id)));
-    } catch {
-      toast.error("Failed to load assigned employees");
-      setAssignedEmployeeIds(new Set());
-      setUnassignedEmployees([]);
-    }
-    try {
-      const usersRes = await api.get<{ id: string; email: string; role: string; employee_id: string | null }[]>("/admin/users");
       const admins = usersRes.data
         .filter((u) => u.role === "outlet_admin")
         .map((u) => ({ id: u.id, email: u.email, employee_id: u.employee_id }));
       setOutletAdminUsers(admins);
     } catch {
-      toast.error("Failed to load admin users");
+      toast.error("Failed to load outlet details");
+      setAssignedEmployeeIds(new Set());
+      setUnassignedEmployees([]);
       setOutletAdminUsers([]);
     }
   }
@@ -287,7 +285,7 @@ export default function OutletsPage() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="icon" className="size-8" onClick={() => openDetail(outlet)}>
+                  <Button variant="ghost" size="icon" className="size-8" aria-label="Manage" onClick={() => openDetail(outlet)}>
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </TableCell>

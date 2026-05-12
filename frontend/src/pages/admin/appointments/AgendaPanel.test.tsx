@@ -104,14 +104,14 @@ describe("AgendaPanel — status badge", () => {
     expect(screen.getByText("CXL")).toBeInTheDocument();
   });
 
-  it("shows 'OK' badge for pending_confirmation appointment", () => {
+  it("shows 'Pending' badge for pending_confirmation appointment", () => {
     render(
       <AgendaPanel
         appointments={[makeAppt({ status: "pending_confirmation" })]}
         onSelect={vi.fn()}
       />
     );
-    expect(screen.getByText("OK")).toBeInTheDocument();
+    expect(screen.getByText("Pending")).toBeInTheDocument();
   });
 });
 

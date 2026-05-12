@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
-import { Users, MoreHorizontal } from "lucide-react";
+import { Users } from "lucide-react";
 import api from "../../../api/axios-instance";
 import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
@@ -328,14 +328,12 @@ export default function EmployeesPage({
                 </TableCell>
               )}
               <TableCell>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8"
-                  onClick={() => openEdit(emp)}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(emp)}>Edit</Button>
+                  {!emp.is_active && (
+                    <Button variant="ghost" size="sm" onClick={() => toggleActive(emp)}>Reactivate</Button>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           ))

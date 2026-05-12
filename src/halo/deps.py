@@ -13,6 +13,8 @@ from halo.domain.smart_booking.service import SmartBookingService
 
 @dataclass
 class BookingDeps:
+    """Dependencies injected into agent booking tools for a single conversation turn."""
+
     booking: AppointmentService
     availability: AvailabilityService
     smart_booking: SmartBookingService

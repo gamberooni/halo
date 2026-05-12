@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { AuthProvider } from "../lib/auth";
+import { AuthProvider, _setAuthTokenForTesting } from "../lib/auth";
 import { AppConfigProvider } from "../lib/appConfig";
 
 // Mock axios-instance using vi.hoisted to avoid hoisting issues
@@ -25,7 +25,7 @@ function setAdminAuth(email = "admin@glowspa.com") {
   };
   localStorage.setItem("halo_auth_token", "tok");
   localStorage.setItem("halo_auth_user", JSON.stringify(user));
-  window.__auth_token__ = "tok";
+  _setAuthTokenForTesting("tok");
 }
 
 async function renderDevToolbar(is_dev: boolean) {
@@ -51,12 +51,12 @@ async function renderDevToolbar(is_dev: boolean) {
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 afterEach(() => {
   localStorage.clear();
-  window.__auth_token__ = null;
+  _setAuthTokenForTesting(null);
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -170,7 +170,7 @@ describe("DevToolbar", () => {
   });
 
   describe("role switch action", () => {
-    it("calls api.post /auth/login with correct credentials on switch", async () => {
+    it("calls api.post /auth/dev-switch with correct email on switch", async () => {
       mockApi.post.mockResolvedValueOnce({
         data: {
           access_token: "new-token",
@@ -197,10 +197,8 @@ describe("DevToolbar", () => {
       fireEvent.click(globalAdminBtn);
 
       await waitFor(() => {
-        // Password comes from VITE_DEV_PASSWORD env var (empty in test env)
-        expect(mockApi.post).toHaveBeenCalledWith("/auth/login", {
+        expect(mockApi.post).toHaveBeenCalledWith("/auth/dev-switch", {
           email: "admin@glowspa.com",
-          password: import.meta.env.VITE_DEV_PASSWORD ?? "",
         });
       });
     });
