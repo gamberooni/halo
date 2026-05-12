@@ -25,7 +25,7 @@ repos:
     hooks:
       - id: ruff-check
         types_or: [ python, pyi ]
-        args: [ --fix, --config=pyproject.toml ]
+        args: [ --fix, --config=backend/pyproject.toml ]
       - id: ruff-format
         types_or: [ python, pyi ]
-        args: [--config=pyproject.toml]
+        args: [--config=backend/pyproject.toml]

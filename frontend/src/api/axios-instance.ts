@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { AxiosRequestConfig } from "axios";
 import { getAuthToken } from "../lib/auth";
 
 const api = axios.create({
@@ -18,8 +19,6 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      // Token is cleared via auth.tsx clearToken() in the AuthProvider;
-      // here we only need to redirect to the login page.
       if (
         !window.location.pathname.includes("/admin/login") &&
         !window.location.pathname.startsWith("/chat")
@@ -30,5 +29,9 @@ api.interceptors.response.use(
     return Promise.reject(err);
   },
 );
+
+export const customInstance = <T>(config: AxiosRequestConfig): Promise<T> => {
+  return api({ ...config }).then(({ data }: { data: T }) => data);
+};
 
 export default api;

@@ -15,11 +15,11 @@ Python 3.12 FastAPI + CLI + AI agent (pydantic-ai) for booking appointments. Use
 ## Environment Setup
 
 ```bash
-uv sync --group dev          # install all deps including dev group into .venv
-docker compose up -d         # start PostgreSQL 17 (dev, port 5432)
-uv run alembic upgrade head  # apply all DB migrations
-cp .env.example .env         # fill in credentials (see below)
-uv run halo seed    # seed Glow Spa demo data (idempotent)
+uv sync --directory backend --group dev   # install all deps including dev group
+docker compose up -d                      # start PostgreSQL 17 (dev, port 5432)
+uv run --directory backend alembic upgrade head  # apply all DB migrations
+cp backend/.env.example backend/.env      # fill in credentials (see below)
+uv run --directory backend halo seed      # seed Glow Spa demo data (idempotent)
 ```
 
 Key environment variables (prefix `HALO__`, nested delimiter `__`):
@@ -39,26 +39,26 @@ HALO__APP_ENV=dev                      # "dev" | "prod"
 HALO__AUTH__SECRET_KEY
 ```
 
-**Gotcha:** `settings.py` loads `.env` relative to CWD — always run commands from the project root.
+**Gotcha:** `settings.py` loads `.env` relative to CWD — always run commands with `--directory backend`.
 
 ---
 
 ## Build & Run Commands
 
 ```bash
-uv run halo              # interactive REPL
-uv run halo -m "..."     # single message mode
-uv run halo --dry-run    # dry-run (no DB writes, validation still runs)
-uv run halo serve        # start FastAPI via uvicorn (production-style)
-uv run halo seed         # seed demo data
-uv run halo db-init      # DROP+CREATE DB + alembic upgrade head (destructive!)
-uv run halo create-admin-user  # interactive admin account creation
+uv run --directory backend halo              # interactive REPL
+uv run --directory backend halo -m "..."     # single message mode
+uv run --directory backend halo --dry-run    # dry-run (no DB writes, validation still runs)
+uv run --directory backend halo serve        # start FastAPI via uvicorn (production-style)
+uv run --directory backend halo seed         # seed demo data
+uv run --directory backend halo db-init      # DROP+CREATE DB + alembic upgrade head (destructive!)
+uv run --directory backend halo create-admin-user  # interactive admin account creation
 
 make serve-reload                 # uvicorn --reload (dev only, hot reload)
 make db-migrate MSG="description" # alembic revision --autogenerate
 make db-reset                     # alembic downgrade base THEN upgrade head (destructive!)
 make check                        # lint + format + type-check + test (full local CI)
-make orval                        # regenerate frontend API client (server must be running)
+make orval                        # regenerate frontend API client from static openapi.json
 ```
 
 `db-init` internally uses psycopg2 (not asyncpg) connecting to `template1` — requires the PostgreSQL user to have `CREATEDB` privilege.
@@ -100,9 +100,9 @@ make test-unit                                    # tests/unit/ only (no DB need
 make test-integration                             # tests/integration/ only
 make test-cov                                     # with coverage report
 
-uv run pytest tests/test_chat_dao.py
-uv run pytest tests/test_chat_dao.py::TestConflictDetection
-uv run pytest tests/integration/ -v
+uv run --directory backend pytest tests/test_chat_dao.py
+uv run --directory backend pytest tests/test_chat_dao.py::TestConflictDetection
+uv run --directory backend pytest tests/integration/ -v
 ```
 
 No pytest markers are registered — `make test-unit` / `make test-integration` select by directory path, not markers.
@@ -124,8 +124,6 @@ tests/
 ├── conftest.py    # root fixtures: db, session, DAO/service fixtures; pytest_configure hook
 └── e2e/           # (future)
 ```
-
-Root-level test files (`tests/test_dao.py`, `tests/test_chat_dao.py`, etc.) use root `tests/conftest.py` fixtures and require the test DB to be running.
 
 ### Integration test fixture internals
 
@@ -189,28 +187,22 @@ The test DB is separate. `alembic upgrade head` only targets the dev DB (port 54
 ## Linting, Formatting & Type Checking
 
 ```bash
-uv run ruff check src/ tests/              # lint
-uv run ruff check --fix src/ tests/        # lint + auto-fix
-uv run ruff format src/ tests/             # format
-uv run ruff format --check src/ tests/     # format check (CI)
-uv run ty check                            # type check (no [tool.ty] config — runs with defaults)
-uv run pre-commit run --all-files          # run all hooks manually
+uv run --directory backend ruff check src/ tests/              # lint
+uv run --directory backend ruff check --fix src/ tests/        # lint + auto-fix
+uv run --directory backend ruff format src/ tests/             # format
+uv run --directory backend ruff format --check src/ tests/     # format check (CI)
+uv run --directory backend pre-commit run --all-files          # run all hooks manually
 ```
 
-**Ruff config quirks** (`pyproject.toml`):
-- `line-length = 100` (not the default 88)
-- Rules: `E, W, F, I, B, C4, UP` — `I001` (import order) is **ignored**
-- `B008` ignored in `src/halo/api/**/*.py` (FastAPI `Depends()` default args)
-- `E501` ignored in `src/halo/cli/seed.py`
-- No `SIM` (flake8-simplify) rules
+Type checking via `ty` is not currently set up (not installable).
 
 **Pre-commit** runs ruff check+format only. No `ty` or `pytest` in pre-commit hooks — type checking is CI-only.
 
-**CI pipeline order** (prescriptive — no GitHub Actions workflows exist yet):
+**CI pipeline order** (see `.github/workflows/ci.yml`):
 1. `uv lock --check`
-2. `uv sync --group dev`
-3. `uv run ruff check src/ tests/`
-4. `uv run ruff format --check src/ tests/`
+2. `uv sync --directory backend --group dev`
+3. `uv run --directory backend ruff check src/ tests/`
+4. `uv run --directory backend ruff format --check src/ tests/`
 5. `uv run ty check`
 6. `make test`
 
@@ -252,7 +244,7 @@ FastAPI app factory: `create_app()` in `src/halo/api/app.py`. Registers a catch-
 
 ### Frontend API client
 
-`make orval` regenerates `frontend/src/api/generated/api.ts` from `http://localhost:8000/openapi.json`. **The FastAPI server must be running** before running orval.
+`make orval` regenerates `frontend/src/api/generated/api.ts` from `frontend/openapi.json` (a static file generated by `make generate-openapi`). No server needs to be running — the script patches DBOS initialization and calls `app.openapi()` directly.
 
 ### System prompt
 
@@ -316,26 +308,35 @@ Thread `dry_run: bool = False` through call chains. Validation always runs; pers
 
 ```
 halo/
-├── src/halo/
-│   ├── agent/                 # pydantic-ai Agent, factory, prompts/, tools/
-│   ├── api/                   # FastAPI app, routes/ (17), models/ (17), ws/, deps.py
-│   ├── cli/                   # Click entrypoints (serve, seed, db-init, create-admin-user)
-│   ├── domain/                # 14 bounded contexts (appointments, chat, customers, …)
-│   ├── infrastructure/        # database.py, orm.py (all 26 ORM classes), mixin.py
-│   ├── integrations/          # meta/ (WhatsApp/Messenger), storage/ (S3)
-│   └── settings.py
-├── frontend/                  # React 19 + Vite admin SPA
-│   └── src/api/generated/     # orval-generated API client (do not edit manually)
-├── tests/
-│   ├── conftest.py            # root fixtures + pytest_configure DSN hook
-│   ├── unit/
-│   ├── integration/conftest.py  # ALL_TABLES + client/auth_client fixtures
-│   └── e2e/                   # (future)
-├── alembic/env.py             # TEST_ALEMBIC_URL override for test DB migrations
-├── docker-compose.yml         # dev PostgreSQL 17 (port 5432, persistent volume)
-├── docker-compose.test.yml    # test PostgreSQL 17 (port 5433, tmpfs — no persistence)
-├── Makefile                   # all canonical commands
-└── pyproject.toml             # single source of truth for all config
+├── backend/
+│   ├── src/halo/
+│   │   ├── agent/                 # pydantic-ai Agent, factory, prompts/, tools/
+│   │   ├── api/                   # FastAPI app, routes/ (17), models/ (17), ws/, deps.py
+│   │   ├── cli/                   # Click entrypoints (serve, seed, db-init, create-admin-user)
+│   │   ├── domain/                # 14 bounded contexts (appointments, chat, customers, …)
+│   │   ├── infrastructure/        # database.py, orm.py (all 26 ORM classes), mixin.py
+│   │   ├── integrations/          # meta/ (WhatsApp/Messenger), storage/ (S3)
+│   │   └── settings.py
+│   ├── tests/
+│   │   ├── conftest.py            # root fixtures + pytest_configure DSN hook
+│   │   ├── unit/
+│   │   ├── integration/conftest.py  # ALL_TABLES + client/auth_client fixtures
+│   │   └── e2e/                   # (future)
+│   ├── alembic/env.py             # TEST_ALEMBIC_URL override for test DB migrations
+│   ├── alembic.ini
+│   ├── pyproject.toml             # single source of truth for all config
+│   ├── uv.lock
+│   ├── scripts/                   # generate_openapi.py, etc.
+│   └── README.md
+├── frontend/                      # React 19 + Vite admin SPA
+│   └── src/api/generated/         # orval-generated API client (do not edit manually)
+├── .github/workflows/             # CI: ci.yml, test-integration.yml, deploy.yml
+├── docker-compose.yml             # dev PostgreSQL 17 (port 5432, persistent volume)
+├── docker-compose.test.yml        # test PostgreSQL 17 (port 5433, tmpfs — no persistence)
+├── Dockerfile                     # multi-stage build (Node build → Python uvicorn)
+├── .dockerignore
+├── Makefile                       # all canonical commands (expose --directory backend)
+└── AGENTS.md
 ```
 
 `uv.lock` is always committed. `.venv/` is never committed.

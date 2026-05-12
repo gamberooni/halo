@@ -34,11 +34,7 @@ def pytest_configure(config: pytest.Config) -> None:
         os.environ["TEST_PG_DSN"] = _DEFAULT_TEST_DSN
 
 
-def _get_test_dsn() -> str:
-    return os.environ["TEST_PG_DSN"]
-
-
-TEST_DSN = _get_test_dsn()
+TEST_DSN = os.environ.get("TEST_PG_DSN", _DEFAULT_TEST_DSN)
 
 _ALL_TABLES = ALL_TABLES
 

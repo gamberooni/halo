@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+
+      - name: Install Python dependencies
+        run: uv sync --directory backend --group dev
+
+      - name: Lint
+        run: uv run --directory backend ruff check src/ tests/
+
+      - name: Format check
+        run: uv run --directory backend ruff format --check src/ tests/
+
+      - name: Type check
+        run: uv run --directory backend ty check
+
+      - name: Unit tests
+        run: uv run --directory backend pytest tests/unit/
+
+      - name: Generate OpenAPI spec
+        run: uv run --directory backend python scripts/generate_openapi.py
+
+      - name: Verify generated client is up-to-date
+        run: |
+          cd frontend
+          npm ci
+          npm run orval
+          if ! git diff --exit-code src/api/generated/; then
+            echo "::error::Generated API client is out of date. Run 'make orval' and commit the changes."
+            exit 1
+          fi
+
+      - name: Frontend lint
+        run: cd frontend && npm run lint
+
+      - name: Frontend build
+        run: cd frontend && npm run build
+
+      - name: Frontend tests
+        run: cd frontend && npm test
