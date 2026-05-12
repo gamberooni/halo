@@ -223,46 +223,31 @@ describe("EmployeesPage — Add Employee sheet", () => {
 });
 
 describe("EmployeesPage — Edit Employee", () => {
-  it("opens edit sheet with pre-filled values on Edit click", async () => {
+  async function openEditForAlice() {
     renderPage();
     await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    // Click the Edit button for Alice
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("Alice Smith")).toBeInTheDocument();
-    });
+    await userEvent.click(screen.getByText("Alice Smith"));
+    await waitFor(() => expect(screen.getByDisplayValue("Alice Smith")).toBeInTheDocument());
+  }
+
+  it("opens edit sheet with pre-filled values on clicking employee row", async () => {
+    await openEditForAlice();
     expect(screen.getByDisplayValue("alice@example.com")).toBeInTheDocument();
   });
 
   it("shows Deactivate button for active employee in edit sheet", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /deactivate/i })).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByRole("button", { name: /deactivate/i })).toBeInTheDocument();
   });
 
   it("shows Leave Records section when editing", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByText("Leave Records")).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByText("Leave Records")).toBeInTheDocument();
   });
 
   it("shows Add Leave button in leave section", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /add leave/i })).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByRole("button", { name: /add leave/i })).toBeInTheDocument();
   });
 
   it("shows leave records when employee has leaves", async () => {
@@ -275,26 +260,16 @@ describe("EmployeesPage — Edit Employee", () => {
       ]});
       return Promise.resolve({ data: [] });
     });
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
+    await openEditForAlice();
     await waitFor(() => {
-      // Date is rendered inside a span like "2026-01-01 → 2026-01-05 <Badge>..."
       expect(screen.getByText(/2026-01-01/)).toBeInTheDocument();
     });
-    // Annual Leave appears in the dropdown too; check at least one exists
     expect(screen.getAllByText("Annual Leave").length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows empty leave state when no leaves", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Alice Smith")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByText("No leave records")).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByText("No leave records")).toBeInTheDocument();
   });
 });
 

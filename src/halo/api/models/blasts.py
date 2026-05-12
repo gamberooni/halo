@@ -56,9 +56,10 @@ class BlastOut(BaseModel):
     created_by: str | None = None
     created_at: datetime
     updated_at: datetime
+    manual_customer_ids: list[str] | None = None
 
     @classmethod
-    def from_domain(cls, blast: Blast) -> BlastOut:
+    def from_domain(cls, blast: Blast, manual_customer_ids: list[str] | None = None) -> BlastOut:
         return cls(
             id=blast.id,
             platform=blast.platform,
@@ -79,6 +80,7 @@ class BlastOut(BaseModel):
             created_by=blast.created_by,
             created_at=blast.created_at,
             updated_at=blast.updated_at,
+            manual_customer_ids=manual_customer_ids,
         )
 
 

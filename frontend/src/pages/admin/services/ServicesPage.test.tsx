@@ -133,7 +133,11 @@ describe("ServicesPage — Show Inactive toggle", () => {
     await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: /show inactive/i }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /reactivate/i })).toBeInTheDocument();
+      expect(screen.getByText("Old Treatment")).toBeInTheDocument();
+    });
+    await userEvent.click(screen.getByText("Old Treatment"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /reactivate service/i })).toBeInTheDocument();
     });
   });
 
@@ -141,8 +145,10 @@ describe("ServicesPage — Show Inactive toggle", () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: /show inactive/i }));
-    await waitFor(() => screen.getByRole("button", { name: /reactivate/i }));
-    await userEvent.click(screen.getByRole("button", { name: /reactivate/i }));
+    await waitFor(() => screen.getByText("Old Treatment"));
+    await userEvent.click(screen.getByText("Old Treatment"));
+    await waitFor(() => screen.getByRole("button", { name: /reactivate service/i }));
+    await userEvent.click(screen.getByRole("button", { name: /reactivate service/i }));
     await waitFor(() => {
       expect(mockApi.post).toHaveBeenCalledWith("/services/s3/reactivate");
     });
@@ -182,42 +188,31 @@ describe("ServicesPage — Add Service dialog", () => {
 });
 
 describe("ServicesPage — Edit Service", () => {
-  it("opens edit dialog with pre-filled values on Edit click", async () => {
+  async function openEditForDeepTissue() {
     renderPage();
     await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
+    await userEvent.click(screen.getByText("Deep Tissue Massage"));
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+  }
+
+  it("opens edit dialog with pre-filled values on clicking service row", async () => {
+    await openEditForDeepTissue();
     expect(screen.getByDisplayValue("Deep Tissue Massage")).toBeInTheDocument();
     expect(screen.getByDisplayValue("60")).toBeInTheDocument();
   });
 
   it("shows Update Service button in edit dialog", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /update service/i })).toBeInTheDocument();
-    });
+    await openEditForDeepTissue();
+    expect(screen.getByRole("button", { name: /update service/i })).toBeInTheDocument();
   });
 
   it("shows Deactivate Service button in edit dialog", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /deactivate service/i })).toBeInTheDocument();
-    });
+    await openEditForDeepTissue();
+    expect(screen.getByRole("button", { name: /deactivate service/i })).toBeInTheDocument();
   });
 
   it("calls PATCH /services/:id on update submit", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    const editButtons = screen.getAllByRole("button", { name: /edit/i });
-    await userEvent.click(editButtons[0]);
-    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    await openEditForDeepTissue();
 
     const nameInput = screen.getByDisplayValue("Deep Tissue Massage");
     fireEvent.change(nameInput, { target: { value: "Deep Tissue Massage Updated" } });
@@ -233,23 +228,23 @@ describe("ServicesPage — Edit Service", () => {
 });
 
 describe("ServicesPage — Deactivate flow", () => {
-  it("opens impact dialog on Deactivate Service click", async () => {
+  async function openDeactivateForDeepTissue() {
     renderPage();
     await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
+    await userEvent.click(screen.getByText("Deep Tissue Massage"));
     await waitFor(() => expect(screen.getByRole("button", { name: /deactivate service/i })).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: /deactivate service/i }));
+  }
+
+  it("opens impact dialog on Deactivate Service click", async () => {
+    await openDeactivateForDeepTissue();
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /^deactivate$/i })).toBeInTheDocument();
     });
   });
 
   it("shows no-impact message when no employees or appointments affected", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /deactivate service/i }));
-    await userEvent.click(screen.getByRole("button", { name: /deactivate service/i }));
+    await openDeactivateForDeepTissue();
     await waitFor(() => {
       expect(screen.getByText(/no employees or appointments are affected/i)).toBeInTheDocument();
     });
@@ -261,11 +256,7 @@ describe("ServicesPage — Deactivate flow", () => {
       if (url.includes("/impact")) return Promise.resolve({ data: EMPLOYEE_IMPACT });
       return Promise.resolve({ data: [] });
     });
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /deactivate service/i }));
-    await userEvent.click(screen.getByRole("button", { name: /deactivate service/i }));
+    await openDeactivateForDeepTissue();
     await waitFor(() => {
       expect(screen.getByText(/affected employees/i)).toBeInTheDocument();
     });
@@ -278,11 +269,7 @@ describe("ServicesPage — Deactivate flow", () => {
       if (url.includes("/impact")) return Promise.resolve({ data: APPT_IMPACT });
       return Promise.resolve({ data: [] });
     });
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /deactivate service/i }));
-    await userEvent.click(screen.getByRole("button", { name: /deactivate service/i }));
+    await openDeactivateForDeepTissue();
     await waitFor(() => {
       expect(screen.getByText(/cannot deactivate/i)).toBeInTheDocument();
     });
@@ -290,11 +277,7 @@ describe("ServicesPage — Deactivate flow", () => {
   });
 
   it("calls DELETE /services/:id when confirmed with no appointments", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Deep Tissue Massage")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /deactivate service/i }));
-    await userEvent.click(screen.getByRole("button", { name: /deactivate service/i }));
+    await openDeactivateForDeepTissue();
     await waitFor(() => screen.getByRole("button", { name: /^deactivate$/i }));
     await userEvent.click(screen.getByRole("button", { name: /^deactivate$/i }));
     await waitFor(() => {

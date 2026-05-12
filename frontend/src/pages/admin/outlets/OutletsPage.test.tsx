@@ -118,11 +118,10 @@ describe("OutletsPage — rendering", () => {
     expect(screen.getByText("Inactive")).toBeInTheDocument();
   });
 
-  it("shows Enter outlet view and Manage action buttons", async () => {
+  it("shows Enter outlet view action button", async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText("KLCC Branch")).toBeInTheDocument());
     expect(screen.getAllByRole("button", { name: /enter outlet view/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0);
   });
 });
 
@@ -157,78 +156,59 @@ describe("OutletsPage — Enter outlet view", () => {
 });
 
 describe("OutletsPage — Manage sheet", () => {
-  it("opens manage sheet with outlet name on Manage click", async () => {
+  function clickFirstOutletRow() {
+    return userEvent.click(screen.getByText("KLCC Branch"));
+  }
+
+  async function openManageForFirstOutlet() {
     renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByText(/manage: klcc branch/i)).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByText("KLCC Branch")).toBeInTheDocument());
+    await clickFirstOutletRow();
+    await waitFor(() => expect(screen.getByDisplayValue("KLCC Branch")).toBeInTheDocument());
+  }
+
+  it("opens manage dialog when outlet name clicked", async () => {
+    await openManageForFirstOutlet();
+    expect(screen.getByDisplayValue("KLCC Branch")).toBeInTheDocument();
   });
 
   it("shows edit form with pre-filled name and address", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("KLCC Branch")).toBeInTheDocument();
-    });
+    await openManageForFirstOutlet();
     expect(screen.getByDisplayValue("88 Jalan Ampang")).toBeInTheDocument();
   });
 
   it("shows Save Changes button", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument();
-    });
+    await openManageForFirstOutlet();
+    expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument();
   });
 
   it("shows Deactivate Outlet for active outlet", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /deactivate outlet/i })).toBeInTheDocument();
-    });
+    await openManageForFirstOutlet();
+    expect(screen.getByRole("button", { name: /deactivate outlet/i })).toBeInTheDocument();
   });
 
   it("shows Reactivate Outlet for inactive outlet", async () => {
     renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    // Click Manage for Bangsar (second)
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[1]);
+    await waitFor(() => expect(screen.getByText("Bangsar Branch")).toBeInTheDocument());
+    await userEvent.click(screen.getByText("Bangsar Branch"));
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /reactivate outlet/i })).toBeInTheDocument();
     });
   });
 
   it("shows assigned employees count", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      // Assigned Employees (1) — from mocked GET /outlets/o1/employees returning ["emp1"]
-      expect(screen.getByText(/assigned employees \(1\)/i)).toBeInTheDocument();
-    });
+    await openManageForFirstOutlet();
+    expect(screen.getByText(/assigned employees \(1\)/i)).toBeInTheDocument();
   });
 
   it("shows assigned employee name with Remove button", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByText("Alice Smith")).toBeInTheDocument();
-    });
+    await openManageForFirstOutlet();
+    expect(screen.getByText("Alice Smith")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /remove/i })).toBeInTheDocument();
   });
 
   it("calls PATCH /outlets/:id on Save Changes", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i }).length).toBeGreaterThan(0));
-    await userEvent.click(screen.getAllByRole("button", { name: /manage/i })[0]);
-    await waitFor(() => expect(screen.getByDisplayValue("KLCC Branch")).toBeInTheDocument());
+    await openManageForFirstOutlet();
 
     await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
 

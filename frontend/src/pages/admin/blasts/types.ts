@@ -21,6 +21,7 @@ export interface Blast {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  manual_customer_ids?: string[] | null;
 }
 
 export interface BlastRecipient {

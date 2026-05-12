@@ -128,26 +128,24 @@ describe("TemplatesPage", () => {
       });
     });
 
-    it("opens edit sheet when Edit button clicked", async () => {
+    it("opens edit dialog when template row clicked", async () => {
       const user = userEvent.setup();
       renderWithProviders(<TemplatesPage />);
       await waitFor(() => screen.getByText("Booking Confirmation"));
 
-      const editButtons = screen.getAllByRole("button", { name: /edit/i });
-      await user.click(editButtons[0]);
+      await user.click(screen.getByText("Booking Confirmation"));
 
       await waitFor(() => {
         expect(screen.getByPlaceholderText(/e\.g\. booking_confirmation/i)).toBeInTheDocument();
       });
     });
 
-    it("pre-fills template name and language code in edit sheet", async () => {
+    it("pre-fills template name and language code in edit dialog", async () => {
       const user = userEvent.setup();
       renderWithProviders(<TemplatesPage />);
       await waitFor(() => screen.getByText("Booking Confirmation"));
 
-      const editButtons = screen.getAllByRole("button", { name: /edit/i });
-      await user.click(editButtons[0]);
+      await user.click(screen.getByText("Booking Confirmation"));
 
       await waitFor(() => {
         const input = screen.getByPlaceholderText(/e\.g\. booking_confirmation/i) as HTMLInputElement;
@@ -160,8 +158,7 @@ describe("TemplatesPage", () => {
       renderWithProviders(<TemplatesPage />);
       await waitFor(() => screen.getByText("Booking Confirmation"));
 
-      const editButtons = screen.getAllByRole("button", { name: /edit/i });
-      await user.click(editButtons[0]);
+      await user.click(screen.getByText("Booking Confirmation"));
 
       await waitFor(() => screen.getByPlaceholderText(/e\.g\. booking_confirmation/i));
       await user.click(screen.getByRole("button", { name: /^save$/i }));
@@ -251,24 +248,27 @@ describe("TemplatesPage", () => {
       });
     });
 
-    it("opens edit sheet with Update button when Edit clicked", async () => {
+    it("opens edit dialog with Update button when snippet row clicked", async () => {
       const user = userEvent.setup();
       renderWithProviders(<TemplatesPage />);
       await user.click(screen.getByRole("button", { name: /reply snippets/i }));
       await waitFor(() => screen.getByText("Standard Greeting"));
 
-      const editButtons = screen.getAllByRole("button", { name: /edit/i });
-      await user.click(editButtons[0]);
+      await user.click(screen.getByText("Standard Greeting"));
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: /update/i })).toBeInTheDocument();
       });
     });
 
-    it("shows Deactivate button for active snippet in table", async () => {
-      await switchToSnippets();
+    it("shows Deactivate button for active snippet in edit dialog", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<TemplatesPage />);
+      await user.click(screen.getByRole("button", { name: /reply snippets/i }));
+      await waitFor(() => screen.getByText("Standard Greeting"));
+
+      await user.click(screen.getByText("Standard Greeting"));
       await waitFor(() => {
-        // Deactivate button only appears for active snippets
         expect(screen.getByRole("button", { name: /deactivate/i })).toBeInTheDocument();
       });
     });
@@ -279,11 +279,12 @@ describe("TemplatesPage", () => {
       await user.click(screen.getByRole("button", { name: /reply snippets/i }));
       await waitFor(() => screen.getByText("Standard Greeting"));
 
+      await user.click(screen.getByText("Standard Greeting"));
+      await waitFor(() => screen.getByRole("button", { name: /deactivate/i }));
       await user.click(screen.getByRole("button", { name: /deactivate/i }));
 
       await waitFor(() => {
         expect(screen.getByText(/deactivate snippet\?/i)).toBeInTheDocument();
-        // "Standard Greeting" appears in both table and dialog — use getAllByText
         expect(screen.getAllByText("Standard Greeting").length).toBeGreaterThanOrEqual(1);
       });
     });
@@ -294,11 +295,12 @@ describe("TemplatesPage", () => {
       await user.click(screen.getByRole("button", { name: /reply snippets/i }));
       await waitFor(() => screen.getByText("Standard Greeting"));
 
+      await user.click(screen.getByText("Standard Greeting"));
+      await waitFor(() => screen.getByRole("button", { name: /deactivate/i }));
       await user.click(screen.getByRole("button", { name: /deactivate/i }));
       await waitFor(() => screen.getByText(/deactivate snippet\?/i));
 
       const confirmBtn = screen.getAllByRole("button", { name: /deactivate/i });
-      // Click the Deactivate button inside the dialog
       const dialogDeactivateBtn = confirmBtn[confirmBtn.length - 1];
       await user.click(dialogDeactivateBtn);
 

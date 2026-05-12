@@ -53,6 +53,7 @@ export default function BlastsPage() {
 
   // Recipient preview
   const [recipientCount, setRecipientCount] = useState<number | null>(null);
+  const [pendingManualIds, setPendingManualIds] = useState<string[] | null>(null);
 
   // Customers for freeform
   const [customers, setCustomers] = useState<CustomerRef[]>([]);
@@ -77,6 +78,13 @@ export default function BlastsPage() {
     }
   }, [composeOpen]);
 
+  useEffect(() => {
+    if (pendingManualIds && customers.length > 0) {
+      setSelectedCustomers(customers.filter(c => pendingManualIds.includes(c.id)));
+      setPendingManualIds(null);
+    }
+  }, [pendingManualIds, customers]);
+
   async function fetchBlasts() {
     setLoading(true);
     try {
@@ -99,6 +107,7 @@ export default function BlastsPage() {
   useEffect(() => { fetchBlasts(); }, [tab]);
 
   function openCompose(blast?: Blast) {
+    setSelectedCustomers([]);
     if (blast) {
       setPlatform(blast.platform);
       setMessageType(blast.message_type);
@@ -110,7 +119,7 @@ export default function BlastsPage() {
       setButtons(blast.buttons || []);
       setCards(blast.cards || []);
       setFilterCriteria(blast.filter_criteria ? JSON.stringify(blast.filter_criteria) : "");
-      setSelectedCustomers([]);
+      setPendingManualIds(blast.manual_customer_ids ?? null);
       setRecipientCount(blast.recipient_count);
     } else {
       setPlatform("");
@@ -123,7 +132,6 @@ export default function BlastsPage() {
       setButtons([]);
       setCards([]);
       setFilterCriteria("");
-      setSelectedCustomers([]);
       setRecipientCount(null);
     }
     setComposeOpen(true);
@@ -184,10 +192,6 @@ export default function BlastsPage() {
       // compose dialog remains open if save failed
     }
     setComposing(false);
-  }
-
-  async function handleSendDraft(blast: Blast) {
-    setSendTarget(blast);
   }
 
   async function confirmSend() {
@@ -263,21 +267,21 @@ export default function BlastsPage() {
                 <TableHead>Status</TableHead>
               </>
             )}
-            <TableHead></TableHead>
+
           </TableRow>
         </TableHeader>
         <TableBody>
           {loading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <TableRow key={i}>
-                <TableCell colSpan={tab === "drafts" ? 5 : 11}>
+                <TableCell colSpan={tab === "drafts" ? 4 : 10}>
                   <Skeleton className="h-10 w-full" />
                 </TableCell>
               </TableRow>
             ))
           ) : blasts.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={tab === "drafts" ? 5 : 11} className="py-12 text-center">
+              <TableCell colSpan={tab === "drafts" ? 4 : 10} className="py-12 text-center">
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <Megaphone className="size-10 opacity-40" />
                   <div>
@@ -289,7 +293,7 @@ export default function BlastsPage() {
             </TableRow>
           ) : (
           blasts.map((b) => (
-            <TableRow key={b.id} className="cursor-pointer" onClick={() => openDetail(b)}>
+            <TableRow key={b.id} className="cursor-pointer" onClick={() => b.status === "draft" ? openCompose(b) : openDetail(b)}>
               <TableCell>{new Date(b.created_at).toLocaleDateString()}</TableCell>
               <TableCell className="capitalize">{b.platform}</TableCell>
               <TableCell>{b.message_type}</TableCell>
@@ -304,16 +308,6 @@ export default function BlastsPage() {
                   <TableCell>{statusBadge(b.status)}</TableCell>
                 </>
               )}
-              <TableCell>
-                <div onClick={(e) => e.stopPropagation()}>
-                  {b.status === "draft" ? (
-                    <>
-                      <Button variant="ghost" size="sm" onClick={() => openCompose(b)}>Edit</Button>
-                      <Button variant="outline" size="sm" onClick={() => handleSendDraft(b)}>Send</Button>
-                    </>
-                  ) : null}
-                </div>
-              </TableCell>
             </TableRow>
           ))
           )}
@@ -321,7 +315,7 @@ export default function BlastsPage() {
       </Table>
 
       {/* Compose Dialog */}
-      <Dialog open={composeOpen} onClose={() => setComposeOpen(false)} title="Compose Blast" className="sm:max-w-7xl">
+      <Dialog open={composeOpen} onClose={() => setComposeOpen(false)} className="sm:max-w-7xl !pt-8 !pr-14">
         <div className="flex gap-6 h-[85vh]">
           {/* LEFT COLUMN — message config */}
           <div className="flex-1 flex flex-col min-h-0">
@@ -541,6 +535,28 @@ export default function BlastsPage() {
               />
               {/* Checkbox customer list */}
               <div className="border rounded-md flex-1 overflow-y-auto">
+                {/* Select/Deselect All */}
+                {(customerSearch ? filteredCustomers : customers).length > 0 && (
+                  <label className="flex items-center gap-2 px-3 py-1.5 text-xs text-gray-500 border-b border-gray-100">
+                    <input
+                      type="checkbox"
+                      checked={(customerSearch ? filteredCustomers : customers).every(c => selectedCustomers.find(s => s.id === c.id))}
+                      onChange={() => {
+                        const visible = customerSearch ? filteredCustomers : customers;
+                        const allSelected = visible.every(c => selectedCustomers.find(s => s.id === c.id));
+                        if (allSelected) {
+                          setSelectedCustomers(selectedCustomers.filter(s => !visible.find(c => c.id === s.id)));
+                        } else {
+                          const existingIds = new Set(selectedCustomers.map(s => s.id));
+                          const toAdd = visible.filter(c => !existingIds.has(c.id));
+                          setSelectedCustomers([...selectedCustomers, ...toAdd]);
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <span>Select / Deselect All</span>
+                  </label>
+                )}
                 {customers.length === 0 ? (
                   <p className="text-xs text-gray-400 px-3 py-2">Loading customers...</p>
                 ) : (customerSearch ? filteredCustomers : customers).length === 0 ? (

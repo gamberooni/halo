@@ -36,8 +36,18 @@ async def list_blasts(
     session: AsyncSession = Depends(get_db),
 ) -> list[BlastOut]:
     dao = BlastDAO(session)
+    recipient_dao = BlastRecipientDAO(session)
     blasts = await dao.list_all(limit=limit, status_filter=status)
-    return [BlastOut.from_domain(b) for b in blasts]
+    result: list[BlastOut] = []
+    for b in blasts:
+        manual_ids = None
+        if b.status == "draft":
+            recipients = await recipient_dao.list_by_blast(b.id)
+            manual_ids = [
+                r.customer_id for r in recipients if r.customer_id and r.source == "manual"
+            ]
+        result.append(BlastOut.from_domain(b, manual_customer_ids=manual_ids))
+    return result
 
 
 @router.get("/{blast_id}")

@@ -1,10 +1,10 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
-import { Building2, ExternalLink, MoreHorizontal } from "lucide-react";
+import { Building2, ExternalLink } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
+import { Button, Input, Badge, Dialog, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "../../../components/ui";
 import type { EmployeeRef } from "../../../types/models";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
 
@@ -227,21 +227,20 @@ export default function OutletsPage() {
             <TableHead>Phone</TableHead>
             <TableHead>Admin</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {isLoading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <TableRow key={i}>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={5}>
                   <Skeleton className="h-10 w-full" />
                 </TableCell>
               </TableRow>
             ))
           ) : displayedOutlets.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={6} className="py-12 text-center">
+              <TableCell colSpan={5} className="py-12 text-center">
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <Building2 className="size-10 opacity-40" />
                   <div>
@@ -253,7 +252,7 @@ export default function OutletsPage() {
             </TableRow>
           ) : (
             displayedOutlets.map((outlet) => (
-              <TableRow key={outlet.id} className={!outlet.is_active ? "opacity-50" : ""}>
+              <TableRow key={outlet.id} className={`cursor-pointer hover:bg-muted/50${!outlet.is_active ? " opacity-50" : ""}`} onClick={() => openDetail(outlet)}>
                 <TableCell className="font-medium">
                   <div className="flex items-center gap-1.5">
                     <span>{outlet.name}</span>
@@ -284,19 +283,14 @@ export default function OutletsPage() {
                     {outlet.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <Button variant="ghost" size="icon" className="size-8" aria-label="Manage" onClick={() => openDetail(outlet)}>
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </TableCell>
               </TableRow>
             ))
           )}
         </TableBody>
       </Table>
 
-      {/* Create Sheet */}
-      <Sheet open={createOpen} onClose={() => setCreateOpen(false)} title="Add Outlet">
+      {/* Create Dialog */}
+      <Dialog open={createOpen} onClose={() => setCreateOpen(false)} className="max-w-lg w-full !pt-8">
         <form onSubmit={handleCreate} className="flex flex-col gap-4">
           <div>
             <label className="block text-sm font-medium mb-1.5">Name</label>
@@ -312,11 +306,11 @@ export default function OutletsPage() {
           </div>
           <Button type="submit" className="w-full">Create Outlet</Button>
         </form>
-      </Sheet>
+      </Dialog>
 
-      {/* Manage / Detail Sheet */}
-      {detailOutlet && (
-        <Sheet open={true} onClose={closeDetail} title={`Manage: ${detailOutlet.name}`}>
+      {/* Manage / Detail Dialog */}
+      <Dialog open={detailOutlet !== null} onClose={closeDetail} className="!max-w-3xl !w-[90vw] max-h-[90vh] overflow-y-auto !pt-8">
+        {detailOutlet && (
           <div className="flex flex-col gap-6">
 
             {/* Edit name, address & phone */}
@@ -415,19 +409,6 @@ export default function OutletsPage() {
 
             <hr className="border-border" />
 
-            {/* Closures */}
-            <div className="rounded-lg border border-border p-3 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Closures</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Manage this outlet's closures from the Closures page.</p>
-              </div>
-              <Button variant="outline" size="sm" onClick={() => { closeDetail(); navigate("/admin/closures"); }}>
-                Go to Closures →
-              </Button>
-            </div>
-
-            <hr className="border-border" />
-
             {/* Deactivate / Reactivate */}
             {detailOutlet.is_active ? (
               <Button
@@ -447,8 +428,8 @@ export default function OutletsPage() {
               </Button>
             )}
           </div>
-        </Sheet>
-      )}
+        )}
+      </Dialog>
     </div>
   );
 }

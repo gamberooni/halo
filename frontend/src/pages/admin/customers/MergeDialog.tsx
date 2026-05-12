@@ -82,7 +82,7 @@ export function MergeDialog({
   }
 
   return (
-    <Dialog open={true} onClose={onClose} title="Link Account">
+    <Dialog open={true} onClose={onClose} title="Link Account" className="!pt-8">
       {step === "select" ? (
         <div className="space-y-4">
           <Input

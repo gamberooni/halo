@@ -277,8 +277,8 @@ describe("CustomersPage", () => {
     });
   });
 
-  describe("dropdown menu actions", () => {
-    it("shows dropdown with View History, View Details, Deactivate options", async () => {
+  describe("detail dialog actions", () => {
+    it("shows Edit and Deactivate Customer buttons in detail dialog", async () => {
       const user = userEvent.setup();
       (mockApi.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
         if (url === "/customers") return Promise.resolve({ data: CUSTOMERS });
@@ -293,28 +293,32 @@ describe("CustomersPage", () => {
       renderWithProviders(<CustomersPage />);
       await waitFor(() => screen.getByText("Alice Smith"));
 
-      // Click the actions button (MoreHorizontal) for Alice
-      const actionButtons = screen.getAllByRole("button", { name: /actions/i });
-      await user.click(actionButtons[0]);
+      await user.click(screen.getByText("Alice Smith"));
 
       await waitFor(() => {
-        expect(screen.getByText("View History")).toBeInTheDocument();
-        expect(screen.getByText("View Details")).toBeInTheDocument();
-        expect(screen.getByText("Deactivate")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /✎ edit/i })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /deactivate customer/i })).toBeInTheDocument();
       });
     });
 
     it("shows Reactivate for inactive customer", async () => {
       const user = userEvent.setup();
+      (mockApi.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+        if (url === "/customers") return Promise.resolve({ data: CUSTOMERS });
+        if (url.includes("/opt-outs")) return Promise.resolve({ data: [] });
+        if (url.includes("/insights")) return Promise.resolve({ data: { insights: null } });
+        if (url.includes("/notes")) return Promise.resolve({ data: [] });
+        if (url.includes("/linked")) return Promise.resolve({ data: [] });
+        if (url.includes("/conversations")) return Promise.resolve({ data: [] });
+        return Promise.resolve({ data: [] });
+      });
       renderWithProviders(<CustomersPage />);
       await waitFor(() => screen.getByText("Bob Jones"));
 
-      const actionButtons = screen.getAllByRole("button", { name: /actions/i });
-      // Bob is index 1
-      await user.click(actionButtons[1]);
+      await user.click(screen.getByText("Bob Jones"));
 
       await waitFor(() => {
-        expect(screen.getByText("Reactivate")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /reactivate customer/i })).toBeInTheDocument();
       });
     });
   });
@@ -414,17 +418,24 @@ describe("CustomersPage", () => {
     });
   });
 
-  describe("deactivate via dropdown", () => {
+  describe("deactivate via detail dialog", () => {
     it("calls DELETE on deactivate", async () => {
       const user = userEvent.setup();
+      (mockApi.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+        if (url === "/customers") return Promise.resolve({ data: CUSTOMERS });
+        if (url.includes("/opt-outs")) return Promise.resolve({ data: [] });
+        if (url.includes("/insights")) return Promise.resolve({ data: { insights: null } });
+        if (url.includes("/notes")) return Promise.resolve({ data: [] });
+        if (url.includes("/linked")) return Promise.resolve({ data: [] });
+        if (url.includes("/conversations")) return Promise.resolve({ data: [] });
+        return Promise.resolve({ data: [] });
+      });
       renderWithProviders(<CustomersPage />);
       await waitFor(() => screen.getByText("Alice Smith"));
 
-      const actionButtons = screen.getAllByRole("button", { name: /actions/i });
-      await user.click(actionButtons[0]);
-
-      await waitFor(() => screen.getByText("Deactivate"));
-      await user.click(screen.getByText("Deactivate"));
+      await user.click(screen.getByText("Alice Smith"));
+      await waitFor(() => screen.getByRole("button", { name: /deactivate customer/i }));
+      await user.click(screen.getByRole("button", { name: /deactivate customer/i }));
 
       await waitFor(() => {
         expect(mockApi.delete).toHaveBeenCalledWith("/customers/c1");

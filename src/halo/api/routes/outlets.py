@@ -196,12 +196,18 @@ async def list_outlet_conversations(
     return results
 
 
-@router.post("/{outlet_id}/closures", status_code=201, dependencies=[Depends(require_admin)])
+@router.post(
+    "/{outlet_id}/closures",
+    status_code=201,
+    dependencies=[Depends(require_outlet_admin_or_admin)],
+)
 async def create_closure(
     outlet_id: str,
     body: ClosureCreate,
     closure_service: BusinessClosureService = Depends(get_closure_service),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> ClosureOut:
+    await verify_outlet_access(outlet_id, current_user)
     closure = await closure_service.add_closure(
         outlet_id=outlet_id,
         from_datetime=body.from_datetime,
@@ -213,13 +219,15 @@ async def create_closure(
     return ClosureOut.from_domain(closure)
 
 
-@router.get("/{outlet_id}/closures", dependencies=[Depends(require_admin)])
+@router.get("/{outlet_id}/closures", dependencies=[Depends(require_outlet_admin_or_admin)])
 async def list_closures(
     outlet_id: str,
     from_date: date = Query(..., alias="from"),
     to_date: date = Query(..., alias="to"),
     closure_service: BusinessClosureService = Depends(get_closure_service),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> list[ClosureOut]:
+    await verify_outlet_access(outlet_id, current_user)
     closures = await closure_service.list_by_range(outlet_id, from_date, to_date)
     return [ClosureOut.from_domain(c) for c in closures]
 
@@ -227,13 +235,15 @@ async def list_closures(
 @router.delete(
     "/{outlet_id}/closures/{closure_id}",
     status_code=204,
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_outlet_admin_or_admin)],
 )
 async def delete_closure(
     outlet_id: str,
     closure_id: str,
     closure_service: BusinessClosureService = Depends(get_closure_service),
+    current_user=Depends(require_outlet_admin_or_admin),
 ) -> None:
+    await verify_outlet_access(outlet_id, current_user)
     deleted = await closure_service.delete(closure_id)
     if not deleted:
         raise NotFoundError(f"Closure {closure_id} not found")

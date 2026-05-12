@@ -7,7 +7,6 @@ import {
   Input,
   Badge,
   Dialog,
-  Sheet,
   Skeleton,
   Table,
   TableHeader,
@@ -192,25 +191,24 @@ export function ReplySnippetsTab() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Locale</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead></TableHead>
+            <TableHead>Title</TableHead>
+            <TableHead>Category</TableHead>
+            <TableHead>Locale</TableHead>
+            <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={5}>
+                  <TableCell colSpan={4}>
                     <Skeleton className="h-10 w-full" />
                   </TableCell>
                 </TableRow>
               ))
             ) : displayed.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-12 text-center">
+                <TableCell colSpan={4} className="py-12 text-center">
                   <div className="flex flex-col items-center gap-3 text-muted-foreground">
                     <FileText className="size-10 opacity-40" />
                     <div>
@@ -222,7 +220,7 @@ export function ReplySnippetsTab() {
               </TableRow>
             ) : (
             displayed.map((s) => (
-              <TableRow key={s.id} className={s.is_active ? "" : "opacity-50"}>
+              <TableRow key={s.id} className={`cursor-pointer hover:bg-muted/50${s.is_active ? "" : " opacity-50"}`} onClick={() => openEdit(s)}>
                 <TableCell>
                   <div className="font-medium text-sm">{s.title}</div>
                   <div className="text-xs text-gray-400 truncate max-w-xs">{s.content}</div>
@@ -236,22 +234,6 @@ export function ReplySnippetsTab() {
                     {s.is_active ? "active" : "inactive"}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="sm" onClick={() => openEdit(s)}>
-                      Edit
-                    </Button>
-                    {s.is_active && (
-                      <Button
-                        variant="ghost"
-                        className="text-xs h-7 px-2 text-red-600 hover:text-red-700"
-                        onClick={() => setDeleteTarget(s)}
-                      >
-                        Deactivate
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
               </TableRow>
             ))
             )}
@@ -259,11 +241,11 @@ export function ReplySnippetsTab() {
         </Table>
       )}
 
-      {/* Create / Edit sheet */}
-      <Sheet
+      {/* Create / Edit dialog */}
+      <Dialog
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title={editSnippet ? "Edit Snippet" : "New Snippet"}
+        className="!w-[90vw] !max-w-[90vw] !pt-8"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -300,7 +282,7 @@ export function ReplySnippetsTab() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               required
-              rows={4}
+              rows={12}
               className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm font-mono resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-gray-400"
               placeholder="Snippet content. Use {variable} for placeholders."
             />
@@ -339,13 +321,12 @@ export function ReplySnippetsTab() {
             </Button>
           )}
         </form>
-      </Sheet>
-
-      {/* Deactivate confirm dialog */}
+      </Dialog>
       <Dialog
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         title="Deactivate snippet?"
+        className="!pt-8"
       >
         <p className="text-sm text-gray-600 mb-4">
           This will mark <strong>{deleteTarget?.title}</strong> as inactive. It

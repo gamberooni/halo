@@ -137,7 +137,7 @@ describe("BlastsPage", () => {
     await waitFor(() => expect(screen.getByText("42")).toBeInTheDocument());
   });
 
-  it("shows Edit and Send buttons for draft blasts", async () => {
+  it("opens compose dialog when draft row clicked", async () => {
     mockGet.mockImplementation((url: string) => {
       if (url === "/customers") return Promise.resolve({ data: [] });
       if (url === "/blasts") return Promise.resolve({ data: [makeBlast({ status: "draft" })] });
@@ -145,8 +145,11 @@ describe("BlastsPage", () => {
     });
     renderPage();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^edit$/i })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /^send$/i })).toBeInTheDocument();
+      expect(screen.getByText("whatsapp")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText("whatsapp"));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /save as draft/i })).toBeInTheDocument();
     });
   });
 
@@ -207,7 +210,7 @@ describe("BlastsPage", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /new blast/i }));
     await waitFor(() =>
-      expect(screen.getByText("Compose Blast")).toBeInTheDocument(),
+      expect(screen.getByRole("button", { name: /save as draft/i })).toBeInTheDocument(),
     );
   });
 
@@ -250,7 +253,7 @@ describe("BlastsPage", () => {
   it("does not submit if platform or message_type is empty", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: /new blast/i }));
-    await waitFor(() => screen.getByText("Compose Blast"));
+    await waitFor(() => screen.getByRole("button", { name: /save as draft/i }));
 
     // Click Save as Draft without filling anything
     fireEvent.click(screen.getByRole("button", { name: /save as draft/i }));
@@ -282,7 +285,7 @@ describe("BlastsPage", () => {
 
   // ── Send confirmation ──────────────────────────────────────────────────────
 
-  it("opens send confirmation dialog when Send button on draft row is clicked", async () => {
+  it("submits blast via Send Now in compose dialog when draft row clicked", async () => {
     mockGet.mockImplementation((url: string) => {
       if (url === "/customers") return Promise.resolve({ data: [] });
       if (url === "/blasts") return Promise.resolve({ data: [makeBlast({ status: "draft" })] });
@@ -290,12 +293,17 @@ describe("BlastsPage", () => {
     });
     renderPage();
 
-    await waitFor(() => screen.getByRole("button", { name: /^send$/i }));
-    fireEvent.click(screen.getByRole("button", { name: /^send$/i }));
+    await waitFor(() => screen.getByText("whatsapp"));
+    fireEvent.click(screen.getByText("whatsapp"));
 
-    // A confirmation dialog or sheet should appear
-    await waitFor(() =>
-      expect(screen.getByText(/send.*blast/i)).toBeInTheDocument(),
-    );
+    await waitFor(() => screen.getByRole("button", { name: /send now/i }));
+    fireEvent.click(screen.getByRole("button", { name: /send now/i }));
+
+    await waitFor(() => {
+      expect(mockPost).toHaveBeenCalledWith(
+        "/blasts",
+        expect.objectContaining({ draft: false }),
+      );
+    });
   });
 });

@@ -44,6 +44,7 @@ const allNavItems: NavItem[] = [
   { to: "/outlet/services",     label: "Services",     roles: ["admin", "outlet_admin"],                  Icon: Briefcase },
   { to: "/outlet/customers",    label: "Customers",    roles: ["admin", "outlet_admin"],                  Icon: UserCircle },
   { to: "/outlet/availability", label: "Availability", roles: ["admin", "outlet_admin"],                  Icon: CalendarClock },
+  { to: "/outlet/closures",    label: "Closures",     roles: ["admin", "outlet_admin"],                  Icon: CalendarOff },
   { to: "/outlet/live-queue",   label: "Live Queue",   roles: ["admin", "outlet_admin"],                  Icon: MessageSquareWarning },
   { to: "/staff/appointments",  label: "Appointments", roles: ["staff"],                         Icon: CalendarCheck },
 ];

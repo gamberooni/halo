@@ -75,7 +75,7 @@ export function SuggestedMergesDialog({ onClose, onRefresh }: { onClose: () => v
   }
 
   return (
-    <Dialog open={true} onClose={onClose} title="Suggested Merges" className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+    <Dialog open={true} onClose={onClose} title="Suggested Merges" className="sm:max-w-2xl max-h-[85vh] flex flex-col overflow-hidden !pt-8">
       <div className="flex flex-col min-h-0 gap-3">
         {/* Fixed header controls */}
         <div className="flex items-center justify-between gap-3 shrink-0">

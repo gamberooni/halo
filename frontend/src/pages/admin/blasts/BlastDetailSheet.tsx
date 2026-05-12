@@ -1,6 +1,6 @@
 import type { CustomerRef } from "../../../types/models";
 import {
-  Badge, Sheet,
+  Badge, Dialog,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
 } from "../../../components/ui";
 import type { BlastDetail } from "./types";
@@ -17,14 +17,14 @@ export function BlastDetailSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet
+    <Dialog
       open={!!detail}
       onClose={onClose}
-      title="Blast Detail"
+      className="!w-[90vw] !max-w-[90vw] max-h-[85vh]"
     >
       {detailLoading && <p className="text-sm text-gray-400">Loading...</p>}
       {detail && (
-        <div className="space-y-4">
+        <div className="space-y-4 overflow-y-auto max-h-[75vh] pr-1">
           <div className="bg-muted rounded-md p-3 grid grid-cols-5 gap-2 text-center text-sm">
             <div>
               <div className="font-bold">{detail.analytics_summary.sent_count}</div>
@@ -100,6 +100,6 @@ export function BlastDetailSheet({
           </Table>
         </div>
       )}
-    </Sheet>
+    </Dialog>
   );
 }

@@ -1,13 +1,11 @@
 import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import Fuse from "fuse.js";
-import { MoreHorizontal, UserCircle, Link2 } from "lucide-react";
+import { UserCircle, Link2 } from "lucide-react";
 import api from "../../../api/axios-instance";
 import {
-  Button, Input, Badge, Sheet, Skeleton, Separator,
+  Button, Input, Badge, Dialog, Skeleton, Separator,
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableCaption,
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuSeparator,
 } from "../../../components/ui";
 import { extractApiError } from "../../../lib/utils";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
@@ -70,15 +68,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
 
   useEffect(() => { fetchCustomers(); }, [outletId]);
 
-  async function toggleActive(cust: Customer) {
-    if (cust.is_active) {
-      await api.delete(`/customers/${cust.id}`);
-    } else {
-      await api.post(`/customers/${cust.id}/reactivate`);
-    }
-    fetchCustomers();
-  }
-
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -114,7 +103,6 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
             <TableHead className="w-[260px]">Email</TableHead>
             <TableHead className="w-[140px]">Phone</TableHead>
             <TableHead className="w-[90px]">Status</TableHead>
-            <TableHead className="w-[70px]"><span className="sr-only">Actions</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -125,12 +113,11 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 <TableCell><Skeleton className="h-5 w-48" /></TableCell>
                 <TableCell><Skeleton className="h-5 w-24" /></TableCell>
                 <TableCell><Skeleton className="h-5 w-16" /></TableCell>
-                <TableCell><Skeleton className="h-8 w-8 rounded-md" /></TableCell>
               </TableRow>
             ))
           ) : filteredCustomers.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={5} className="py-12 text-center">
+              <TableCell colSpan={4} className="py-12 text-center">
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <UserCircle className="size-10 opacity-40" />
                   <div>
@@ -160,60 +147,27 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                     {cust.is_active ? "Active" : "Inactive"}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
-                          <MoreHorizontal className="size-4" />
-                          <span className="sr-only">Actions</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setChatHistoryCustomer(cust)}>
-                          View History
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => setSelectedCustomer(cust)}>
-                          View Details
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {cust.is_active ? (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() => toggleActive(cust)}
-                          >
-                            Deactivate
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem onClick={() => toggleActive(cust)}>
-                            Reactivate
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </TableCell>
               </TableRow>
             ))
           )}
         </TableBody>
       </Table>
 
-      <Sheet
+      <Dialog
         open={!!selectedCustomer}
         onClose={() => setSelectedCustomer(null)}
-        title={selectedCustomer?.name ?? "Customer Details"}
+        className="!w-[90vw] !max-w-[90vw] !pt-8"
       >
         {selectedCustomer && (
-          <div className="space-y-6">
+          <div className="space-y-4 overflow-y-auto max-h-[75vh] pr-1">
             <div>
               {editingProfile ? (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-2">
                   {editProfileError && (
                     <p className="text-sm text-destructive">{editProfileError}</p>
                   )}
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Name</label>
+                    <label className="block text-xs font-medium text-muted-foreground mb-0.5">Name</label>
                     <Input
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
@@ -221,7 +175,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Email</label>
+                    <label className="block text-xs font-medium text-muted-foreground mb-0.5">Email</label>
                     <Input
                       value={editEmail}
                       onChange={(e) => setEditEmail(e.target.value)}
@@ -229,7 +183,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-muted-foreground mb-1">Phone</label>
+                    <label className="block text-xs font-medium text-muted-foreground mb-0.5">Phone</label>
                     <Input
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
@@ -274,7 +228,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 </div>
               ) : (
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-1 mb-0.5">
                     <h2 className="text-lg font-semibold">{selectedCustomer.name}</h2>
                     <Badge variant={selectedCustomer.is_active ? "success" : "destructive"}>
                       {selectedCustomer.is_active ? "Active" : "Inactive"}
@@ -285,7 +239,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                     <Button
                       variant="outline"
                       size="sm"
-                      className="ml-auto text-xs h-7 px-2"
+                      className="ml-auto mr-8 text-xs h-7 px-2"
                       onClick={() => setChatHistoryCustomer(selectedCustomer)}
                     >
                       Chat History
@@ -298,7 +252,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="mt-1"
+                    className="mt-0"
                     onClick={() => {
                       setEditName(selectedCustomer.name);
                       setEditEmail(selectedCustomer.email);
@@ -312,7 +266,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
                 </div>
               )}
               {selectedCustomer.linked_to && (
-                <div className="mt-2 flex items-center gap-1 text-sm text-blue-600 bg-blue-50 rounded-md px-2 py-1 w-fit">
+                <div className="mt-1 flex items-center gap-1 text-sm text-blue-600 bg-blue-50 rounded-md px-2 py-0.5 w-fit">
                   <Link2 className="size-3" />
                   Linked to {selectedCustomer.linked_to.name}
                 </div>
@@ -323,8 +277,8 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
               <>
                 <Separator />
                 <div>
-                  <h3 className="text-sm font-semibold text-gray-900 mb-2">Platform Identities</h3>
-                  <div className="space-y-1.5">
+                    <h3 className="text-sm font-semibold text-gray-900 mb-1">Platform Identities</h3>
+                    <div className="space-y-1">
                     {selectedCustomer.whatsapp_id && (
                       <div className="flex items-center gap-2 text-sm">
                         <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 border border-green-200">WhatsApp</span>
@@ -423,7 +377,7 @@ export default function CustomersPage({ outletId }: { outletId?: string } = {}) 
             )}
           </div>
         )}
-      </Sheet>
+      </Dialog>
 
       {chatHistoryCustomer && (
         <CustomerChatHistorySheet

@@ -129,20 +129,20 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
       </div>
       <Table>
         <TableHeader>
-          <TableRow><TableHead>Name</TableHead><TableHead>Description</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead><TableHead></TableHead></TableRow>
+          <TableRow><TableHead>Name</TableHead><TableHead>Description</TableHead><TableHead>Duration</TableHead><TableHead>Status</TableHead></TableRow>
         </TableHeader>
         <TableBody>
           {isLoading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <TableRow key={i}>
-                <TableCell colSpan={5}>
+                <TableCell colSpan={4}>
                   <Skeleton className="h-10 w-full" />
                 </TableCell>
               </TableRow>
             ))
           ) : visibleServices.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={5} className="py-12 text-center">
+              <TableCell colSpan={4} className="py-12 text-center">
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <Briefcase className="size-10 opacity-40" />
                   <div>
@@ -154,7 +154,7 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
             </TableRow>
           ) : (
           visibleServices.map((svc) => (
-            <TableRow key={svc.id} className={!svc.is_active ? "opacity-50" : ""}>
+            <TableRow key={svc.id} className={`cursor-pointer hover:bg-muted/50${!svc.is_active ? " opacity-50" : ""}`} onClick={() => openEdit(svc)}>
               <TableCell className="font-medium">{svc.name}</TableCell>
               <TableCell>{svc.description || "-"}</TableCell>
               <TableCell>{svc.duration_minutes} min</TableCell>
@@ -162,12 +162,6 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
                 <Badge variant={svc.is_active ? "success" : "destructive"}>
                   {svc.is_active ? "Active" : "Inactive"}
                 </Badge>
-              </TableCell>
-              <TableCell>
-                <div className="flex gap-2">
-                  {svc.is_active && <Button variant="ghost" size="sm" onClick={() => openEdit(svc)}>Edit</Button>}
-                  {!svc.is_active && <Button variant="outline" size="sm" onClick={() => handleReactivate(svc)}>Reactivate</Button>}
-                </div>
               </TableCell>
             </TableRow>
           ))
@@ -178,9 +172,6 @@ export default function ServicesPage(_props: { outletId?: string } = {}) {
       {/* Create / Edit dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editService ? "Edit Service" : "Add Service"}</DialogTitle>
-          </DialogHeader>
           <form onSubmit={handleSubmit} className="flex flex-col gap-5 pt-1">
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-medium">Name</label>

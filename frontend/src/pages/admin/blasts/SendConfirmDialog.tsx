@@ -11,7 +11,7 @@ export function SendConfirmDialog({
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={!!sendTarget} onClose={onClose} title="Send Blast">
+    <Dialog open={!!sendTarget} onClose={onClose} title="Send Blast" className="!pt-8">
       {sendTarget && (
         <div className="space-y-4">
           <p className="text-sm">

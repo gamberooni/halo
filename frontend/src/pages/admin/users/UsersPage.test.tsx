@@ -224,39 +224,31 @@ describe("UsersPage — Add User sheet", () => {
 });
 
 describe("UsersPage — Edit User sheet", () => {
-  it("opens edit sheet on Edit click", async () => {
+  async function openEditForAlice() {
     renderPage();
     await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
+    await userEvent.click(screen.getByText("alice@example.com"));
     await waitFor(() => {
-      // Sheet shows Save Changes button
       expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument();
     });
+  }
+
+  it("opens edit sheet on clicking user row", async () => {
+    await openEditForAlice();
   });
 
   it("shows Reset Password button in edit sheet", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /reset password/i })).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByRole("button", { name: /reset password/i })).toBeInTheDocument();
   });
 
   it("shows Deactivate User button for active user", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /deactivate user/i })).toBeInTheDocument();
-    });
+    await openEditForAlice();
+    expect(screen.getByRole("button", { name: /deactivate user/i })).toBeInTheDocument();
   });
 
   it("shows no-changes error when nothing changed on save", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument());
+    await openEditForAlice();
     await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
     await waitFor(() => {
       expect(screen.getByText("No changes to save.")).toBeInTheDocument();
@@ -265,45 +257,45 @@ describe("UsersPage — Edit User sheet", () => {
 });
 
 describe("UsersPage — Password reset flow", () => {
-  it("shows reset confirmation dialog on Reset Password click", async () => {
+  async function openEditForAlice() {
     renderPage();
     await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
+    await userEvent.click(screen.getByText("alice@example.com"));
     await waitFor(() => screen.getByRole("button", { name: /reset password/i }));
+  }
+
+  it("shows reset confirmation dialog on Reset Password click", async () => {
+    await openEditForAlice();
     await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
     await waitFor(() => {
       expect(screen.getAllByText(/reset password/i).length).toBeGreaterThan(0);
-      // Confirmation dialog has destructive Reset Password button
       expect(screen.getAllByRole("button", { name: /reset password/i }).length).toBeGreaterThan(0);
     });
   });
 
   it("shows generated password after confirming reset", async () => {
     mockApi.post.mockResolvedValue({ data: {} });
-    // We patch reset-password endpoint
-    renderPage();
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /reset password/i }));
+    await openEditForAlice();
     await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
-    // Click the confirm Reset Password in dialog
     await waitFor(() => screen.getAllByRole("button", { name: /reset password/i }));
     const resetButtons = screen.getAllByRole("button", { name: /reset password/i });
-    // Last one is the destructive confirm button
     await userEvent.click(resetButtons[resetButtons.length - 1]);
     await waitFor(() => {
-      // Result dialog shows "Password Reset" title
       expect(screen.getByText(/this password will not be shown again/i)).toBeInTheDocument();
     });
   });
 });
 
 describe("UsersPage — Deactivate flow", () => {
-  it("shows confirmation dialog on Deactivate User", async () => {
+  async function openEditForAlice() {
     renderPage();
     await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
+    await userEvent.click(screen.getByText("alice@example.com"));
     await waitFor(() => screen.getByRole("button", { name: /deactivate user/i }));
+  }
+
+  it("shows confirmation dialog on Deactivate User", async () => {
+    await openEditForAlice();
     await userEvent.click(screen.getByRole("button", { name: /deactivate user/i }));
     await waitFor(() => {
       expect(screen.getByText(/deactivate this user/i)).toBeInTheDocument();
@@ -311,12 +303,8 @@ describe("UsersPage — Deactivate flow", () => {
   });
 
   it("calls DELETE /admin/users/:id when confirmed", async () => {
-    renderPage();
-    await waitFor(() => expect(screen.getByText("alice@example.com")).toBeInTheDocument());
-    await userEvent.click(screen.getAllByRole("button", { name: /edit/i })[0]);
-    await waitFor(() => screen.getByRole("button", { name: /deactivate user/i }));
+    await openEditForAlice();
     await userEvent.click(screen.getByRole("button", { name: /deactivate user/i }));
-    // Confirm in alert dialog
     await waitFor(() => screen.getByRole("button", { name: /^deactivate$/i }));
     await userEvent.click(screen.getByRole("button", { name: /^deactivate$/i }));
     await waitFor(() => {

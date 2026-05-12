@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, type FormEvent } from "react";
 import Fuse from "fuse.js";
 import { Users } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Badge, Sheet, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { Button, Input, Badge, Dialog, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { FUSE_THRESHOLD } from "../../../lib/constants";
 
 interface Employee {
@@ -284,7 +284,7 @@ export default function EmployeesPage({
             </TableRow>
           ) : (
           displayedEmployees.map((emp) => (
-            <TableRow key={emp.id} className={!emp.is_active ? "opacity-50" : ""}>
+            <TableRow key={emp.id} className={`cursor-pointer hover:bg-muted/50${!emp.is_active ? " opacity-50" : ""}`} onClick={() => openEdit(emp)}>
               <TableCell className="font-medium">{emp.name}</TableCell>
               <TableCell>{emp.email}</TableCell>
               <TableCell>{emp.phone || "-"}</TableCell>
@@ -327,13 +327,10 @@ export default function EmployeesPage({
                   )}
                 </TableCell>
               )}
-              <TableCell>
-                <div className="flex gap-2">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(emp)}>Edit</Button>
-                  {!emp.is_active && (
-                    <Button variant="ghost" size="sm" onClick={() => toggleActive(emp)}>Reactivate</Button>
-                  )}
-                </div>
+              <TableCell onClick={(e) => e.stopPropagation()}>
+                {!emp.is_active && (
+                  <Button variant="ghost" size="sm" onClick={() => toggleActive(emp)}>Reactivate</Button>
+                )}
               </TableCell>
             </TableRow>
           ))
@@ -342,167 +339,178 @@ export default function EmployeesPage({
       </Table>
       )}
 
-      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editEmployee ? "Edit Employee" : "Add Employee"}>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-1">Name</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Email</label>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Phone</label>
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">Assigned Services</label>
-            <div className="space-y-2 max-h-48 overflow-y-auto rounded-md border border-gray-200 p-2">
-              {allServices.length === 0 && (
-                <p className="text-sm text-gray-400 px-1">No services available</p>
-              )}
-              {allServices.map((svc) => (
-                <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
-                  <input
-                    type="checkbox"
-                    checked={assignedServiceIds.has(svc.id)}
-                    onChange={() => toggleService(svc.id)}
-                    className="h-4 w-4 rounded border-gray-300 text-gray-900"
-                  />
-                  <span className="text-sm">{svc.name}</span>
-                </label>
-              ))}
+      <Dialog open={sheetOpen} onClose={() => setSheetOpen(false)} className="!w-[90vw] !max-w-[90vw] max-h-[90vh] overflow-y-auto !pt-8">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Row 1: Name / Email / Phone */}
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Name</label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Email</label>
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Phone</label>
+              <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
           </div>
 
-          {!hideOutletAssignment && (
+          {/* Row 2: Services + Outlets side by side */}
+          <div className={`grid gap-4 ${hideOutletAssignment ? "grid-cols-1" : "grid-cols-2"}`}>
             <div>
-              <label className="block text-sm font-medium mb-2">Outlet Assignments</label>
+              <label className="block text-sm font-medium mb-2">Assigned Services</label>
               <div className="space-y-2 max-h-48 overflow-y-auto rounded-md border border-gray-200 p-2">
-                {allOutlets.length === 0 && (
-                  <p className="text-sm text-gray-400 px-1">No outlets available</p>
+                {allServices.length === 0 && (
+                  <p className="text-sm text-gray-400 px-1">No services available</p>
                 )}
-                {allOutlets.map((outlet) => (
-                  <label key={outlet.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                {allServices.map((svc) => (
+                  <label key={svc.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
                     <input
                       type="checkbox"
-                      checked={assignedOutletIds.has(outlet.id)}
-                      onChange={() => {
-                        setAssignedOutletIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(outlet.id)) next.delete(outlet.id);
-                          else next.add(outlet.id);
-                          return next;
-                        });
-                      }}
+                      checked={assignedServiceIds.has(svc.id)}
+                      onChange={() => toggleService(svc.id)}
                       className="h-4 w-4 rounded border-gray-300 text-gray-900"
                     />
-                    <span className="text-sm">{outlet.name}</span>
+                    <span className="text-sm">{svc.name}</span>
                   </label>
                 ))}
               </div>
             </div>
-          )}
 
-          <Button type="submit" className="w-full" disabled={savingServices}>
-            {editEmployee ? "Update" : "Create"}
-          </Button>
-          {editEmployee?.is_active && (
-            <Button
-              type="button"
-              variant="destructive"
-              className="w-full"
-              onClick={async () => {
-                await toggleActive(editEmployee);
-                setSheetOpen(false);
-              }}
-            >
-              Deactivate
-            </Button>
-          )}
+            {!hideOutletAssignment && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Outlet Assignments</label>
+                <div className="space-y-2 max-h-48 overflow-y-auto rounded-md border border-gray-200 p-2">
+                  {allOutlets.length === 0 && (
+                    <p className="text-sm text-gray-400 px-1">No outlets available</p>
+                  )}
+                  {allOutlets.map((outlet) => (
+                    <label key={outlet.id} className="flex items-center gap-2 cursor-pointer hover:bg-gray-50 rounded px-1 py-0.5">
+                      <input
+                        type="checkbox"
+                        checked={assignedOutletIds.has(outlet.id)}
+                        onChange={() => {
+                          setAssignedOutletIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(outlet.id)) next.delete(outlet.id);
+                            else next.add(outlet.id);
+                            return next;
+                          });
+                        }}
+                        className="h-4 w-4 rounded border-gray-300 text-gray-900"
+                      />
+                      <span className="text-sm">{outlet.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Leave Management (only when editing) */}
           {editEmployee && (
-            <div className="border-t pt-4 mt-4">
+            <div className="border-t pt-4">
               <h3 className="text-sm font-semibold text-gray-500 mb-3">Leave Records</h3>
+              <div className="grid grid-cols-2 gap-4">
+                {/* Add Leave Form */}
+                <div className="space-y-2 p-3 border rounded-md border-gray-200">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-0.5">From</label>
+                      <input
+                        type="date"
+                        className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                        value={leaveFromDate}
+                        onChange={(e) => setLeaveFromDate(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-gray-500 mb-0.5">To</label>
+                      <input
+                        type="date"
+                        className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                        value={leaveToDate}
+                        onChange={(e) => setLeaveToDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-0.5">Type</label>
+                    <select
+                      className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
+                      value={leaveType}
+                      onChange={(e) => setLeaveType(e.target.value)}
+                    >
+                      {LEAVE_TYPE_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-gray-500 mb-0.5">Notes (optional)</label>
+                    <Input
+                      value={leaveNotes}
+                      onChange={(e) => setLeaveNotes(e.target.value)}
+                      placeholder="Optional notes"
+                    />
+                  </div>
+                  <Button type="button" variant="outline" className="w-full text-sm" onClick={addLeave}>
+                    Add Leave
+                  </Button>
+                </div>
 
-              {/* Add Leave Form */}
-              <div className="space-y-2 mb-4 p-3 border rounded-md border-gray-200">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-0.5">From</label>
-                    <input
-                      type="date"
-                      className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
-                      value={leaveFromDate}
-                      onChange={(e) => setLeaveFromDate(e.target.value)}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-gray-500 mb-0.5">To</label>
-                    <input
-                      type="date"
-                      className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
-                      value={leaveToDate}
-                      onChange={(e) => setLeaveToDate(e.target.value)}
-                    />
-                  </div>
-                </div>
+                {/* Leave List */}
                 <div>
-                  <label className="block text-xs text-gray-500 mb-0.5">Type</label>
-                  <select
-                    className="h-10 rounded-md border border-gray-300 px-3 text-sm w-full focus:outline-none focus:ring-2 focus:ring-gray-500"
-                    value={leaveType}
-                    onChange={(e) => setLeaveType(e.target.value)}
-                  >
-                    {LEAVE_TYPE_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                  </select>
+                  {leavesLoading ? (
+                    <div className="space-y-2">
+                      <Skeleton className="h-8 w-full" />
+                      <Skeleton className="h-8 w-full" />
+                      <Skeleton className="h-8 w-3/4" />
+                    </div>
+                  ) : leaves.length === 0 ? (
+                    <p className="text-sm text-gray-400">No leave records</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {leaves.map((lv) => (
+                        <li key={lv.id} className="flex items-center justify-between text-sm">
+                          <span>
+                            {lv.from_date} → {lv.to_date}{" "}
+                            <Badge variant="warning">{leaveTypeLabel(lv.leave_type)}</Badge>
+                          </span>
+                          <Button variant="ghost" size="sm" onClick={() => deleteLeave(lv.id)}>
+                            ✕
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <div>
-                  <label className="block text-xs text-gray-500 mb-0.5">Notes (optional)</label>
-                  <Input
-                    value={leaveNotes}
-                    onChange={(e) => setLeaveNotes(e.target.value)}
-                    placeholder="Optional notes"
-                  />
-                </div>
-                <Button type="button" variant="outline" className="w-full text-sm" onClick={addLeave}>
-                  Add Leave
-                </Button>
               </div>
-
-              {/* Leave List */}
-              {leavesLoading ? (
-                <div className="space-y-2">
-                  <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-8 w-full" />
-                  <Skeleton className="h-8 w-3/4" />
-                </div>
-              ) : leaves.length === 0 ? (
-                <p className="text-sm text-gray-400">No leave records</p>
-              ) : (
-                <ul className="space-y-1">
-                  {leaves.map((lv) => (
-                    <li key={lv.id} className="flex items-center justify-between text-sm">
-                      <span>
-                        {lv.from_date} → {lv.to_date}{" "}
-                        <Badge variant="warning">{leaveTypeLabel(lv.leave_type)}</Badge>
-                      </span>
-                      <Button variant="ghost" size="sm" onClick={() => deleteLeave(lv.id)}>
-                        ✕
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
           )}
+
+          {/* Actions */}
+          <div className="flex gap-3 pt-2">
+            <Button type="submit" className="flex-1" disabled={savingServices}>
+              {editEmployee ? "Update" : "Create"}
+            </Button>
+            {editEmployee?.is_active && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={async () => {
+                  await toggleActive(editEmployee);
+                  setSheetOpen(false);
+                }}
+              >
+                Deactivate
+              </Button>
+            )}
+          </div>
         </form>
-      </Sheet>
+      </Dialog>
 
       <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
         <AlertDialogContent>

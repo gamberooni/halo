@@ -8,7 +8,6 @@ import {
   Button,
   Input,
   Badge,
-  Sheet,
   Dialog,
   Skeleton,
   Table,
@@ -317,14 +316,13 @@ export default function UsersPage() {
               <TableHead>Linked Employee</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Password</TableHead>
-              <TableHead></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={5}>
                     <Skeleton className="h-10 w-full" />
                   </TableCell>
                 </TableRow>
@@ -343,7 +341,7 @@ export default function UsersPage() {
               </TableRow>
             ) : (
             users.map((u) => (
-              <TableRow key={u.id} className={!u.is_active ? "opacity-50" : ""}>
+              <TableRow key={u.id} className={`cursor-pointer hover:bg-muted/50${!u.is_active ? " opacity-50" : ""}`} onClick={() => openEdit(u)}>
                 <TableCell className="font-medium">{u.email}</TableCell>
                 <TableCell>
                   <Badge variant={ROLE_VARIANTS[u.role] ?? "secondary"}>
@@ -369,17 +367,14 @@ export default function UsersPage() {
                     <span className="text-muted-foreground">—</span>
                   )}
                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => openEdit(u)}>Edit</Button>
-                  </TableCell>
               </TableRow>
             ))
             )}
           </TableBody>
         </Table>
 
-        {/* Create user sheet */}
-        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Add User">
+        {/* Create user dialog */}
+        <Dialog open={sheetOpen} onClose={() => setSheetOpen(false)} className="max-w-lg w-full !pt-8">
           <form onSubmit={handleCreate} className="flex flex-col gap-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">Email</label>
@@ -446,13 +441,13 @@ export default function UsersPage() {
               Create
             </Button>
           </form>
-        </Sheet>
+        </Dialog>
 
-        {/* Edit user sheet */}
-        <Sheet
+        {/* Edit user dialog */}
+        <Dialog
           open={editSheetOpen}
           onClose={() => setEditSheetOpen(false)}
-          title={`Edit User: ${selectedUser?.email ?? ""}`}
+          className="max-w-lg w-full !pt-8"
         >
           <form onSubmit={handleEdit} className="flex flex-col gap-4">
             {editError && (
@@ -546,7 +541,7 @@ export default function UsersPage() {
               )}
             </>
           )}
-        </Sheet>
+        </Dialog>
 
         {/* Reset password — confirmation dialog */}
         {resetUser && resetStage === "confirm" && (
@@ -554,6 +549,7 @@ export default function UsersPage() {
             open={true}
             onClose={() => setResetUser(null)}
             title="Reset Password"
+            className="!pt-8"
           >
             <div className="flex flex-col gap-4">
               <p className="text-sm text-foreground">
@@ -581,6 +577,7 @@ export default function UsersPage() {
             open={true}
             onClose={() => { setResetUser(null); setResetPassword(""); }}
             title="Password Reset"
+            className="!pt-8"
           >
             <div className="flex flex-col gap-4">
               <p className="text-sm text-foreground">

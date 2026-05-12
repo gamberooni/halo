@@ -247,7 +247,7 @@ describe("ClosuresPage — Add Closure sheet", () => {
 });
 
 describe("ClosuresPage — Edit closure", () => {
-  it("opens edit sheet with pre-filled name on Edit click", async () => {
+  async function openEditForChristmasDay() {
     mockApi.get.mockImplementation((url: string) => {
       if (url === "/outlets") return Promise.resolve({ data: OUTLETS });
       if (url === "/outlets/o1/closures") return Promise.resolve({ data: [CLOSURES[0]] });
@@ -256,25 +256,19 @@ describe("ClosuresPage — Edit closure", () => {
     });
     renderPage();
     await waitFor(() => expect(screen.getByText("Christmas Day")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: /edit/i }));
+    await userEvent.click(screen.getByText("Christmas Day"));
     await waitFor(() => {
       expect(screen.getByDisplayValue("Christmas Day")).toBeInTheDocument();
     });
+  }
+
+  it("opens edit dialog with pre-filled name on clicking closure row", async () => {
+    await openEditForChristmasDay();
   });
 
-  it("shows Delete Closure button in edit sheet", async () => {
-    mockApi.get.mockImplementation((url: string) => {
-      if (url === "/outlets") return Promise.resolve({ data: OUTLETS });
-      if (url === "/outlets/o1/closures") return Promise.resolve({ data: [CLOSURES[0]] });
-      if (url === "/outlets/o2/closures") return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [] });
-    });
-    renderPage();
-    await waitFor(() => expect(screen.getByText("Christmas Day")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: /edit/i }));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /delete closure/i })).toBeInTheDocument();
-    });
+  it("shows Delete Closure button in edit dialog", async () => {
+    await openEditForChristmasDay();
+    expect(screen.getByRole("button", { name: /delete closure/i })).toBeInTheDocument();
   });
 });
 

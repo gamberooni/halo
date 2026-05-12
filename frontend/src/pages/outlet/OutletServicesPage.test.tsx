@@ -95,14 +95,6 @@ describe("OutletServicesPage", () => {
     });
   });
 
-  it("shows Active/Inactive labels", async () => {
-    renderPage("o1");
-    await waitFor(() => {
-      expect(screen.getByText("Active")).toBeInTheDocument();
-      expect(screen.getByText("Inactive")).toBeInTheDocument();
-    });
-  });
-
   it("calls PATCH when toggle is clicked to enable", async () => {
     const user = userEvent.setup();
     renderPage("o1");

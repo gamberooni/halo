@@ -28,6 +28,7 @@ import {
   OutletCustomersPage,
   OutletAvailabilityPage,
   OutletLiveQueuePage,
+  OutletClosuresPage,
 } from "../../pages/outlet/OutletPages";
 import { StaffAppointmentsPage } from "../../pages/staff/StaffPages";
 import OutletSelectPage from "../../pages/outlet/OutletSelectPage";
@@ -99,6 +100,7 @@ createRoot(rootEl).render(
               <Route path="customers" element={<OutletCustomersPage />} />
               <Route path="availability" element={<OutletAvailabilityPage />} />
               <Route path="live-queue" element={<OutletLiveQueuePage />} />
+              <Route path="closures" element={<OutletClosuresPage />} />
             </Route>
 
             <Route path="/staff" element={<StaffShell />}>

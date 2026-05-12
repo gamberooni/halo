@@ -5,6 +5,7 @@ import OutletServicesPage from "./services/OutletServicesPage";
 import CustomersPage from "../admin/customers/CustomersPage";
 import AvailabilityPage from "../admin/availability/AvailabilityPage";
 import LiveQueuePage from "../admin/live-queue/LiveQueuePage";
+import ClosuresPage from "../admin/closures/ClosuresPage";
 
 export function OutletAppointmentsPage() {
   const { selectedOutletId } = useOutlet();
@@ -34,4 +35,9 @@ export function OutletAvailabilityPage() {
 export function OutletLiveQueuePage() {
   const { selectedOutletId } = useOutlet();
   return <LiveQueuePage outletId={selectedOutletId ?? undefined} />;
+}
+
+export function OutletClosuresPage() {
+  const { selectedOutletId } = useOutlet();
+  return <ClosuresPage outletId={selectedOutletId ?? undefined} />;
 }

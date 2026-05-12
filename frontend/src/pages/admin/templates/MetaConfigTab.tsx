@@ -3,7 +3,7 @@ import api from "../../../api/axios-instance";
 import {
   Button,
   Input,
-  Sheet,
+  Dialog,
   Table,
   TableHeader,
   TableBody,
@@ -97,15 +97,14 @@ export function MetaConfigTab() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Event</TableHead>
-              <TableHead>Template Name</TableHead>
-              <TableHead>Language</TableHead>
-              <TableHead></TableHead>
+            <TableHead>Event</TableHead>
+            <TableHead>Template Name</TableHead>
+            <TableHead>Language</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {configs.map((cfg) => (
-              <TableRow key={cfg.id}>
+              <TableRow key={cfg.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openEdit(cfg)}>
                 <TableCell className="font-medium">
                   {META_EVENT_LABELS[cfg.event_type] ?? cfg.event_type}
                 </TableCell>
@@ -117,24 +116,17 @@ export function MetaConfigTab() {
                 <TableCell className="text-gray-500 text-xs">
                   {cfg.language_code}
                  </TableCell>
-                 <TableCell>
-                   <Button variant="ghost" size="sm" onClick={() => openEdit(cfg)}>Edit</Button>
-                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
 
-      {/* Edit sheet */}
-      <Sheet
+      {/* Edit dialog */}
+      <Dialog
         open={!!editTarget}
         onClose={() => setEditTarget(null)}
-        title={
-          editTarget
-            ? `Edit — ${META_EVENT_LABELS[editTarget.event_type] ?? editTarget.event_type}`
-            : ""
-        }
+        className="max-w-lg w-full !pt-8"
       >
         {editTarget && (
           <form onSubmit={handleSave} className="space-y-4">
@@ -183,7 +175,7 @@ export function MetaConfigTab() {
             </div>
           </form>
         )}
-      </Sheet>
+      </Dialog>
     </div>
   );
 }

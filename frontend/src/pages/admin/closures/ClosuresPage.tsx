@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { useState, useEffect, useCallback } from "react";
 import { CalendarOff } from "lucide-react";
 import api from "../../../api/axios-instance";
-import { Button, Input, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Sheet, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
+import { Button, Input, Skeleton, Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Badge, Dialog, AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui";
 import { DATE_RANGE_MIN, DATE_RANGE_MAX } from "../../../lib/constants";
 
 interface Outlet {
@@ -45,11 +45,11 @@ function fromDatetimeLocal(val: string): string {
   return d.toISOString();
 }
 
-export default function ClosuresPage() {
+export default function ClosuresPage({ outletId: propOutletId }: { outletId?: string } = {}) {
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [closures, setClosures] = useState<Closure[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedOutletId, setSelectedOutletId] = useState<string>("");
+  const [selectedOutletId, setSelectedOutletId] = useState<string>(propOutletId ?? "");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingClosure, setEditingClosure] = useState<Closure | null>(null);
   const [form, setForm] = useState({
@@ -68,6 +68,10 @@ export default function ClosuresPage() {
       setOutlets(r.data ?? []);
     });
   }, []);
+
+  useEffect(() => {
+    if (propOutletId) setSelectedOutletId(propOutletId);
+  }, [propOutletId]);
 
   const fetchClosures = useCallback(async () => {
     setIsLoading(true);
@@ -174,18 +178,20 @@ export default function ClosuresPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-semibold">Closures</h2>
+        <h1 className="text-2xl font-bold">Closures</h1>
         <div className="flex gap-2">
-          <select
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-            value={selectedOutletId}
-            onChange={(e) => setSelectedOutletId(e.target.value)}
-          >
-            <option value="">All Outlets</option>
-            {outlets.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
+          {!propOutletId && (
+            <select
+              className="h-9 rounded-md border border-border bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              value={selectedOutletId}
+              onChange={(e) => setSelectedOutletId(e.target.value)}
+            >
+              <option value="">All Outlets</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          )}
           <Button size="lg" onClick={openCreate}>Add Closure</Button>
         </div>
       </div>
@@ -193,26 +199,25 @@ export default function ClosuresPage() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Outlet</TableHead>
+            {!propOutletId && <TableHead>Outlet</TableHead>}
             <TableHead>Name</TableHead>
             <TableHead>From</TableHead>
             <TableHead>To</TableHead>
             <TableHead>Type</TableHead>
-            <TableHead></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {isLoading ? (
             Array.from({ length: 5 }).map((_, i) => (
               <TableRow key={i}>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={propOutletId ? 4 : 5}>
                   <Skeleton className="h-10 w-full" />
                 </TableCell>
               </TableRow>
             ))
           ) : closures.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={6} className="py-12 text-center">
+              <TableCell colSpan={propOutletId ? 4 : 5} className="py-12 text-center">
                 <div className="flex flex-col items-center gap-3 text-muted-foreground">
                   <CalendarOff className="size-10 opacity-40" />
                   <div>
@@ -224,8 +229,8 @@ export default function ClosuresPage() {
             </TableRow>
           ) : (
           closures.map((c) => (
-            <TableRow key={c.id}>
-              <TableCell>{getOutletName(c.outlet_id)}</TableCell>
+            <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => openEdit(c)}>
+              {!propOutletId && <TableCell>{getOutletName(c.outlet_id)}</TableCell>}
               <TableCell>{c.name}</TableCell>
               <TableCell>{formatDatetime(c.from_datetime)}</TableCell>
               <TableCell>{formatDatetime(c.to_datetime)}</TableCell>
@@ -234,31 +239,29 @@ export default function ClosuresPage() {
                   {c.closure_type === "public_holiday" ? "Public Holiday" : "Planned Closure"}
                 </Badge>
               </TableCell>
-              <TableCell>
-                <Button variant="outline" size="sm" onClick={() => openEdit(c)}>Edit</Button>
-              </TableCell>
             </TableRow>
           ))
           )}
         </TableBody>
       </Table>
 
-      {sheetOpen && (
-        <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={editingClosure ? "Edit Closure" : "Add Closure"}>
+      <Dialog open={sheetOpen} onClose={() => setSheetOpen(false)} className="max-w-lg w-full !pt-8">
           {formError && <p className="text-sm text-destructive mb-2">{formError}</p>}
           <div className="flex flex-col gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1.5">Outlet</label>
-              <select
-                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                value={form.outlet_id}
-                onChange={(e) => setForm({ ...form, outlet_id: e.target.value })}
-              >
-                {outlets.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
-            </div>
+            {!propOutletId && (
+              <div>
+                <label className="block text-sm font-medium mb-1.5">Outlet</label>
+                <select
+                  className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  value={form.outlet_id}
+                  onChange={(e) => setForm({ ...form, outlet_id: e.target.value })}
+                >
+                  {outlets.map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-sm font-medium mb-1.5">Name</label>
               <Input
@@ -267,23 +270,21 @@ export default function ClosuresPage() {
                 placeholder="e.g. Christmas Day"
               />
             </div>
-            <div className="flex gap-3">
-              <div className="flex-1">
-                <label className="block text-sm font-medium mb-1.5">From</label>
-                <Input
-                  type="datetime-local"
-                  value={form.from_datetime}
-                  onChange={(e) => setForm({ ...form, from_datetime: e.target.value })}
-                />
-              </div>
-              <div className="flex-1">
-                <label className="block text-sm font-medium mb-1.5">To</label>
-                <Input
-                  type="datetime-local"
-                  value={form.to_datetime}
-                  onChange={(e) => setForm({ ...form, to_datetime: e.target.value })}
-                />
-              </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">From</label>
+              <Input
+                type="datetime-local"
+                value={form.from_datetime}
+                onChange={(e) => setForm({ ...form, from_datetime: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1.5">To</label>
+              <Input
+                type="datetime-local"
+                value={form.to_datetime}
+                onChange={(e) => setForm({ ...form, to_datetime: e.target.value })}
+              />
             </div>
             <p className="text-xs text-muted-foreground -mt-2">
               For a full-day closure set From to 00:00 and To to 23:59.
@@ -325,8 +326,7 @@ export default function ClosuresPage() {
               </Button>
             )}
           </div>
-        </Sheet>
-      )}
+        </Dialog>
 
       <AlertDialog open={confirmState.open} onOpenChange={(v) => !v && setConfirmState((s) => ({ ...s, open: false }))}>
         <AlertDialogContent>
