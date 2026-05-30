@@ -697,6 +697,7 @@ export interface UserBasicOut {
   role: string;
   employee_id?: string | null;
   employee_name?: string | null;
+  must_change_password?: boolean;
   outlet_ids?: string[];
 }
 

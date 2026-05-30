@@ -9348,6 +9348,11 @@
             ],
             "title": "Employee Name"
           },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
+          },
           "outlet_ids": {
             "items": {
               "type": "string"
