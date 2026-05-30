@@ -2,6 +2,8 @@
 
 Developer and agent reference for this repository. Project-specific guidelines live in `.opencode/guidelines/` and are loaded automatically by opencode.
 
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for environment setup, project layout, commands, architecture, and contribution guidelines.
+
 ---
 
 ## Project Overview
